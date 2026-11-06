@@ -236,7 +236,16 @@ test('Security Tier 1: Hardening and Governance Suite', async (t) => {
     const serverCode = fs.readFileSync(path.resolve('src/api/server.js'), 'utf-8');
     assert.ok(serverCode.includes('app.get("/api/v1/admin/audit-logs", requireAuth, requireAdmin'));
     assert.ok(serverCode.includes('app.get("/api/v1/coach/export-clients-csv", requireAuth, requireAdmin, exportRateLimiter'));
-    assert.ok(serverCode.includes('app.post("/api/v1/exercises/upload-image", requireAuth, requireAdmin, uploadRateLimiter'));
+    // B3-5: the server.js upload-image registration was shadowed dead code
+    // (the router mount at server.js:475 matched first) and was removed.
+    // The route is still guarded at its live location: the router registers
+    // it behind requireAuth, and the controller enforces COACH/ADMIN.
+    // The removed handler's uploadRateLimiter never ran (shadowed), so no
+    // rate-limit behaviour is lost by the removal.
+    const routesCode = fs.readFileSync(path.resolve('src/api/routes/exercise.routes.js'), 'utf-8');
+    assert.ok(routesCode.includes('router.post("/upload-image", requireAuth, uploadExerciseImage)'));
+    const controllerCode = fs.readFileSync(path.resolve('src/api/controllers/exercise.controller.js'), 'utf-8');
+    assert.ok(controllerCode.includes('["COACH", "ADMIN"].includes(uploadRequester.role)'));
   });
 
 });
