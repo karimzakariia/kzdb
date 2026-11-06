@@ -714,7 +714,10 @@
           "FAVA_BEANS",
           "LEGUME"
         ],
-        "allergen_tags": [],
+        "allergen_tags": [
+          "FAVISM_G6PD",
+          "G6PD_FAVISM"
+        ],
         "intolerance_tags": []
       },
       "swap": {
@@ -918,8 +921,12 @@
           "OATS",
           "GRAIN"
         ],
-        "allergen_tags": [],
-        "intolerance_tags": []
+        "allergen_tags": [
+          "GLUTEN"
+        ],
+        "intolerance_tags": [
+          "GLUTEN"
+        ]
       },
       "swap": {
         "is_swappable": true,
@@ -2673,7 +2680,10 @@
         "identity_tags": [
           "FAVA_BEANS"
         ],
-        "allergen_tags": [],
+        "allergen_tags": [
+          "FAVISM_G6PD",
+          "G6PD_FAVISM"
+        ],
         "intolerance_tags": []
       },
       "culinary_code": "FOUL_MUDAMMAS",
