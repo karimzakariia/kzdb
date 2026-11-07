@@ -164,7 +164,7 @@ import { buildMobilityEngine } from "../mobility-engine/index.js";
 import { buildSessionMobilityProtocol } from "../mobility-warmup-engine-v2/index.js";
 import { buildNutritionEngine } from "../nutrition-engine/index.js";
 import { rebalanceMacrosToTarget } from "../nutrition-engine/build-nutrition-engine.js";
-import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget } from "../nutrition-meal-context-v2/index.js";
+import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile } from "../nutrition-meal-context-v2/index.js";
 import { evaluateCulinaryPreflight } from "../nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
@@ -2021,20 +2021,28 @@ export function buildMasterEngineV2(inputs) {
     // still served. A rescue after every removal guarantees no served plate
     // ends up without a protein food; the reconciliation after it re-balances
     // the day total (it only moves starch and oil, never the rescued protein).
+    // B10-3 (RH-5): the day reconciliation shaves the mains' oil first
+    // (cheapest donor) and the served fat ends -3 g (median) under target.
+    // Restore it right here, with a starch<->oil swap inside the same meal
+    // (carbs absorb the swap, calorie-neutrally), before the disliked-name
+    // adjustment and the actual-macros refresh below.
     applyDislikedNames(
-      reconcileDayCaloriesToTarget(
-        applyCulinaryProteinFallback(
-          dropTokenPortions(
-            renameOmelettesToActualEggs(
-              splitOversizedProteinPortions(
-                ensureLegumeForNoAnimalProtein(
-                  capWholeEggsForCholesterol(fallbackCulinaryMeals, hasHighCholesterol),
-                  culinaryAllergenContext,
+      restoreMealFatAfterReconcile(
+        reconcileDayCaloriesToTarget(
+          applyCulinaryProteinFallback(
+            dropTokenPortions(
+              renameOmelettesToActualEggs(
+                splitOversizedProteinPortions(
+                  ensureLegumeForNoAnimalProtein(
+                    capWholeEggsForCholesterol(fallbackCulinaryMeals, hasHighCholesterol),
+                    culinaryAllergenContext,
+                  ),
                 ),
               ),
             ),
+            culinaryAllergenContext,
           ),
-          culinaryAllergenContext,
+          universalTargets.target_calories,
         ),
         universalTargets.target_calories,
       ),
