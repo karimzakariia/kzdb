@@ -37,9 +37,9 @@ test.after(async () => {
   await sequelize.close().catch(() => {});
 });
 
-const CLIENT_CODE = "TEST_B9_PREVIEW_107";
-const CLIENT_PHONE = "01099001107";
-const COACH_PHONE = "01099001108";
+const CLIENT_CODE = "TEST_B9_PREVIEW_111";
+const CLIENT_PHONE = "01099001111";
+const COACH_PHONE = "01099001112";
 
 // Healthy flat-form intake (matrix buildIntake shape): no medical flags,
 // no injuries, no allergies — the engine builds a READY plan.
@@ -71,7 +71,7 @@ const INSULIN_INTAKE = {
 const PREVIEW_BODY = {
   client_code: CLIENT_CODE,
   phone_number: CLIENT_PHONE,
-  full_name: "TEST_B9_PREVIEW_107",
+  full_name: "TEST_B9_PREVIEW_111",
   personal: { firstName: "Test", lastName: "B9" },
   ...HEALTHY_INTAKE,
 };
