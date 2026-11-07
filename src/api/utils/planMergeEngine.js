@@ -924,8 +924,11 @@ function closeMacroResiduals(meals, { finalCalories, finalProtein, finalCarbs, f
 
 // R2 LO-1: the kcal tolerance the post-scale guard shares with
 // reconcileDayCaloriesToTarget (its default toleranceKcal = 30). The
-// guard fires only when the scaled day total exceeds the new calorie
-// target by MORE than this; it never changes the tolerance itself.
+// guard fires when the scaled day total reaches this overshoot over the
+// new calorie target; it never changes the tolerance itself.
+// B9-4: the day-total tolerance the guard enforces is ±29 kcal, so a
+// day at exactly +30 is already outside it — the guard must fire at
+// >= 30, not only above it (a `>` comparison let a +30 day escape).
 const MERGE_KCAL_GUARD_TOLERANCE_KCAL = 30;
 
 export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, finalCarbs, finalFats } = {}) {
@@ -1006,12 +1009,14 @@ export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, fin
   // macro-short of its headline (reconcile fixes kcal by cutting starch
   // only), so the per-category ratios above can exceed 1.0 even when the
   // calorie target falls, and the food scales UP while the prescription
-  // goes DOWN. Measure the scaled day total: if it exceeds the new calorie
-  // target by more than the reconcile tolerance, scale every
-  // macro-category item down uniformly by finalCalories / resultKcal so
-  // the served food lands on target. Direction-neutral (it only ever
-  // scales down, never up) and it never touches VEGGIES/BEVERAGE (locked
-  // at 1.0, same as the ratio scaling) or the targets themselves.
+  // goes DOWN. Measure the scaled day total: if it reaches the new calorie
+  // target by the reconcile tolerance or more (B9-4: >= 30, because the
+  // day-total tolerance is ±29 and a +30 day is already outside it),
+  // scale every macro-category item down uniformly by
+  // finalCalories / resultKcal so the served food lands on target.
+  // Direction-neutral (it only ever scales down, never up) and it never
+  // touches VEGGIES/BEVERAGE (locked at 1.0, same as the ratio scaling)
+  // or the targets themselves.
   const targetKcal = Number(finalCalories);
   if (targetKcal > 0) {
     let resultKcal = 0;
@@ -1021,7 +1026,7 @@ export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, fin
         resultKcal += Number(item.calories_kcal) || 0;
       }
     }
-    if (resultKcal - targetKcal > MERGE_KCAL_GUARD_TOLERANCE_KCAL) {
+    if (resultKcal - targetKcal >= MERGE_KCAL_GUARD_TOLERANCE_KCAL) {
       const guardFactor = targetKcal / resultKcal;
       for (const meal of meals) {
         if (!Array.isArray(meal?.items)) continue;
