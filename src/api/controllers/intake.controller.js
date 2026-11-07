@@ -7,7 +7,7 @@ import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engin
 import { resolveDailySteps, stepsActivityFactor } from "../../steps-source/resolve-daily-steps.js";
 import { IntakeValidationError } from "../../intake-decision-engine/validation/intake-validation-error.js";
 import { buildMasterEngineV2 } from "../../../src/master-engine-v2/index.js";
-import { resolvePublishMedicalReview, MEDICAL_REVIEW_CONFIRMATION_REQUIRED, resolveCountryFromPhone, archiveSupersededActivePrograms } from "./program.controller.js";
+import { resolvePublishMedicalReview, MEDICAL_REVIEW_CONFIRMATION_REQUIRED, resolveCountryFromPhone, archiveSupersededActivePrograms, createProgramRow } from "./program.controller.js";
 import { User, Program, IntakeSubmission } from "../models/index.js";
 import { startCycleOnPublish } from "../services/trainingCycleService.js";
 import { encryptMedicalData, decryptMedicalData } from "../../utils/crypto.js";
@@ -630,13 +630,12 @@ export const generateDraftFromIntake = async (req, res) => {
       }
     };
 
-    // Save as DRAFT program
-    const savedProgram = await Program.create({
-      user_id: submission.user_id,
-      program_data: masterProgram,
-      status: "DRAFT",
-      version: 1
-    });
+    // Save as DRAFT program — B9-2 (B8-1 residual): route through the shared
+    // createProgramRow helper so the version is max(existing versions for
+    // this client) + 1 instead of a hardcoded 1. A second intake draft for
+    // the same client must stamp version 2, not version 1 again. DRAFT
+    // rows never archive anything (the helper archives only ACTIVE creates).
+    const savedProgram = await createProgramRow(submission.user_id, masterProgram, "DRAFT");
 
     submission.status = "DRAFT_GENERATED";
     submission.reviewed_at = new Date();
