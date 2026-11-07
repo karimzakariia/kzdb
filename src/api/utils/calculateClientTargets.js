@@ -208,6 +208,12 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
     guardrails.rationale_ar,
     guardrails.young_trainee_note_ar,
     guardrails.heart_diet_note_ar,
+    // B11-3 (HO-5): the four condition guidances, same surface as the heart
+    // note — the targets notes the coach reads.
+    guardrails.cholesterol_guidance_ar,
+    guardrails.epilepsy_guidance_ar,
+    guardrails.osteoporosis_guidance_ar,
+    guardrails.depression_anxiety_guidance_ar,
     guardrails.energy_balance_note_ar,
     computed.meal_count_note_ar,
   ].filter(Boolean);

@@ -1441,6 +1441,19 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       cholesterol_guidance_ar: conditionsList.some((c) => c.includes("CHOLESTEROL"))
         ? "كوليسترول عالي: بيضة كاملة واحدة في اليوم كحد أقصى (بيضتين في اليوم كله لو مفيش بديل)، والدهون المشبعة أقل من 7% من السعرات (من غير سمن وزبدة ولحوم دسمة)، والألياف من الشوفان والبقوليات والخضار كل يوم."
         : null,
+      // B11-3 (HO-5): the three conditions that had a coach-review hold and
+      // no guidance text anywhere in the served plan. Same pattern as the
+      // cholesterol note above — gated on the declared condition, text from
+      // the single source of truth (CLINICAL_GUIDELINES).
+      epilepsy_guidance_ar: conditionsList.some((c) => c.includes("EPILEPSY"))
+        ? CLINICAL_GUIDELINES.EPILEPSY.GUIDANCE_AR
+        : null,
+      osteoporosis_guidance_ar: conditionsList.some((c) => c.includes("OSTEOPOROSIS"))
+        ? CLINICAL_GUIDELINES.OSTEOPOROSIS.GUIDANCE_AR
+        : null,
+      depression_anxiety_guidance_ar: conditionsList.some((c) => c.includes("DEPRESSION_ANXIETY"))
+        ? CLINICAL_GUIDELINES.DEPRESSION_ANXIETY.GUIDANCE_AR
+        : null,
       max_protein_per_kg: kidneyProteinCapped ? (biomarkerAnalysis?.dietary_modifications?.protein_cap_g_per_kg || null) : null,
       max_protein_g: kidneyProteinCapped ? proteinG : null,
       rationale_ar: kidneyProteinCapped ? `تحديد سقف البروتين عند ${proteinPerKg} جم/كجم لحماية وظائف الكلى بناءً على الفحوصات المخبرية` : null,
