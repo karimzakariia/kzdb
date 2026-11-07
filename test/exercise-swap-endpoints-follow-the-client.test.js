@@ -145,7 +145,9 @@ test("B2-EX #6: a trainee cannot replace a public exercise image, but a coach an
   const exId = "TEST_B2EX_IMG_991";
   const testDir = path.dirname(fileURLToPath(import.meta.url));
   const dir = path.resolve(testDir, "..", "frontend", "public", "exercises", exId);
-  const body = { exercise_id: exId, image_index: 0, image_base64: Buffer.from("b2ex-fake-image-bytes").toString("base64") };
+  // B11-4: the payload must be a real image now (magic-byte content check);
+  // the role gate this test pins (trainee 403, coach/admin 200) is unchanged.
+  const body = { exercise_id: exId, image_index: 0, image_base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" };
   let coachRole = null;
   try {
     const byClient = await call(uploadExerciseImage, { user: { id: a.id }, body });
