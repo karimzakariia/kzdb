@@ -155,6 +155,53 @@ export const CLINICAL_GUIDELINES = Object.freeze({
   }),
 
   // ==========================================
+  // 6a. EPILEPSY
+  // ==========================================
+  EPILEPSY: Object.freeze({
+    /**
+     * Scientific Source:
+     * International League Against Epilepsy (ILAE) & Epilepsy Foundation
+     * guidance on exercise and epilepsy: regular exercise is generally safe
+     * and beneficial for people with epilepsy; avoid known personal
+     * triggers (sleep deprivation, missed meals, overheating, flashing
+     * lights); supervision around water and heights. No medication change
+     * is ever advised by the platform.
+     */
+    GUIDANCE_AR: "صرع: التمرين المنتظم آمن ومفيد في الغالب، بس خلي التمرين بإشراف أو مع حد جنبك، وتجنب المثيرات المعروفة عند العميل (قلة النوم، تفويت الوجبات، السخونة الزايدة، الأضواء الوامضة)، وحافظ على نوم وأكل منتظمين. ولو حصلت نوبة، اتبع خطة الطوارئ بتاعته وكلم المساعدة فوراً. ومتغيرش أي دواء — الخطة دي مش بديل عن متابعة دكتور المخ والأعصاب.",
+  }),
+
+  // ==========================================
+  // 6b. OSTEOPOROSIS
+  // ==========================================
+  OSTEOPOROSIS: Object.freeze({
+    /**
+     * Scientific Source:
+     * American College of Sports Medicine (ACSM) & International
+     * Osteoporosis Foundation: resistance and weight-bearing exercise
+     * maintain and improve bone density; adequate calcium and vitamin D
+     * intake; avoid loaded spinal flexion/twisting and high fall risk.
+     * The training guard (no axial barbell squats, no loaded spinal
+     * hinges; hip thrust kept) lives in the mesocycle builder.
+     */
+    GUIDANCE_AR: "هشاشة عظام: تمارين المقاومة في الخطة دي بتقوي العظام، والهيب ثراست موجود لأنه بيحمّل الورك من غير ضغط على العمود الفقري. خلي الكالسيوم وفيتامين د في الأكل كل يوم (ألبان، خضار ورقية، سمك)، وتجنب ثني أو لف العمود الفقري تحت حمل، واتمرن في مكان آمن من خطر الوقوع. ولو دكتوره ادّاه علاج أو تعليمات، تعليماته هي الأصل.",
+  }),
+
+  // ==========================================
+  // 6c. DEPRESSION & ANXIETY
+  // ==========================================
+  DEPRESSION_ANXIETY: Object.freeze({
+    /**
+     * Scientific Source:
+     * World Health Organization (WHO) & American Psychological Association:
+     * regular physical activity and steady sleep support mood; exercise is
+     * an adjunct, not a treatment, for depression and anxiety; encourage
+     * professional help when symptoms persist or worsen. The platform
+     * never diagnoses and never prescribes.
+     */
+    GUIDANCE_AR: "اكتئاب/قلق: التمرين المنتظم والنوم الثابت بيساعدوا المزاج، فخلي الروتين ثابت ومتقطعش. ولو المزاج أو القلق زادوا أو أثروا على يوم العميل، شجعه يكلم دكتوره أو أخصائي نفسي. والخطة دي مش علاج للاكتئاب أو القلق.",
+  }),
+
+  // ==========================================
   // 7. PREGNANCY & MATERNAL HEALTH
   // ==========================================
   // The PREGNANCY block (IOM/ACOG: a 175 g carbohydrate floor, the surplus by trimester, and the
