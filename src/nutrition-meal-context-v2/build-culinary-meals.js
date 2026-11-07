@@ -4370,6 +4370,89 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
           }
         }
 
+        // B7-2 — compensating second-starch growth (diabetic ceiling).
+        // The snack's only starch besides the sweet potato is ROLLED_OATS:
+        // it is the first swap the potato itself offers, it is LOW glycemic
+        // so it survives the diabetic filter, and it is the starch the split
+        // pass already grows today. The split grows it AFTER the plate is
+        // built, so its fat (3 g on a 56 g portion) lands unbudgeted and the
+        // fat trim clips it back — that is why the pin snack stops at 77 g
+        // of 90 g. Capping the potato here lets the builder budget the
+        // replacement instead: the oats grow in the builder, the nuts give
+        // back the oats' fat (the oil top-up is already zero here), and the
+        // yogurt is re-sized to the protein still missing, so the plate
+        // lands exactly on protein, carbs and fat. The oats are only added
+        // when clinically safe for this client (a coeliac client gets no
+        // oats — they are not gluten-free — and the snack stays as before).
+        let oatsGrams = 0;
+        let oatsProtein = 0;
+        let oatsCarb = 0;
+        let oatsFat = 0;
+        let oatsEntry = null;
+        if (isDiabetic && potatoGrams > DIABETIC_POTATO_PORTION_G
+          && isFoodClinicallySafe("ROLLED_OATS", allergenContext)) {
+          oatsEntry = FOOD_SWAP_DATABASE.ROLLED_OATS;
+          const oatsCarbPerG = oatsEntry.carb_per_100g / 100;
+          const oatsProteinPerG = oatsEntry.protein_per_100g / 100;
+          const oatsFatPerG = oatsEntry.fat_per_100g / 100;
+          const oatsKcalPerG = oatsEntry.kcal_per_100g / 100;
+          const sizeOats = (carbsLeft) => {
+            const grams = Math.max(0, Math.round(carbsLeft / oatsCarbPerG));
+            return {
+              grams,
+              protein: Math.round(grams * oatsProteinPerG),
+              carb: Math.round(grams * oatsCarbPerG),
+              fat: Math.round(grams * oatsFatPerG),
+              kcal: Math.round(grams * oatsKcalPerG),
+            };
+          };
+          const shrinkNutsForFat = (fatG) => {
+            if (!(fatG > 0) || !(nutGrams > 0) || !nutFood) return;
+            const cut = Math.min(nutGrams, Math.round(fatG / (nutFood.fat_per_100g / 100)));
+            if (cut <= 0) return;
+            nutGrams -= cut;
+            nutMacros = {
+              protein_g: Math.round((nutGrams * nutFood.protein_per_100g) / 100),
+              carb_g: Math.round((nutGrams * nutFood.carb_per_100g) / 100),
+              fat_g: Math.round((nutGrams * nutFood.fat_per_100g) / 100),
+            };
+          };
+          // Cap the potato at its diabetic ceiling; the split pass would do
+          // this anyway, but capping here lets the builder budget the rest.
+          potatoGrams = DIABETIC_POTATO_PORTION_G;
+          potatoCarbG = Math.round((potatoGrams * sweetPotatoEntry.carb_per_100g) / 100);
+          sweetPotatoFat = Math.round((potatoGrams * sweetPotatoEntry.fat_per_100g) / 100);
+          const potatoProtein = Math.round(potatoGrams * (sweetPotatoEntry.protein_per_100g / 100));
+          // First pass: oats from the carbs the capped potato cannot carry.
+          let oats = sizeOats(remC - potatoCarbG);
+          // The oats carry fat the snack did not budget: take it from the
+          // nuts, the snack's discretionary fat.
+          shrinkNutsForFat(oats.fat);
+          // The oats also carry protein: re-size the yogurt (dairy path
+          // only) to the protein still missing, so the plate stays exactly
+          // on its protein target. A need below 5 g is a token, not a
+          // portion — the yogurt stays as sized and the trim handles it.
+          if (!isDairyExcluded && yogurtGrams > 0) {
+            const yogurtNeed = Math.max(0, targetP - potatoProtein - oats.protein - nutMacros.protein_g - secondProtein);
+            if (yogurtNeed >= 5) {
+              yogurtGrams = Math.round(yogurtNeed / (yogurtEntry.protein_per_100g / 100));
+              yogurtProtein = Math.round((yogurtGrams * yogurtEntry.protein_per_100g) / 100);
+              yogurtCarb = Math.round((yogurtGrams * yogurtEntry.carb_per_100g) / 100);
+              yogurtFat = Math.round((yogurtGrams * yogurtEntry.fat_per_100g) / 100);
+            }
+          }
+          // Second pass: the nut shrink and the yogurt resize moved the
+          // carbs the oats must carry; re-size once from the fresh remainder.
+          const freshRemC = Math.max(0, targetC - nutMacros.carb_g - yogurtCarb - secondCarb);
+          const oats2 = sizeOats(freshRemC - potatoCarbG);
+          if (oats2.fat > oats.fat) shrinkNutsForFat(oats2.fat - oats.fat);
+          oats = oats2;
+          oatsGrams = oats.grams;
+          oatsProtein = oats.protein;
+          oatsCarb = oats.carb;
+          oatsFat = oats.fat;
+        }
+
         if (potatoGrams > 0) {
           items.push({
             food_code: "SWEET_POTATO",
@@ -4383,6 +4466,24 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
             fat_g: sweetPotatoFat,
             calories_kcal: Math.round((potatoGrams * sweetPotatoEntry.kcal_per_100g) / 100),
             swaps: generateSmartSwaps("CARBS", potatoGrams, "SWEET_POTATO", "SNACK", 5, allergenContext),
+          });
+        }
+
+        // B7-2: the compensating second starch, grown in the builder so its
+        // fat and protein are budgeted before the plate is served.
+        if (oatsGrams > 0 && oatsEntry) {
+          items.push({
+            food_code: "ROLLED_OATS",
+            name_ar: "شوفان كامل الحبة",
+            name_en: "Whole Rolled Oats",
+            category: "CARBS",
+            portion_g: oatsGrams,
+            household_measurement: `${oatsGrams} جم جاف`,
+            protein_g: oatsProtein,
+            carb_g: oatsCarb,
+            fat_g: oatsFat,
+            calories_kcal: Math.round((oatsGrams * oatsEntry.kcal_per_100g) / 100),
+            swaps: generateSmartSwaps("CARBS", oatsGrams, "ROLLED_OATS", "SNACK", 0, allergenContext),
           });
         }
 
@@ -4448,7 +4549,9 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
           });
         }
         // Oil tops up only the fat still missing after every food on the plate.
-        const oilGrams = Math.round(targetF - nutMacros.fat_g - proteinFoodsFat - sweetPotatoFat);
+        // B7-2: the compensating oats carry fat too — subtract it here, or the
+        // oil would re-add the fat the nuts just gave back for the oats.
+        const oilGrams = Math.round(targetF - nutMacros.fat_g - proteinFoodsFat - sweetPotatoFat - oatsFat);
         if (oilGrams > 0) {
           items.push({
             food_code: "OLIVE_OIL",

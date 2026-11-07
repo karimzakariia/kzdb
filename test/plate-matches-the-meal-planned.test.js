@@ -41,21 +41,20 @@ test("a snack lands on the protein and carbohydrate planned for it", () => {
   const proteinTarget = Number(snack.target_macros.protein_g);
   const proteinActual = sum(snack.items, "protein_g");
   assert.ok(Math.abs(proteinActual - proteinTarget) <= Math.max(3, proteinTarget * 0.05), `protein_g: ${proteinActual} for ${proteinTarget}`);
-  // B6-1 (Option C, served half): the snack's carb target rose to 90 g
-  // (budget-derived from a 3824 kcal day), but this diabetic client's sweet
-  // potato is capped at the 200 g diabetic ceiling (41 g carbs) and the
-  // portion solver's optimum for the remaining carbs stops at 77 g — inside
-  // the solver / preflight 15% tolerance, but outside the old 5% bound.
-  // The snack still serves 13 g more carbohydrate than before (64 g at
-  // base) and lands exactly on protein and fat, so the bound below asserts
-  // the system's own 15% tolerance, not the old 5%. Follow-up filed for
-  // batch 7: the culinary snack builder needs a compensating second-starch
-  // growth when the potato hits the diabetic ceiling
-  // (build-culinary-meals.js, not this package's file).
+  // B7-2 (compensating second starch): the snack's carb target is 90 g
+  // (budget-derived from a 3824 kcal day), and the sweet potato is capped
+  // at the 200 g diabetic ceiling (41 g carbs). The builder now grows a
+  // compensating second starch — ROLLED_OATS, the only other starch on this
+  // snack's plate and the first swap the potato itself offers — sized from
+  // the carbs the capped potato cannot carry, with the nuts giving back
+  // the oats' fat and the yogurt re-sized to the protein still missing,
+  // so the plate lands exactly on protein, carbs and fat (29/90/11).
+  // Before B7-2 the split pass grew the oats after the plate was built,
+  // its fat landed unbudgeted, and the fat trim clipped it back to 77 g.
   const carbTarget = Number(snack.target_macros.carb_g);
   const carbActual = sum(snack.items, "carb_g");
-  assert.equal(carbActual, 77, `snack carbs: ${carbActual} for ${carbTarget}`);
-  assert.ok(Math.abs(carbActual - carbTarget) <= carbTarget * 0.15, `snack carbs must stay inside the 15% preflight tolerance: ${carbActual} for ${carbTarget}`);
+  assert.equal(carbActual, 90, `snack carbs: ${carbActual} for ${carbTarget}`);
+  assert.ok(Math.abs(carbActual - carbTarget) <= carbTarget * 0.05, `snack carbs must stay inside the 5% bound: ${carbActual} for ${carbTarget}`);
 });
 
 test("no plate keeps a scrap of a few grams, and the coach is told the meal does not fit", () => {
