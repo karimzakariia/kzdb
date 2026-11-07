@@ -16,7 +16,7 @@ function mockRes() {
 test("web check-in 1-10 sliders are converted to the engine's 1-5 scale", async (t) => {
   let user = await User.findOne({ where: { client_code: CODE } });
   if (user) { await CheckinSubmission.destroy({ where: { user_id: user.id } }); await user.destroy(); }
-  user = await User.create({ client_code: CODE, phone_number: "01099000909", full_name: "Scale Test", role: "CLIENT" });
+  user = await User.create({ client_code: CODE, phone_number: "01099001102", full_name: "Scale Test", role: "CLIENT" });
   try {
     const submit = async (week, biofeedback, extra = {}) => {
       const r = mockRes();

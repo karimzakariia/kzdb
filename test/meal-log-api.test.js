@@ -28,14 +28,17 @@ async function cleanup(code) {
 }
 
 test("meal-log endpoint: create, idempotent replay, ownership, validation", async (t) => {
+  // B8-3: close the pool even when setup throws, so a Duplicate-entry
+  // setup failure cannot hang the runner (batch-7 bedtime lesson).
+  t.after(() => sequelize.close().catch(() => {}));
   // The meal_logs table is new in this package; CI creates it via
   // sequelize.sync() from models/index.js — create-if-missing here so the
   // test also runs against a pre-existing local z_ci.
   await MealLog.sync();
   await cleanup(CODE); await cleanup(OTHER); await cleanup(COACH);
   const client = await User.create({ client_code: CODE, phone_number: "01099000920", full_name: "Meal", role: "CLIENT", plan_approval_status: "APPROVED" });
-  const other = await User.create({ client_code: OTHER, phone_number: "01099000921", full_name: "Other", role: "CLIENT" });
-  const coach = await User.create({ client_code: COACH, phone_number: "01099000922", full_name: "Coach", role: "COACH" });
+  const other = await User.create({ client_code: OTHER, phone_number: "01099001103", full_name: "Other", role: "CLIENT" });
+  const coach = await User.create({ client_code: COACH, phone_number: "01099001104", full_name: "Coach", role: "COACH" });
   const post = async (body, userId) => {
     const r = mockRes();
     await logMeal({ body, user: { id: userId } }, r.res);
@@ -102,6 +105,5 @@ test("meal-log endpoint: create, idempotent replay, ownership, validation", asyn
     });
   } finally {
     await cleanup(CODE); await cleanup(OTHER); await cleanup(COACH);
-    await sequelize.close().catch(() => {});
   }
 });

@@ -24,7 +24,7 @@ let client;
 test.before(async () => {
   const existing = await User.findOne({ where: { client_code: CODE } });
   if (existing) await existing.destroy();
-  client = await User.create({ client_code: CODE, phone_number: "01099000971", full_name: "Swaps", role: "CLIENT" });
+  client = await User.create({ client_code: CODE, phone_number: "01099001105", full_name: "Swaps", role: "CLIENT" });
 });
 test.after(async () => {
   await client?.destroy().catch(() => {});
