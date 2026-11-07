@@ -487,7 +487,12 @@ export const submitPublicIntake = async (req, res) => {
 // 3. Coach fetches all incoming intake applications with progress tracking
 export const getAllIntakeSubmissions = async (req, res) => {
   try {
-    if (req.user && req.user.role !== "ADMIN" && req.user.role !== "COACH") {
+    // Gap #38: the JWT carries no role (it signs only { id, token_version }),
+    // so reading req.user.role 403s even for the coach. requireAuth already
+    // loads the role from the DB into req.dbUser — read it there. Fail-closed:
+    // a caller with no DB role (or no DB user at all) is refused.
+    const role = req.dbUser?.role;
+    if (role !== "ADMIN" && role !== "COACH") {
       return res.status(403).json({ error: "الاطلاع على كافة الاستمارات مقصور على الكوتش والإدارة" });
     }
     const submissions = await IntakeSubmission.findAll({
