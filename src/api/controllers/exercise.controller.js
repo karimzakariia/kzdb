@@ -4,6 +4,7 @@ import { getExercisesEtag, handleConditionalGet } from "../services/catalogCache
 import { trainingProfileFromAnswers, effectiveSetup, resolveRequestClient, mayEditProgram } from "../services/clientTrainingProfile.js";
 import { loadLatestIntakeAnswers } from "./program.controller.js";
 import { getActiveClinicalLockout } from "../services/clinicalSafetyService.js";
+import { validatePhotoPayload } from "../middlewares/uploadValidator.js";
 
 /** The signed-in client's (or the named client's) setup and injuries from their intake. */
 async function swapProfileFor(req, clientCode) {
@@ -510,6 +511,14 @@ export const uploadExerciseImage = async (req, res) => {
       return res.status(400).json({ success: false, error: "Image size exceeds 5MB limit" });
     }
     const buffer = Buffer.from(base64Data, 'base64');
+
+    // B11-4 (#6 residual): the upload must really be an image — check the
+    // magic bytes with the same validator progress photos use. The 5MB
+    // length check above stays the size limit; this only rejects non-images.
+    const contentCheck = validatePhotoPayload(buffer);
+    if (!contentCheck.valid) {
+      return res.status(400).json({ success: false, error: contentCheck.error });
+    }
     
     const currDir = pathUpload.dirname(fu2p(import.meta.url));
     const basePublicPath = pathUpload.resolve(currDir, '../../../frontend/public/exercises');

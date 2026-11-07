@@ -236,7 +236,15 @@ test('Security Tier 1: Hardening and Governance Suite', async (t) => {
     const serverCode = fs.readFileSync(path.resolve('src/api/server.js'), 'utf-8');
     assert.ok(serverCode.includes('app.get("/api/v1/admin/audit-logs", requireAuth, requireAdmin'));
     assert.ok(serverCode.includes('app.get("/api/v1/coach/export-clients-csv", requireAuth, requireAdmin, exportRateLimiter'));
-    assert.ok(serverCode.includes('app.post("/api/v1/exercises/upload-image", requireAuth, requireAdmin, uploadRateLimiter'));
+    // B11-4 (#6 residual): the inline upload-image handler in server.js was
+    // dead (the router handler mounted first always won), so it was removed;
+    // the guard now lives in the router registration + the controller's
+    // COACH/ADMIN role check inside the handler.
+    assert.ok(!serverCode.includes('app.post("/api/v1/exercises/upload-image"'), "no duplicate upload-image handler may remain in server.js");
+    const routesCode = fs.readFileSync(path.resolve('src/api/routes/exercise.routes.js'), 'utf-8');
+    assert.ok(routesCode.includes('router.post("/upload-image", requireAuth, uploadExerciseImage)'));
+    const controllerCode = fs.readFileSync(path.resolve('src/api/controllers/exercise.controller.js'), 'utf-8');
+    assert.ok(controllerCode.includes('!["COACH", "ADMIN"].includes(uploadRequester.role)'));
   });
 
 });
