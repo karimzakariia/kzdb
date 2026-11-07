@@ -434,6 +434,38 @@ export function mergeAdaptedPlanIntoProgram(currentMasterProgram, adaptationResu
     }
     }
 
+    // B10-mergepath: direction clamp (FOOD_STALE sign + magnitude rules).
+    // The rebalance above lands the food near the NEW target, but the
+    // census judges the food's week-over-week MOVEMENT against the
+    // prescription's movement — a plate that starts off-target can land
+    // near the new target and still read as moving the wrong way (C10
+    // week 18: food -30 while the prescription rose +11; C20 week 32:
+    // food +18 while it fell -18). Clamp every rebalanced meal array to
+    // the direction-safe landing, computed per array from its own
+    // pre-merge food (the unmutated input program) so all views of the
+    // day agree. Each array is a no-op when it already satisfies the
+    // rules; a zero-delta merge is a no-op too (the target did not move).
+    if (Number.isFinite(finalCalories) && Number.isFinite(programCalories)) {
+      const mealArrayPaths = [
+        (root) => root?.nutrition_program?.culinary_meals,
+        (root) => root?.nutrition_program?.quantized_plan?.meals,
+        (root) => root?.nutrition_program?.targets?.meals,
+        (root) => root?.nutrition?.culinary_meals,
+        (root) => root?.nutrition?.meals,
+      ];
+      for (const getMeals of mealArrayPaths) {
+        const beforeMeals = getMeals(currentMasterProgram);
+        const afterMeals = getMeals(merged);
+        if (Array.isArray(beforeMeals) && Array.isArray(afterMeals)) {
+          clampMergedDayDirection(afterMeals, {
+            preMergeKcal: sumDayKcal(beforeMeals),
+            prevTargetKcal: programCalories,
+            newTargetKcal: finalCalories,
+          });
+        }
+      }
+    }
+
     // 3.2 Diet Break and Refeed metadata preservation
     const adaptationProposedBreak = adaptationResult?.adaptation_action === 'SCHEDULE_DIET_BREAK' ||
       adaptationResult?.is_diet_break_recommended === true ||
@@ -950,6 +982,118 @@ function mergeKcalCap(targetKcal, preMergeKcal) {
     cap = Math.min(cap, Math.max(targetKcal, Number(preMergeKcal) - 5));
   }
   return cap;
+}
+
+function sumDayKcal(meals) {
+  let kcal = 0;
+  for (const meal of meals || []) {
+    if (!Array.isArray(meal?.items)) continue;
+    for (const item of meal.items) kcal += Number(item.calories_kcal) || 0;
+  }
+  return kcal;
+}
+
+// B10-mergepath: the landing the merged food must hit so it moves WITH
+// the prescription instead of against it (the longitudinal FOOD_STALE
+// sign + magnitude rules). The merge only sees the pre-merge food and the
+// new targets, but the census compares week-over-week MOVEMENT: when the
+// prescription moves >= 10 kcal, the food must not move >= 10 kcal the
+// other way; when it moves >= 30, the food must move >= 10 kcal the same
+// way. A plate that starts off-target trips this even when the merge lands
+// it near the new target: C10 week 18 starts 21 kcal over its old target,
+// so landing on the new target (10 kcal under the food) reads as food -30
+// while the prescription rose +11; C20 week 32 starts 23 kcal under its
+// old target, so the carb ratio (1.078 on a carb-short plate) scales the
+// day up +72 and it lands 13 over the new target while the prescription
+// fell -18. Neither the guard nor the residual solver can see this: the
+// guard only fires on overshoot, and the solver's additions are capped
+// while its removals have no floor at all.
+// The landing is the new target clamped into the safe band around the
+// pre-merge food — 7 kcal inside the 10 kcal line in the sign regime,
+// 12 kcal past it in the magnitude regime (whole-gram rounding moves the
+// landed total by ~2 kcal) — and into the +/-29 day tolerance, which wins
+// if the two ever conflict (that needs a food more than 29 kcal off the
+// old target, which the merge's own +/-29 landing already prevents).
+// Returns null when the merged day already satisfies the rules.
+export function directionSafeLandingKcal({ preMergeKcal, prevTargetKcal, newTargetKcal, mergedKcal } = {}) {
+  if (![preMergeKcal, prevTargetKcal, newTargetKcal, mergedKcal].every(Number.isFinite)) return null;
+  const targetMove = newTargetKcal - prevTargetKcal;
+  if (Math.abs(targetMove) < 10) return null;
+  const foodMove = mergedKcal - preMergeKcal;
+  const clampToTolerance = (landing) =>
+    Math.max(newTargetKcal - MERGE_KCAL_GUARD_TOLERANCE_KCAL + 1, Math.min(newTargetKcal + MERGE_KCAL_GUARD_TOLERANCE_KCAL - 1, landing));
+  if (Math.abs(targetMove) >= 30) {
+    // Magnitude rule: the food must move at least 10 kcal in the target's direction.
+    if (Math.sign(foodMove) === Math.sign(targetMove) && Math.abs(foodMove) >= 10) return null;
+    const landing = targetMove > 0
+      ? clampToTolerance(Math.max(newTargetKcal, preMergeKcal + 12))
+      : clampToTolerance(Math.min(newTargetKcal, preMergeKcal - 12));
+    return Math.abs(landing - mergedKcal) < 1 ? null : landing;
+  }
+  // Sign rule only: the food must not move 10+ kcal against the target.
+  if (Math.abs(foodMove) < 10 || Math.sign(foodMove) === Math.sign(targetMove)) return null;
+  const landing = targetMove > 0
+    ? clampToTolerance(Math.max(newTargetKcal, preMergeKcal - 7))
+    : clampToTolerance(Math.min(newTargetKcal, preMergeKcal + 7));
+  return Math.abs(landing - mergedKcal) < 1 ? null : landing;
+}
+
+// B10-mergepath: scale one meal array uniformly to the direction-safe
+// landing (same mechanics as the R2 LO-1 guard: macro-category items
+// only, VEGGIES/BEVERAGE locked at 1.0, actual macros recomputed after).
+// A uniform scale alone under-delivers: at the ~0.3% factors this clamp
+// uses, most portions round back to the same whole gram (measured: aimed
+// at 3257 from 3247, landed at 3252 — 5 kcal short, enough to flip the
+// verdict). So after the scale, step the finest-grained item (smallest
+// kcal per gram, so each step is ~1 kcal) by 1 g at a time until the day
+// sits within 1 kcal of the landing. No-op when the day already
+// satisfies the rules or the array is empty.
+export function clampMergedDayDirection(meals, { preMergeKcal, prevTargetKcal, newTargetKcal } = {}) {
+  if (!Array.isArray(meals) || meals.length === 0) return meals;
+  const currentKcal = sumDayKcal(meals);
+  if (currentKcal <= 0) return meals;
+  const landing = directionSafeLandingKcal({ preMergeKcal, prevTargetKcal, newTargetKcal, mergedKcal: currentKcal });
+  if (landing === null) return meals;
+  const factor = landing / currentKcal;
+  if (Math.abs(factor - 1) >= 0.0005) {
+    for (const meal of meals) {
+      if (!Array.isArray(meal?.items)) continue;
+      for (const item of meal.items) {
+        const cat = String(item.category || "").toUpperCase();
+        if (cat === "VEGGIES" || cat === "BEVERAGE") continue;
+        scaleMealItem(item, factor);
+      }
+      recomputeMealActualMacros(meal);
+    }
+  }
+  // Whole-gram top-up: the uniform scale rounds most portions back to
+  // themselves, so land the day exactly. Step the finest-grained macro
+  // item (a gram of rice is ~1 kcal; a gram of oil would be ~9, so oil
+  // is never the step item) by 1 g until within 1 kcal of the landing.
+  for (let step = 0; step < 100; step++) {
+    const now = sumDayKcal(meals);
+    const gap = landing - now;
+    if (Math.abs(gap) <= 1) break;
+    let best = null;
+    let bestDensity = Infinity;
+    for (const meal of meals) {
+      if (!Array.isArray(meal?.items)) continue;
+      for (const item of meal.items) {
+        const cat = String(item.category || "").toUpperCase();
+        if (cat === "VEGGIES" || cat === "BEVERAGE") continue;
+        const portion = Number(item.portion_g ?? item.amount_g ?? item.amount) || 0;
+        const kcalPerGram = portion > 0 ? (Number(item.calories_kcal) || 0) / portion : Infinity;
+        if (gap > 0 && portion <= 0) continue;
+        if (gap < 0 && portion <= 6) continue;
+        if (kcalPerGram < bestDensity) { bestDensity = kcalPerGram; best = item; }
+      }
+    }
+    if (!best) break;
+    const portion = Number(best.portion_g ?? best.amount_g ?? best.amount) || 0;
+    scaleMealItem(best, (portion + (gap > 0 ? 1 : -1)) / portion);
+  }
+  for (const meal of meals) recomputeMealActualMacros(meal);
+  return meals;
 }
 
 export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, finalCarbs, finalFats } = {}) {
