@@ -247,10 +247,10 @@ const EXPECTED_TAGS = Object.freeze({
   COTTAGE_CHEESE_LOW_FAT_2_PERCENT: [["COTTAGE_CHEESE", "DAIRY"], ["MILK"], ["LACTOSE"]],
   LENTILS_MATURE_COOKED: [["LENTILS", "LEGUME"], [], []],
   CHICKPEAS_MATURE_COOKED: [["CHICKPEAS", "LEGUME"], [], []],
-  FAVA_BEANS_MATURE_COOKED: [["FAVA_BEANS", "LEGUME"], [], []],
+  FAVA_BEANS_MATURE_COOKED: [["FAVA_BEANS", "LEGUME"], ["FAVISM_G6PD", "G6PD_FAVISM"], []],
   RICE_WHITE_LONG_GRAIN_COOKED: [["RICE", "GRAIN"], [], []],
   POTATO_BOILED_WITHOUT_SKIN: [["POTATO", "TUBER"], [], []],
-  OATS_ROLLED_DRY: [["OATS", "GRAIN"], [], []],
+  OATS_ROLLED_DRY: [["OATS", "GRAIN"], ["GLUTEN"], ["GLUTEN"]],
   BREAD_WHOLE_WHEAT: [["WHOLE_WHEAT_BREAD", "BREAD", "WHEAT"], ["WHEAT"], ["GLUTEN"]],
   PASTA_SPAGHETTI_COOKED: [["PASTA", "WHEAT"], ["WHEAT"], ["GLUTEN"]],
   BANANA_RAW: [["BANANA"], [], []],
@@ -577,11 +577,19 @@ test("identity, allergen, and intolerance tags do not exceed the approved list",
   }
 });
 
-test("rolled oats do not claim WHEAT or GLUTEN", async () => {
+// B2-ALLERGEN: rolled oats must not claim WHEAT (oats are not wheat), but
+// they MUST carry the GLUTEN safety tag on both fields: the oats actually
+// served are not gluten-free (the culinary ROLLED_OATS row carries
+// is_gluten_free: false), and without the tag the selection stage serves
+// oats to celiac clients. The old form of this test forbade GLUTEN in any
+// oats tag; that compositional stance is what left the selection leak open.
+test("rolled oats do not claim WHEAT but do carry the GLUTEN safety tag", async () => {
   const oats = itemByCode(await committedCatalog(), "OATS_ROLLED_DRY");
   const tags = Object.values(oats.tags).flat();
   assert.equal(tags.includes("WHEAT"), false);
-  assert.equal(tags.includes("GLUTEN"), false);
+  assert.equal(tags.includes("GLUTEN"), true);
+  assert.deepEqual(oats.tags.allergen_tags, ["GLUTEN"]);
+  assert.deepEqual(oats.tags.intolerance_tags, ["GLUTEN"]);
 });
 
 test("every derived swap group has at least two active items", async () => {
