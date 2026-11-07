@@ -45,6 +45,10 @@ function mealCalories(meal) {
   return (meal.items || []).reduce((sum, item) => sum + (Number(item.calories_kcal) || 0), 0);
 }
 
+function mealMacroTotal(meal, key) {
+  return (meal.items || []).reduce((sum, item) => sum + (Number(item[key]) || 0), 0);
+}
+
 function scaleSwapForRescale(swap, factor) {
   // Same convention as the carb splitter's scaleSwap: a swap's equivalent
   // grams and macros belong to the portion it replaces, so they scale with
@@ -610,4 +614,101 @@ export function reconcileDayCaloriesToTarget(meals = [], targetCalories = 0, tol
     result = reconcileMealsToTarget(result, targetCalories, toleranceKcal);
   }
   return result;
+}
+
+/**
+ * B10-3 (re-hunt RH-5): restore the fat reconcile shaved from the mains.
+ *
+ * The served day is born +50-65 kcal over its target while its macros are
+ * EXACT — the catalog kcal of a portion exceeds the 4/4/9 sum of its listed
+ * macros (chicken breast +21 kcal, baladi bread +12 kcal per main) — and the
+ * day reconciliation must remove that excess. Oil is the cheapest donor
+ * (pure fat, no protein/carbs), so it is cut first and the freed fat is
+ * clawed back: served fat runs -3 g (median) to -6 g (worst) under target in
+ * 19/20 matrix clients. This pass puts the fat back AFTER reconcile, with a
+ * starch<->oil swap inside the same meal.
+ *
+ * Absorbing macro: CARBOHYDRATES. The meal's own starch pays for the oil,
+ * calorie-neutrally — the starch's kcal buy the oil's kcal, gram for gram.
+ * Protein never moves by design (only a starch item and the oil item move);
+ * the starch's own incidental protein costs the day ~1-2 g, which the
+ * matrix comparison reports. The day kcal moves TOWARD its target, never
+ * away: the starch removal is rounded UP when the day is over target and
+ * DOWN when under, so the net change per meal is <= 0 / >= 0 respectively.
+ *
+ * Bounds (all target-anchored, never a blind swing):
+ * - only a meal whose served fat is at least 1 g below its own fat target
+ *   (a smaller shortfall is rounding noise) — and never above the target:
+ *   the added oil is floored at the shortfall, so a meal is never pushed
+ *   over its fat target;
+ * - only when an OLIVE_OIL item is already on the plate — no new food is
+ *   ever invented (born-short breakfasts with no oil stay short);
+ * - the added oil never exceeds the 20 g per-meal cap (MAX_OIL_PER_MEAL_G)
+ *   and never exceeds what the meal's LARGEST starch donor can pay for
+ *   while staying at or above the 50 g real-portion minimum;
+ * - the pass is NOT subject to reconcile's 25%-per-item cap: it is bounded
+ *   by the meal's own fat target, and in practice it returns the oil to
+ *   its pre-reconcile portion.
+ * No second reconcile run follows: it would cut the restored oil again.
+ * The pass is pure (only changed meals are new objects) and runs in the H8
+ * chain right after reconcileDayCaloriesToTarget, before applyDislikedNames,
+ * so refreshActualMacros recomputes the actuals and the culinary preflight
+ * audits the restored plate.
+ */
+export function restoreMealFatAfterReconcile(meals = [], dayTargetCalories = 0) {
+  if (!Array.isArray(meals) || meals.length === 0) return meals;
+  const dayKcal = meals.reduce((sum, meal) => sum + mealCalories(meal), 0);
+  // Rounding direction: when the day is over target the starch removal rounds
+  // UP (net kcal change per meal <= 0); when under it rounds DOWN (>= 0).
+  // Without a usable day target, round up — never push the day upward.
+  const dayOver = !Number.isFinite(dayTargetCalories) || dayTargetCalories <= 0
+    ? true
+    : dayKcal - dayTargetCalories > 0;
+  let changed = false;
+  const result = meals.map((meal) => {
+    const target = meal?.target_macros || null;
+    if (!target) return meal;
+    const targetFat = Number(target.fat_g);
+    if (!Number.isFinite(targetFat) || targetFat <= 0) return meal;
+    const servedFat = mealMacroTotal(meal, "fat_g");
+    const shortfall = targetFat - servedFat;
+    if (shortfall < 1) return meal;
+    const items = meal.items || [];
+    const oilIndex = items.findIndex((item) => item.food_code === OLIVE_OIL);
+    if (oilIndex < 0) return meal;
+    const oilPortion = Number(items[oilIndex].portion_g) || 0;
+    const oilRoom = MAX_OIL_PER_MEAL_G - oilPortion;
+    if (oilRoom < 1) return meal;
+    // Largest starch donor in the same meal pays for the oil.
+    let starchIndex = -1;
+    let starchKcalPerGram = 0;
+    items.forEach((item, index) => {
+      if (!STARCH_CODES.has(item.food_code)) return;
+      const kcalPerGram = (Number(item.calories_kcal) || 0) / Math.max(1, Number(item.portion_g) || 1);
+      if (kcalPerGram <= 0) return;
+      if (starchIndex < 0 || (Number(item.calories_kcal) || 0) > (Number(items[starchIndex].calories_kcal) || 0)) {
+        starchIndex = index;
+        starchKcalPerGram = kcalPerGram;
+      }
+    });
+    if (starchIndex < 0 || starchIndex === oilIndex) return meal;
+    const starchPortion = Number(items[starchIndex].portion_g) || 0;
+    const starchRoom = starchPortion - 50;
+    if (starchRoom < 1) return meal;
+    const maxOilByStarch = Math.floor((starchRoom * starchKcalPerGram) / 9);
+    const oilAdd = Math.min(Math.floor(shortfall), oilRoom, maxOilByStarch);
+    if (oilAdd < 1) return meal;
+    const starchRemove = dayOver
+      ? Math.ceil((oilAdd * 9) / starchKcalPerGram)
+      : Math.floor((oilAdd * 9) / starchKcalPerGram);
+    if (starchRemove < 1 || starchRemove > starchRoom) return meal;
+    changed = true;
+    const nextItems = items.map((item, index) => {
+      if (index === oilIndex) return withRescaledItem(item, oilPortion + oilAdd);
+      if (index === starchIndex) return withRescaledItem(item, starchPortion - starchRemove);
+      return item;
+    });
+    return { ...meal, items: nextItems };
+  });
+  return changed ? result : meals;
 }
