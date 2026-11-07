@@ -611,3 +611,189 @@ export function reconcileDayCaloriesToTarget(meals = [], targetCalories = 0, tol
   }
   return result;
 }
+
+// B10-4 (MX-2 reframed): fat distribution across meals. The day reconcile
+// above fixes calories by cutting added olive oil first (cheapest donor:
+// pure fat, no protein or carbs), so lunch and dinner end 2-4 g fat short
+// (-11%..-20% of their meal target) while their calories sit within a few
+// kcal of target — and the per-meal calorie pass never restores the fat
+// because the meal is already inside its calorie tolerance. The snack is
+// exact (no oil slot by design, B5-2) and breakfast mostly carries no oil,
+// so this pass only touches meals that already carry an olive-oil item.
+//
+// For each such meal whose fat is more than max(10% of its target, 1 g)
+// short, oil is added up to the shortfall. The oil kcal is paid FIRST from
+// the meal's and the day's calorie headroom (most meals sit a few kcal
+// under target after reconcile, so the headroom usually covers the oil
+// outright); only the remainder is paid by shaving the meal's largest
+// starch by the calorie-equivalent carbohydrates, so the carb and protein
+// cost of the restore stays as small as possible. The move is bounded so
+// ALL of these hold: meal carbs and protein stay at or above 90% of their
+// targets (planned at 92% so whole-gram rounding cannot breach 90%), meal
+// calories stay within min(30, 10%) of the meal target, the day stays
+// within +/-30 kcal of its target, AND the day's protein and carbs stay
+// inside the landing the generator already guarantees (protein within 5 g
+// of the summed meal targets, carbs within 5% — the Alt 2 day pins).
+// The pass tries the largest feasible oil amount first and steps down to
+// 1 g; if no amount fits every bound the meal is left untouched. A partial
+// restore is applied when it brings the meal within its fat tolerance.
+// The pass never trims a meal that is over its fat target (those are
+// fixed-item quantization, not a cut), never touches a fixed-portion
+// plate, and never changes any meal target or share — the distribution
+// (including the snack's half-weight fat share, Q28 #22) is untouched,
+// so no owner decision is involved.
+const FAT_BALANCE_TOLERANCE = 0.1;
+const FAT_BALANCE_MIN_SHORTFALL_G = 1;
+const FAT_BALANCE_PLANNING_FLOOR = 0.92;
+const FAT_BALANCE_HARD_FLOOR = 0.9;
+const STARCH_MIN_PORTION_G = 50;
+// The day must stay within +/-29 kcal of its target — one kcal inside the
+// +/-30 reconcile tolerance, so the fix never parks a day on the boundary
+// (batch-10 pin-move bound).
+const DAY_KCAL_TOLERANCE = 29;
+const MEAL_KCAL_TOLERANCE = 30;
+// Day-macro landing the generator already guarantees (Alt 2 day pins):
+// the day's protein lands within 5 g of its target, its carbs within 5%.
+const DAY_PROTEIN_TOLERANCE_G = 5;
+const DAY_CARB_TOLERANCE = 0.05;
+
+function mealMacroTotals(meal) {
+  const sum = (key) => (meal.items || []).reduce((total, item) => total + (Number(item[key]) || 0), 0);
+  return {
+    protein_g: sum("protein_g"),
+    carb_g: sum("carb_g"),
+    fat_g: sum("fat_g"),
+    calories_kcal: sum("calories_kcal"),
+  };
+}
+
+export function balanceMealFatAfterReconcile(meals = [], targetCalories = 0) {
+  if (!Array.isArray(meals) || meals.length === 0) return meals;
+  const dayTarget = Number(targetCalories);
+  const hasDayTarget = Number.isFinite(dayTarget) && dayTarget > 0;
+  let dayKcal = meals.reduce((sum, meal) => sum + mealCalories(meal), 0);
+  // Day-macro landing guards: the summed meal targets are the day's
+  // protein/carb targets, and the running actuals are what the pass may
+  // spend (the starch shave costs carbs and a little protein).
+  const dayProteinTarget = meals.reduce(
+    (sum, meal) => sum + (Number(meal?.target_macros?.protein_g) || 0), 0);
+  const dayCarbTarget = meals.reduce(
+    (sum, meal) => sum + (Number(meal?.target_macros?.carb_g) || 0), 0);
+  let dayProtein = meals.reduce((sum, meal) => sum + mealMacroTotals(meal).protein_g, 0);
+  let dayCarbs = meals.reduce((sum, meal) => sum + mealMacroTotals(meal).carb_g, 0);
+  let introducedDriftKcal = 0;
+  let result = meals;
+
+  for (let mealIndex = 0; mealIndex < result.length; mealIndex += 1) {
+    const meal = result[mealIndex];
+    if (!Array.isArray(meal?.items) || meal.fixed_portions === true) continue;
+    const target = meal?.target_macros || null;
+    if (!target) continue;
+    const fatTarget = Number(target.fat_g);
+    const carbTarget = Number(target.carb_g);
+    const proteinTarget = Number(target.protein_g);
+    const kcalTarget = Number(target.calories_kcal);
+    if (!(fatTarget > 0) || !(carbTarget > 0) || !(proteinTarget > 0) || !(kcalTarget > 0)) continue;
+    const totals = mealMacroTotals(meal);
+    const shortfall = fatTarget - totals.fat_g;
+    if (shortfall <= Math.max(fatTarget * FAT_BALANCE_TOLERANCE, FAT_BALANCE_MIN_SHORTFALL_G)) continue;
+    const oilIndex = (meal.items || []).findIndex((item) => item.food_code === OLIVE_OIL);
+    if (oilIndex < 0) continue;
+    const oil = meal.items[oilIndex];
+    const oilGrams = Number(oil.portion_g) || 0;
+    const oilRoom = Math.min(MAX_OIL_PER_MEAL_G - oilGrams, MAX_SWAP_OIL_ADDITION_G);
+    if (oilRoom < 1) continue;
+    // Largest starch by carbs (the codebase's own donor convention), never
+    // below its 50 g minimum.
+    let starchIndex = -1;
+    let starchCarbs = 0;
+    (meal.items || []).forEach((item, index) => {
+      if (STARCH_CODES.has(item.food_code) && (Number(item.carb_g) || 0) > starchCarbs) {
+        starchIndex = index;
+        starchCarbs = Number(item.carb_g) || 0;
+      }
+    });
+    if (starchIndex < 0) continue;
+    const starch = meal.items[starchIndex];
+    const starchGrams = Number(starch.portion_g) || 0;
+    const carbPerGram = starchCarbs / Math.max(1, starchGrams);
+    if (!(carbPerGram > 0)) continue;
+    // Headrooms: carbs may be shaved down to the 92% planning floor; the
+    // oil kcal not covered by the shave is paid from the meal's and the
+    // day's calorie headroom.
+    const carbHeadroomKcal = Math.max(0, (totals.carb_g - FAT_BALANCE_PLANNING_FLOOR * carbTarget) * 4);
+    const mealKcalHeadroom = Math.max(
+      0,
+      kcalTarget + Math.min(MEAL_KCAL_TOLERANCE, kcalTarget * FAT_BALANCE_TOLERANCE) - totals.calories_kcal,
+    );
+    const dayRoom = hasDayTarget
+      ? Math.max(0, dayTarget + DAY_KCAL_TOLERANCE - dayKcal)
+      : Infinity;
+    const maxOil = Math.min(
+      Math.floor(shortfall),
+      oilRoom,
+      Math.floor((carbHeadroomKcal + Math.min(mealKcalHeadroom, dayRoom)) / 9),
+    );
+    for (let oilToAdd = maxOil; oilToAdd >= 1; oilToAdd -= 1) {
+      const oilKcal = oilToAdd * 9;
+      // Fund the oil kcal from calorie headroom FIRST (meal, then day);
+      // only the remainder is paid by shaving the starch, so the carb and
+      // protein cost of the restore is as small as it can be.
+      const headroomKcal = Math.min(mealKcalHeadroom, dayRoom);
+      const shaveKcal = Math.max(0, Math.min(carbHeadroomKcal, oilKcal - headroomKcal));
+      // Shave as much as the starch minimum allows (a starch already at
+      // its 50 g minimum shaves 0 g); the oil kcal not covered by the shave
+      // is paid from the meal's and the day's calorie headroom, and the
+      // verification below steps the oil amount down if that does not fit.
+      const shaveGrams = Math.max(
+        0,
+        Math.min(Math.round(shaveKcal / 4 / carbPerGram), starchGrams - STARCH_MIN_PORTION_G),
+      );
+      const nextItems = meal.items.slice();
+      nextItems[oilIndex] = withRescaledItem(oil, oilGrams + oilToAdd);
+      if (shaveGrams > 0) {
+        nextItems[starchIndex] = withRescaledItem(starch, starchGrams - shaveGrams);
+      }
+      const nextTotals = mealMacroTotals({ items: nextItems });
+      // Re-verify every bound on the rounded actuals; a breach reverts
+      // this meal to its previous state and tries a smaller oil amount.
+      // Macros are 1-decimal values, so the bounds are compared rounded to
+      // 1 decimal too: without that, a meal sitting exactly on its 90%
+      // carb floor (27.9 g vs 0.9 * 31 g = 27.900000000000002 in floats)
+      // would be rejected for a rounding ghost even when the pass moves no
+      // carbs at all.
+      const r1 = (n) => Math.round(n * 10) / 10;
+      if (r1(nextTotals.fat_g) > r1(fatTarget + 0.5)) continue;
+      if (r1(nextTotals.carb_g) < r1(FAT_BALANCE_HARD_FLOOR * carbTarget)
+        || r1(nextTotals.carb_g) > r1((1 + FAT_BALANCE_TOLERANCE) * carbTarget)) continue;
+      if (r1(nextTotals.protein_g) < r1(FAT_BALANCE_HARD_FLOOR * proteinTarget)
+        || r1(nextTotals.protein_g) > r1((1 + FAT_BALANCE_TOLERANCE) * proteinTarget)) continue;
+      const mealKcalTol = Math.min(MEAL_KCAL_TOLERANCE, kcalTarget * FAT_BALANCE_TOLERANCE);
+      if (Math.abs(r1(nextTotals.calories_kcal) - kcalTarget) > mealKcalTol) continue;
+      const netDrift = nextTotals.calories_kcal - totals.calories_kcal;
+      if (hasDayTarget && Math.abs(dayKcal + netDrift - dayTarget) > DAY_KCAL_TOLERANCE) continue;
+      // Without a day calorie target there is no day check above, so the
+      // cumulative drift the pass introduces is capped at 30 kcal instead.
+      if (!hasDayTarget && introducedDriftKcal + netDrift > DAY_KCAL_TOLERANCE) continue;
+      // Day-macro landing: the restore must not push the day's protein or
+      // carbs outside the landing the generator guarantees. The loop steps
+      // the oil amount down when a bound blocks, so a smaller restore (or
+      // none) is tried instead.
+      const nextDayProtein = dayProtein + (nextTotals.protein_g - totals.protein_g);
+      const nextDayCarbs = dayCarbs + (nextTotals.carb_g - totals.carb_g);
+      if (dayProteinTarget > 0
+        && r1(nextDayProtein) < r1(dayProteinTarget - DAY_PROTEIN_TOLERANCE_G)) continue;
+      if (dayCarbTarget > 0
+        && r1(nextDayCarbs) < r1(dayCarbTarget * (1 - DAY_CARB_TOLERANCE))) continue;
+      const next = result.slice();
+      next[mealIndex] = { ...meal, items: nextItems };
+      result = next;
+      dayKcal += netDrift;
+      dayProtein = nextDayProtein;
+      dayCarbs = nextDayCarbs;
+      introducedDriftKcal += netDrift;
+      break;
+    }
+  }
+  return result;
+}

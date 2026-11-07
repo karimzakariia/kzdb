@@ -164,7 +164,7 @@ import { buildMobilityEngine } from "../mobility-engine/index.js";
 import { buildSessionMobilityProtocol } from "../mobility-warmup-engine-v2/index.js";
 import { buildNutritionEngine } from "../nutrition-engine/index.js";
 import { rebalanceMacrosToTarget } from "../nutrition-engine/build-nutrition-engine.js";
-import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget } from "../nutrition-meal-context-v2/index.js";
+import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, balanceMealFatAfterReconcile } from "../nutrition-meal-context-v2/index.js";
 import { evaluateCulinaryPreflight } from "../nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
@@ -2022,19 +2022,22 @@ export function buildMasterEngineV2(inputs) {
     // ends up without a protein food; the reconciliation after it re-balances
     // the day total (it only moves starch and oil, never the rescued protein).
     applyDislikedNames(
-      reconcileDayCaloriesToTarget(
-        applyCulinaryProteinFallback(
-          dropTokenPortions(
-            renameOmelettesToActualEggs(
-              splitOversizedProteinPortions(
-                ensureLegumeForNoAnimalProtein(
-                  capWholeEggsForCholesterol(fallbackCulinaryMeals, hasHighCholesterol),
-                  culinaryAllergenContext,
+      balanceMealFatAfterReconcile(
+        reconcileDayCaloriesToTarget(
+          applyCulinaryProteinFallback(
+            dropTokenPortions(
+              renameOmelettesToActualEggs(
+                splitOversizedProteinPortions(
+                  ensureLegumeForNoAnimalProtein(
+                    capWholeEggsForCholesterol(fallbackCulinaryMeals, hasHighCholesterol),
+                    culinaryAllergenContext,
+                  ),
                 ),
               ),
             ),
+            culinaryAllergenContext,
           ),
-          culinaryAllergenContext,
+          universalTargets.target_calories,
         ),
         universalTargets.target_calories,
       ),

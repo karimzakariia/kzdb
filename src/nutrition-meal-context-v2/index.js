@@ -30,5 +30,6 @@ export {
   renameOmelettesToActualEggs,
   dropTokenPortions,
   reconcileDayCaloriesToTarget,
+  balanceMealFatAfterReconcile,
 } from "./culinary-portion-passes.js";
 
