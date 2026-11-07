@@ -300,6 +300,14 @@ export default function FoodSwapModal({
                 <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#059669', fontFamily: 'monospace' }}>
                   الكمية المكافئة: {cand.display_ar || `${cand.target_grams} جم`}
                 </span>
+                {/* #34: the target's own numbers, so the client can compare a
+                    candidate against what it replaces. Shown only when the
+                    server payload carries them. */}
+                {cand.calories != null && (
+                  <span style={{ display: 'block', fontSize: '0.74rem', fontWeight: 800, color: '#059669', fontFamily: 'monospace' }}>
+                    بروتين {cand.protein_g} جم • كارب {cand.carbs_g} جم • دهون {cand.fat_g} جم • {cand.calories} سعرة
+                  </span>
+                )}
               </div>
 
               <button

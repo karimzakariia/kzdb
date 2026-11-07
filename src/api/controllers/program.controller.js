@@ -794,6 +794,11 @@ export const getSwapCandidatesHandler = async (req, res) => {
       }
       // A leaner swap comes with the missing fat as olive oil, shown in its line.
       const oil = currentItem ? liveSwapOilAddition(valueCode, grams, cand.food_code, targetGrams) : 0;
+      // #34: the row also carries the target's own numbers (protein/carbs/fat/
+      // calories, oil included) from the same engine value the executed swap
+      // reports, so the client can compare a candidate against what it replaces.
+      // The rounding matches calculateSwapHandler's macros exactly.
+      const value = currentItem ? liveSwapValueWithOil(valueCode, grams, cand.food_code, targetGrams) : null;
       return {
         food_code: cand.food_code,
         name_ar: cand.name_ar,
@@ -801,6 +806,12 @@ export const getSwapCandidatesHandler = async (req, res) => {
         macro_type: cand.macro_type,
         target_grams: targetGrams,
         oil_addition_g: oil,
+        ...(value ? {
+          calories: Math.round(value.kcal),
+          protein_g: Math.round(value.protein * 10) / 10,
+          carbs_g: Math.round(value.carbs * 10) / 10,
+          fat_g: Math.round(value.fat * 10) / 10,
+        } : {}),
         display_ar: `${displayAr}${liveSwapOilText(oil)}`,
         serving_display_ar: `${displayAr}${liveSwapOilText(oil)}`
       };
