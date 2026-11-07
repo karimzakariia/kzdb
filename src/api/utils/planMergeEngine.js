@@ -843,13 +843,7 @@ function recomputeMealActualMacros(meal) {
 // category, so they stay locked, same as the ratio scaling.
 function closeMacroResiduals(meals, { finalCalories, finalProtein, finalCarbs, finalFats, preMergeKcal } = {}) {
   const targetKcal = Number(finalCalories);
-  let kcalCap = Number.isFinite(targetKcal)
-    ? targetKcal + MERGE_KCAL_GUARD_TOLERANCE_KCAL - 15
-    : Infinity;
-  if (Number.isFinite(targetKcal) && Number.isFinite(Number(preMergeKcal)) && targetKcal < Number(preMergeKcal)) {
-    // The calorie target fell: the food must end below where it started.
-    kcalCap = Math.min(kcalCap, Math.max(targetKcal, Number(preMergeKcal) - 5));
-  }
+  const kcalCap = mergeKcalCap(targetKcal, preMergeKcal);
 
   const sumDayTotals = () => {
     let kcal = 0;
@@ -931,6 +925,33 @@ function closeMacroResiduals(meals, { finalCalories, finalProtein, finalCarbs, f
 // >= 30, not only above it (a `>` comparison let a +30 day escape).
 const MERGE_KCAL_GUARD_TOLERANCE_KCAL = 30;
 
+// B10-2: the ceiling the post-scale guard and the residual solver share.
+// The guard FIRES at this cap, not only at +30 over target: the solver
+// caps ADDITIONS only, so it cannot pull an overshoot down — a
+// ratio-scaled total in the +16…+29 band escapes the old guard and the
+// served food moves UP while the calorie target falls (C07/L17
+// FOOD_STALE once the day-0 protein gap was closed). The cap is
+// target + 15 (the solver's addition ceiling: target + tolerance − 15),
+// tightened to 5 kcal under the pre-merge day total when the target
+// fell, and never below the target itself. Both the guard and
+// closeMacroResiduals compute it here so they can never disagree again;
+// the shared constant still feeds it (target + 30 − 15) — do not change
+// the constant to a smaller number, it is not a guard-only threshold.
+// Landing point: the guard fires at the cap but lands the food on the
+// TARGET — the uniform scale-down rounds portions to whole grams and
+// lands a few kcal above wherever it aims, so the target leaves the
+// solver's headroom to absorb that overshoot (measured: aiming at the
+// cap landed the R2 C07 fixture at 1618, food UP from 1613).
+function mergeKcalCap(targetKcal, preMergeKcal) {
+  if (!Number.isFinite(targetKcal)) return Infinity;
+  let cap = targetKcal + MERGE_KCAL_GUARD_TOLERANCE_KCAL - 15;
+  if (Number.isFinite(Number(preMergeKcal)) && targetKcal < Number(preMergeKcal)) {
+    // The calorie target fell: the food must end below where it started.
+    cap = Math.min(cap, Math.max(targetKcal, Number(preMergeKcal) - 5));
+  }
+  return cap;
+}
+
 export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, finalCarbs, finalFats } = {}) {
   if (!Array.isArray(meals) || meals.length === 0) return meals;
 
@@ -1009,14 +1030,25 @@ export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, fin
   // macro-short of its headline (reconcile fixes kcal by cutting starch
   // only), so the per-category ratios above can exceed 1.0 even when the
   // calorie target falls, and the food scales UP while the prescription
-  // goes DOWN. Measure the scaled day total: if it reaches the new calorie
-  // target by the reconcile tolerance or more (B9-4: >= 30, because the
-  // day-total tolerance is ±29 and a +30 day is already outside it),
-  // scale every macro-category item down uniformly by
-  // finalCalories / resultKcal so the served food lands on target.
-  // Direction-neutral (it only ever scales down, never up) and it never
-  // touches VEGGIES/BEVERAGE (locked at 1.0, same as the ratio scaling)
-  // or the targets themselves.
+  // goes DOWN. Measure the scaled day total: if it exceeds the ceiling
+  // the residual solver enforces (B10-2: mergeKcalCap — target + 15, or
+  // 5 kcal under the pre-merge total when the target fell), scale every
+  // macro-category item down uniformly so the served food lands on the
+  // TARGET. The old line (+30, B9-4) left a blind spot in the +16…+29
+  // band that FOOD_STALE catches. Direction-neutral (it only ever scales
+  // down, never up) and it never touches VEGGIES/BEVERAGE (locked at
+  // 1.0, same as the ratio scaling) or the targets themselves.
+  // Landing point (measured, B10-2): the guard lands on the target, NOT
+  // on the cap. The uniform scale-down rounds every portion to whole
+  // grams (5 g floor), and small portions (oil, small protein items)
+  // cannot shrink by a few percent at all — so the guard lands
+  // cap + 3…+10 kcal above wherever it aims (R2 C07 fixture: aimed at
+  // the 1608 cap, landed 1618 — food moved UP from 1613, breaking the
+  // R2 direction test). Aiming at the target leaves the solver's own
+  // 15 kcal of headroom to absorb that overshoot: the solver then adds
+  // the under-target macros back within its headroom-checked cap, and
+  // the day lands at the cap. The firing line is the fix; the landing
+  // point stays where R2 proved it.
   const targetKcal = Number(finalCalories);
   if (targetKcal > 0) {
     let resultKcal = 0;
@@ -1026,7 +1058,10 @@ export function rebalanceCulinaryMeals(meals, { finalCalories, finalProtein, fin
         resultKcal += Number(item.calories_kcal) || 0;
       }
     }
-    if (resultKcal - targetKcal >= MERGE_KCAL_GUARD_TOLERANCE_KCAL) {
+    // B10-2: currentTotalKcal is the pre-merge day total — the same
+    // value passed to the solver below as preMergeKcal.
+    const kcalCap = mergeKcalCap(targetKcal, currentTotalKcal);
+    if (resultKcal > kcalCap) {
       const guardFactor = targetKcal / resultKcal;
       for (const meal of meals) {
         if (!Array.isArray(meal?.items)) continue;
