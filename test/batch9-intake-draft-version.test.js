@@ -18,8 +18,8 @@ import sequelize from "../src/api/config/database.js";
 
 // Exact request body sent by frontend/src/pages/FullIntakeForm.jsx on submit
 // (same payload as test/intake-to-client-app-e2e.test.js).
-const CODE = "TEST_B9_INTAKE_107";
-const PHONE = "01099001107";
+const CODE = "TEST_B9_INTAKE_110";
+const PHONE = "01099001110";
 const formAnswers = () => ({
   health_data_consent: { accepted: true, version: "PDPL-2026-09", accepted_at: "2026-09-01T10:00:00.000Z" },
   gender: "male", age: "34", height_cm: "176", weight_kg: "91",
