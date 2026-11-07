@@ -12,8 +12,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Lint gate + node:test + vitest + frontend build
+  frontend:
+    name: Frontend build + lint + vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies (vitest imports shared frontend utils)
+        run: npm ci
+
+      - name: Build frontend (also installs frontend dependencies)
+        run: npm run build:frontend
+
+      - name: Lint frontend
+        run: npm --prefix frontend run lint:errors
+
+      - name: Vitest suite
+        run: npm run test:vitest
+
+      - name: Upload frontend build for the backend job
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          if-no-files-found: error
+
+  backend:
+    name: Backend lint + node:test
+    needs: frontend
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -62,11 +100,11 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
 
-      - name: Install frontend dependencies
-        run: npm ci --prefix frontend
-
-      - name: Build frontend (the deployment-readiness tests inspect frontend/dist)
-        run: npm run build:frontend
+      - name: Download frontend build (the deployment-readiness tests inspect frontend/dist)
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: frontend/dist
 
       - name: Create database schema from Sequelize models (fails loudly on error)
         run: |
@@ -80,5 +118,8 @@ jobs:
             await sequelize.close();
           "
 
-      - name: Lint gate, node:test and vitest suites
-        run: npm test
+      - name: Lint backend
+        run: npm run lint:backend
+
+      - name: node:test suite
+        run: npm run test:node
