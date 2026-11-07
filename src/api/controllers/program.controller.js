@@ -1206,8 +1206,16 @@ export async function archiveSupersededActivePrograms(userId, keepProgramId) {
  * publish paths. The existing-row republish path in updateCustomProgram
  * (status flip + save) is not a create, so it keeps its own archive call.
  */
-async function createProgramRow(userId, programData, status) {
-  const created = await Program.create({ user_id: userId, program_data: programData, status });
+export async function createProgramRow(userId, programData, status) {
+  // B8-1 (#16 backend variant): a new cycle must not restart its version at
+  // 1. The version is monotonically increasing per client across ALL of
+  // their rows (DRAFT, ACTIVE, ARCHIVED), so a version is never reused for
+  // a different row — a discarded draft still consumes its version. This
+  // composes with the in-place edit bumps (updateCustomProgram, step-target
+  // save): a bumped row raises the max, so the next create starts above it.
+  const maxVersion = await Program.max("version", { where: { user_id: userId } });
+  const version = (Number(maxVersion) || 0) + 1;
+  const created = await Program.create({ user_id: userId, program_data: programData, status, version });
   if (status === "ACTIVE") {
     await archiveSupersededActivePrograms(userId, created.id);
   }
