@@ -444,8 +444,8 @@ export const changePassword = async (req, res) => {
     const userId = req.user?.id;
     const { current_password, new_password } = req.body;
 
-    if (!current_password || !new_password) {
-      return res.status(400).json({ error: "كلمة المرور الحالية وكلمة المرور الجديدة مطلوبتان معاً" });
+    if (!new_password) {
+      return res.status(400).json({ error: "كلمة المرور الجديدة مطلوبة" });
     }
 
     const user = await User.findByPk(userId);
@@ -453,8 +453,14 @@ export const changePassword = async (req, res) => {
       return res.status(404).json({ error: "المستخدم غير موجود" });
     }
 
-    // التحقق من كلمة المرور الحالية
+    // A no-password account (password is NULL) has no current password to
+    // check: the session token alone authorizes the change (owner decision
+    // 2026-11-07 — no fake current-password check, no coach review). A
+    // password account still needs its correct current password.
     if (user.password) {
+      if (!current_password) {
+        return res.status(400).json({ error: "كلمة المرور الحالية مطلوبة" });
+      }
       const isMatch = await bcrypt.compare(current_password, user.password);
       if (!isMatch) {
         // B3-2 (#29): a wrong current password is a failed auth attempt, like
@@ -462,6 +468,9 @@ export const changePassword = async (req, res) => {
         // 15 minutes on this route) instead of being guessable without end.
         await recordAuthFailedAttempt(ip, String(user.id));
         return res.status(401).json({ error: "كلمة المرور الحالية غير صحيحة" });
+      }
+      if (current_password === new_password) {
+        return res.status(400).json({ error: "كلمة المرور الجديدة يجب أن تكون مختلفة عن كلمة المرور الحالية" });
       }
     }
 
@@ -472,9 +481,6 @@ export const changePassword = async (req, res) => {
     }
     if (weakPasswords.includes(new_password.toLowerCase())) {
       return res.status(400).json({ error: "كلمة المرور ضعيفة جداً وشائعة، يرجى اختيار كلمة مرور قوية" });
-    }
-    if (current_password === new_password) {
-      return res.status(400).json({ error: "كلمة المرور الجديدة يجب أن تكون مختلفة عن كلمة المرور الحالية" });
     }
 
     // تشفير كلمة المرور الجديدة ورفع إصدار التوكن لإلغاء جميع الجلسات القديمة
