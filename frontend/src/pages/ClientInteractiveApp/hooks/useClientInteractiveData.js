@@ -27,6 +27,20 @@ function sanitizeClientDisplayName(name) {
     .trim() || 'المشترك';
 }
 
+/**
+ * Batch 7 (#16): day-cache version key. A new cycle creates a new program
+ * row whose version restarts at 1, so the version alone cannot tell two
+ * cycles apart and the per-day caches are not cleared. Including the
+ * program id makes a new row always invalidate the per-day caches while
+ * the same row keeps them. When no program id is present the key falls
+ * back to the version alone, preserving the previous behaviour.
+ */
+export function computeProgramVersionKey(data) {
+  const serverVersion = String(data?.version || data?.master_program?.version || data?.updated_at || data?.program_id || 'v1');
+  const programId = data?.program_id ?? data?.master_program?.program_id ?? null;
+  return programId ? `${serverVersion}:${programId}` : serverVersion;
+}
+
 export function useClientInteractiveData() {
   // 1. Day & Week Selection
   const [selectedDay, setSelectedDay] = useState(1); // 1 to 7
@@ -292,7 +306,7 @@ export function useClientInteractiveData() {
         setCardioPrescription(null);
       }
 
-      const serverVersion = String(data.version || data.master_program.version || data.updated_at || data.program_id || 'v1');
+      const serverVersion = computeProgramVersionKey(data);
       const cachedVersion = localStorage.getItem(`kz_prog_ver_${rawCode}`);
       if (cachedVersion && cachedVersion !== serverVersion) {
         for (let d = 1; d <= 7; d++) {
