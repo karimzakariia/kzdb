@@ -31,7 +31,7 @@ import { getPrivacyPolicy, getTermsOfService, getDeleteAccountPage } from "./con
 import { requireAuth, requireAdmin } from "./middlewares/auth.middleware.js";
 import { securityHeaders } from "./middlewares/securityHeaders.js";
 import { csrfProtection, isTrustedOrigin } from "./middlewares/csrfProtection.js";
-import { exportRateLimiter, uploadRateLimiter, engineCalculatorRateLimiter } from "./middlewares/rateLimiter.js";
+import { exportRateLimiter, engineCalculatorRateLimiter } from "./middlewares/rateLimiter.js";
 import { recordAuditEvent, readRecentAuditEvents } from "./services/auditLog.service.js";
 import { assessServiceScope, outsideScopeResponse } from "./services/serviceScope.js";
 import { User } from "./models/index.js";
@@ -557,67 +557,6 @@ const publicExercisesPath = path.resolve(__dirname, "../../frontend/public/exerc
 if (fs.existsSync(publicExercisesPath)) {
   app.use("/exercises", express.static(publicExercisesPath));
 }
-
-// Upload & Replace Exercise Image endpoint (Hardened with Path Traversal Protection, Auth, & Rate Limit)
-app.post("/api/v1/exercises/upload-image", requireAuth, requireAdmin, uploadRateLimiter, async (req, res) => {
-  try {
-    const { exercise_id, image_index, image_base64 } = req.body;
-    if (!exercise_id || image_index === undefined || !image_base64) {
-      return res.status(400).json({ error: "exercise_id, image_index, and image_base64 are required" });
-    }
-
-    const safeExId = String(exercise_id).replace(/[^a-zA-Z0-9_-]/g, "");
-    const safeIndex = parseInt(image_index, 10);
-    if (!safeExId || isNaN(safeIndex) || safeIndex < 0 || safeIndex > 10) {
-      return res.status(400).json({ error: "معرف التمرين أو رقم الصورة غير صالح" });
-    }
-
-    const basePublicDir = path.resolve(__dirname, "../../frontend/public/exercises");
-    const exFolder = path.resolve(basePublicDir, safeExId);
-    if (!exFolder.startsWith(basePublicDir)) {
-      return res.status(403).json({ error: "محاولة وصول غير مصرح بها للمسار" });
-    }
-
-    if (!fs.existsSync(exFolder)) {
-      fs.mkdirSync(exFolder, { recursive: true });
-    }
-
-    const filename = `${safeIndex}.jpg`;
-    const targetPath = path.join(exFolder, filename);
-
-    const base64Data = image_base64.replace(/^data:image\/\w+;base64,/, "");
-    fs.writeFileSync(targetPath, Buffer.from(base64Data, "base64"));
-
-    // Also copy to dist if dist exists
-    const distBase = path.resolve(__dirname, "../../frontend/dist/exercises");
-    const distExFolder = path.resolve(distBase, safeExId);
-    if (fs.existsSync(distBase) && distExFolder.startsWith(distBase)) {
-      if (!fs.existsSync(distExFolder)) {
-        fs.mkdirSync(distExFolder, { recursive: true });
-      }
-      fs.writeFileSync(path.join(distExFolder, filename), Buffer.from(base64Data, "base64"));
-    }
-
-    recordAuditEvent({
-      event: 'UPLOAD_EXERCISE_IMAGE',
-      req,
-      status: 'SUCCESS',
-      details: { exercise_id: safeExId, image_index: safeIndex }
-    });
-
-    const imageUrl = `/exercises/${safeExId}/${filename}?t=${Date.now()}`;
-    return res.status(200).json({ success: true, message: "تم حفظ الصورة بنجاح", imageUrl });
-  } catch (err) {
-    recordAuditEvent({
-      event: 'UPLOAD_EXERCISE_IMAGE',
-      req,
-      status: 'FAILURE',
-      details: { error: err.message }
-    });
-    console.error("upload-image error:", err);
-    return res.status(500).json({ error: "فشل حفظ الصورة", details: err.message });
-  }
-});
 
 // Administrative Audit Logs Endpoint (Protected with Admin Auth)
 app.get("/api/v1/admin/audit-logs", requireAuth, requireAdmin, (req, res) => {
