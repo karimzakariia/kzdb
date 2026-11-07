@@ -22,7 +22,7 @@ test.before(async () => {
     const u = await User.findOne({ where: { client_code: code } });
     if (u) { await Program.destroy({ where: { user_id: u.id } }); await u.destroy(); }
   }
-  a = await User.create({ client_code: CODES[0], phone_number: "01099000981", full_name: "A", role: "CLIENT" });
+  a = await User.create({ client_code: CODES[0], phone_number: "01099001093", full_name: "A", role: "CLIENT" });
   b = await User.create({ client_code: CODES[1], phone_number: "01099000982", full_name: "B", role: "CLIENT" });
   coach = await User.create({ client_code: CODES[2], phone_number: "01099000983", full_name: "Coach", role: "ADMIN" });
   program = await Program.create({ user_id: a.id, status: "ACTIVE", program_data: { training_program: { weeks: [{ week_number: 1, sessions: [{ exercises: [{ exercise_code: "BARBELL_BACK_SQUAT" }] }] }] } } });

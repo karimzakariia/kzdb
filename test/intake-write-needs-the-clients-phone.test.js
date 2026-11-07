@@ -14,7 +14,7 @@ import { decryptMedicalData } from "../src/utils/crypto.js";
  * Writing now needs the phone on file too; submit no longer returns the client record.
  */
 const CODE = "TEST_INTAKE_OWNER_981";
-const PHONE = "01099000981";
+const PHONE = "01099001094";
 const call = async (fn, req) => { const out = {}; await fn(req, { status(c) { out.status = c; return this; }, json(b) { out.body = b; return this; } }); return out; };
 const answers = (weight) => ({ health_data_consent: buildHealthDataConsent(new Date("2026-09-22T10:00:00Z")), gender: "male", age: "30", height_cm: "175", weight_kg: String(weight) });
 const storedWeight = async (userId) => {
