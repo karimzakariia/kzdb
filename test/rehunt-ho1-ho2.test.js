@@ -110,37 +110,68 @@ test("R1 HO-1: C06 hip-extension slot is filled with real bodyweight work, not h
   assert.equal(all.filter((e) => e.exercise_code === "GLUTE_BIASED_45_HYPEREXTENSION").length, 0);
 });
 
-test("R1 HO-1: held slots drop — C06 4 to 3 per week, C15 3 to 2 per week", () => {
-  for (const [id, expected] of [["C06", 3], ["C15", 2]]) {
+test("R1 HO-1: held slots drop — B10-1 fills the last two, C06 3 to 0 per week, C15 2 to 0 per week", () => {
+  for (const id of ["C06", "C15"]) {
     const program = build(id);
     const perWeek = heldSlotsPerWeek(program);
     for (const [week, count] of Object.entries(perWeek)) {
-      assert.equal(count, expected, `${id} week ${week}: expected ${expected} held slots, got ${count}`);
+      assert.equal(count, 0, `${id} week ${week}: expected 0 held slots after B10-1, got ${count}`);
     }
-    const remaining = program.training_program.weeks.flatMap((w) => w.sessions.flatMap((s) => s.exercises))
+    const all = program.training_program.weeks.flatMap((w) => w.sessions.flatMap((s) => s.exercises));
+    const remaining = all
       .filter((e) => String(e.exercise_code || "").startsWith("HELD_SLOT"))
       .map((e) => e.slot_code);
-    assert.ok(remaining.every((slot) => slot === "SHOULDER_ABDUCTION" || slot === "ELBOW_FLEXION"),
-      `${id}: only slots with no bodyweight substitute in the catalog may stay held, got ${JSON.stringify(remaining)}`);
+    assert.deepEqual(remaining, [], `${id}: no slot may stay held after B10-1, got ${JSON.stringify(remaining)}`);
+    // B10-1: the two slots that had no bodyweight substitute now have one —
+    // the side-lying lateral raise (shoulder abduction) and the supinated
+    // inverted row (elbow flexion) — so the held-slot class is empty for
+    // every no-equipment home client, not just reduced.
+    assert.ok(all.some((e) => e.exercise_code === "SIDE_LYING_LATERAL_RAISE"), `${id}: the shoulder-abduction slot must be the side-lying lateral raise`);
+    assert.ok(all.some((e) => e.exercise_code === "SUPINATED_INVERTED_ROW"), `${id}: the elbow-flexion slot must be the supinated inverted row`);
   }
 });
 
 test("R1 HO-1: a held slot is never silent — the decision flags it and is not READY", () => {
+  // B10-1: C06 and C15 hold no slot anymore, so they carry no equipment
+  // flag — C06 is READY and C15 is withheld only by its short-sleep flag.
+  // The guard itself is unchanged and is exercised here with a client who
+  // still holds slots: an elbow-injured no-equipment home client holds 10
+  // arm slots (ELBOW_INJURY_HELD). His decision must flag the injury that
+  // holds them and must never be READY while slots are held, and his
+  // training preflight must withhold the plan.
   const c06 = build("C06");
-  assert.ok(decisionFlagCodes(c06).includes("EQUIPMENT_SLOT_HELD_FOR_REVIEW"),
-    `C06 decision must flag the held slots, got: ${JSON.stringify(decisionFlagCodes(c06))}`);
-  assert.equal(c06.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", "a plan with held slots is not READY_FOR_DRAFT");
+  assert.ok(!decisionFlagCodes(c06).includes("EQUIPMENT_SLOT_HELD_FOR_REVIEW"),
+    `C06 holds no slot after B10-1, so no equipment flag may appear, got: ${JSON.stringify(decisionFlagCodes(c06))}`);
+  assert.equal(c06.intake_decision.plan_status, "READY_FOR_DRAFT", "C06 is READY now that no slot is held");
   const c15 = build("C15");
-  assert.ok(decisionFlagCodes(c15).includes("EQUIPMENT_SLOT_HELD_FOR_REVIEW"),
-    `C15 decision must flag the held slots, got: ${JSON.stringify(decisionFlagCodes(c15))}`);
-  assert.equal(c15.intake_decision.plan_status, "COACH_REVIEW_REQUIRED");
-  // The flag names the held slots, one per slot.
-  const c06Slots = c06.intake_decision.review_flags
-    .filter((f) => f.code === "EQUIPMENT_SLOT_HELD_FOR_REVIEW")
-    .map((f) => f.message);
-  assert.equal(c06Slots.length, 2, `one decision flag per held slot, got ${JSON.stringify(c06Slots)}`);
-  assert.ok(c06Slots.some((m) => m.includes("SHOULDER_ABDUCTION")));
-  assert.ok(c06Slots.some((m) => m.includes("ELBOW_FLEXION")));
+  assert.ok(!decisionFlagCodes(c15).includes("EQUIPMENT_SLOT_HELD_FOR_REVIEW"),
+    `C15 holds no slot after B10-1, so no equipment flag may appear, got: ${JSON.stringify(decisionFlagCodes(c15))}`);
+  assert.equal(c15.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", "C15 is still withheld, but only by short sleep");
+  assert.ok(decisionFlagCodes(c15).includes("SHORT_SLEEP_REQUIRES_COACH_REVIEW"),
+    `C15 decision must still flag the short sleep, got: ${JSON.stringify(decisionFlagCodes(c15))}`);
+
+  const elbow = buildMasterEngineV2({
+    intake: flatIntake({
+      sex: "male", age: 30, height_cm: 178, weight_kg: 85, goal: "muscle_gain",
+      neat_level: "moderate", experience: "BEGINNER", days_per_week: 3,
+      training_environment: "home_bodyweight",
+      injuries: [{ area: "elbow", pain_level: 5, severity: "MODERATE" }],
+      medical: [], meds: [], allergies: [], disliked_foods: [], intolerances: [],
+      meals_count: "4_meals", fasting: "none", sleep_hours: 7,
+      sleep_pattern: "regular_night", steps: 7000, walking: "EASY",
+    }),
+    evaluationContext: CTX,
+    nutritionFoodCatalog: CATALOG,
+    options: {},
+  });
+  const elbowHeld = elbow.training_program.weeks.flatMap((w) => w.sessions.flatMap((s) => s.exercises))
+    .filter((e) => String(e.exercise_code || "").startsWith("HELD_SLOT"));
+  assert.equal(elbowHeld.length, 10, `the elbow-injured home client must hold 10 arm slots, got ${elbowHeld.length}`);
+  assert.ok(elbowHeld.every((e) => e.held_reason === "ELBOW_INJURY_HELD"), "the held reason must be the elbow injury");
+  assert.ok(decisionFlagCodes(elbow).includes("ACTIVE_INJURY_REQUIRES_COACH_REVIEW"),
+    `the decision must flag the injury holding the slots, got: ${JSON.stringify(decisionFlagCodes(elbow))}`);
+  assert.equal(elbow.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", "a plan with held slots is not READY_FOR_DRAFT");
+  assert.equal(elbow.training_program.final_preflight.status, "REVIEW_REQUIRED", "a plan with held slots must fail the final preflight");
 });
 
 test("R1 HO-1 guard: a client with no held slots keeps a clean READY decision", () => {
