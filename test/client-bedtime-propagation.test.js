@@ -8,8 +8,13 @@ import sequelize from "../src/api/config/database.js";
 
 test("client bedtime is read from the latest (encrypted) intake for the caffeine cutoff guide", async (t) => {
   const code = "TEST_BEDTIME_903";
+  // Registered BEFORE setup: closes the pool even if User.create throws.
+  // Previously the close lived in the finally below the create, so a setup
+  // failure (e.g. duplicate phone) leaked the pool and node --test hung
+  // forever (batch-7 integration: 8,474,125 ms on this file).
+  t.after(() => sequelize.close().catch(() => {}));
   await User.destroy({ where: { client_code: code } }).catch(() => {});
-  const user = await User.create({ client_code: code, phone_number: "01099000903", full_name: "Bedtime Test" });
+  const user = await User.create({ client_code: code, phone_number: "01099001095", full_name: "Bedtime Test" });
 
   try {
     await t.test("returns null when the client has no intake", async () => {
@@ -34,6 +39,5 @@ test("client bedtime is read from the latest (encrypted) intake for the caffeine
   } finally {
     await IntakeSubmission.destroy({ where: { user_id: user.id } }).catch(() => {});
     await user.destroy().catch(() => {});
-    await sequelize.close().catch(() => {});
   }
 });
