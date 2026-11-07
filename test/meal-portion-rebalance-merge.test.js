@@ -83,7 +83,15 @@ test('Red Team Item 5: Culinary Meals Ingredient Portion Rebalancing on Calorie 
     // plate starts 2.6 g below the headline (364.4 g served vs 367 g
     // target) — the food-to-target error is what the solver closes.
     // Measured on the batch-2 branch: 27.4 g.
-    assert.ok(Math.abs((origCarbs - newCarbs) - 28) <= 2, `Carb reduction should be approximately 28g, got ${origCarbs - newCarbs}g`);
+    // Batch 10 (B10-3): the post-reconcile starch<->oil top-up pays for
+    // the restored oil with the same meal's starch, so the base program's
+    // served carbs are already ~6 g lower by design (358 g served vs a
+    // 367 g headline on this intake, was 364.4 g on the batch-2 branch)
+    // and the merge cuts 20 g — not 28 g —
+    // to land the same 337 g target. Measured on the batch-10 branch:
+    // 20 g exactly; the merged food still lands on its target (338 g
+    // served vs 337 g target, +1 g), so the guard invariant is unchanged.
+    assert.ok(Math.abs((origCarbs - newCarbs) - 20) <= 2, `Carb reduction should be approximately 20g, got ${origCarbs - newCarbs}g`);
 
     // 3. Basmati rice portion must decrease
     const adaptedRice = adaptedMeals[1].items.find(it => it.food_code === 'BASMATI_RICE');
