@@ -115,7 +115,10 @@ export function sanitizeBackupPayload(data) {
     orders: (d.orders || []).map((r) => strip(r, ORDER_CONTACT_KEYS)),
     nutritionPlans: (d.nutritionPlans || []).map((r) => ({ ...r })),
     workoutPlans: (d.workoutPlans || []).map((r) => ({ ...r })),
-    rateLimits: (d.rateLimits || []).map((r) => ({ ...r })),
+    // B7-4 (#37 residual): the rate-limit log is NOT copied into backups.
+    // It is ephemeral operational state (IP + code + count) with no restore
+    // value — a restored server rebuilds it from live traffic — and the
+    // sanitizer's own rule is absent key, never an invented value.
     // P2-C7: inbox rows pass through intact. They are client-visible content
     // the client already saw (not secrets, not credentials), and stripping
     // titles/bodies would destroy restore value. Device tokens are NOT in
