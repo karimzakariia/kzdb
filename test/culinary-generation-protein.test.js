@@ -288,16 +288,15 @@ test("Alt 2 end-to-end: a C02-like day lands its protein and carbs, not just its
   const program = c02Plan();
   const protein = sum(program.culinary_meals, "protein_g");
   const carbs = sum(program.culinary_meals, "carb_g");
-  // Batch 10 (B10-3): the post-reconcile starch<->oil top-up restores the
-  // mains' fat (+5.8 g on this day, 52.0 -> 57.8 g vs a 58 g target) and the
-  // starch that pays for it costs the day ~1.5 g of its incidental protein
-  // (rice 0.028 g/g, bread 0.09 g/g), so day protein measures 203.2 g
-  // (-5.8 g vs target 209) instead of 204.7 g (-4.3 g). The tolerance moves
-  // 5 -> 6 g so the guard still pins the day's protein close to target
-  // (within 3%): the fat restoration is the design, the 1.5 g protein cost
-  // is its measured, bounded side effect — not a protein cut by the engine.
-  // Day carbs still land inside their 5% line (246.6 g vs 258, -4.4%).
-  assert.ok(Math.abs(protein - 209) <= 6, `day protein ${protein} for target 209`);
+  // Batch 10 (B10-3 + B10-2): the post-reconcile starch<->oil top-up restores
+  // the mains' fat and the starch that pays for it costs the day ~1.5 g of its
+  // incidental protein (rice 0.028 g/g, bread 0.09 g/g). On the B10-3 branch
+  // alone the day protein measured 203.2 g (-5.8 g vs target 209), past the
+  // ±5 g line — but in the union B10-2's generation fix raises the day's
+  // protein back inside ±5, so the tolerance stays at 5 g (coordinator
+  // decision at integration: the widening to 6 g does NOT go to main).
+  // Day carbs still land inside their 5% line.
+  assert.ok(Math.abs(protein - 209) <= 5, `day protein ${protein} for target 209`);
   assert.ok(Math.abs(carbs - 258) <= 258 * 0.05, `day carbs ${carbs} for target 258`);
 });
 
