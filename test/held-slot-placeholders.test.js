@@ -113,7 +113,7 @@ test("C03 (shoulder, home dumbbells): the kickback fills the elbow-extension slo
   assert.equal(program.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", "C03 decision must still withhold the plan");
 });
 
-test("C06 (home, no equipment): 15 held slots are named placeholders, plan still withheld", () => {
+test("C06 (home, no equipment): B10-1 fills the last held slots with bodyweight substitutes, no hold, training preflight passes", () => {
   const program = fullProgram({
     ...BASE_INTAKE,
     gender: "male", age: "22", height_cm: "175", weight_kg: "78",
@@ -125,21 +125,28 @@ test("C06 (home, no equipment): 15 held slots are named placeholders, plan still
   });
   assertNoNullCodeExercises(program, "C06");
   const held = allExercises(program).filter((ex) => ex.held_for_review);
-  // R1: 15, not 20 — the hip-extension slot is now filled by the single-leg
-  // glute bridge (a real bodyweight exercise added to the catalog), so only
-  // the slots with no bodyweight substitute stay held: shoulder abduction
-  // (2/week) and elbow flexion (1/week). The remaining holds are still
-  // honest EQUIPMENT_EXHAUSTED placeholders, and the decision now flags
-  // them too (it used to be READY with zero flags).
-  assert.equal(held.length, 15, `C06 must hold exactly 15 slots, got ${held.length}`);
-  assert.ok(held.every((ex) => ex.held_reason === "EQUIPMENT_EXHAUSTED"), "C06 held reason must be EQUIPMENT_EXHAUSTED");
-  assert.equal(program.training_program.final_preflight.status, "REVIEW_REQUIRED", "C06 final preflight must still withhold");
-  assert.equal(program.nutrition_program.status, "REVIEW_REQUIRED", "C06 plan must still be REVIEW_REQUIRED");
-  assert.equal(program.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", "C06 decision must withhold the plan while slots are held");
-  assert.ok((program.intake_decision.review_flags || []).some((f) => (f.code || f.type) === "EQUIPMENT_SLOT_HELD_FOR_REVIEW"), "C06 decision must flag the held slots");
+  // B10-1: 15 -> 0 by design. The two slots that had no bodyweight
+  // substitute now have one in the V2 catalog: the side-lying lateral raise
+  // fills SHOULDER_ABDUCTION (2/week) and the supinated inverted row fills
+  // ELBOW_FLEXION (1/week). No slot is held, so no equipment flag is raised
+  // and the decision is READY_FOR_DRAFT. The placeholder mechanism itself
+  // is unchanged and is still exercised by the joint-hold tests below
+  // (elbow/wrist/hip/ankle), which keep asserting the named-placeholder
+  // shape for every held row.
+  assert.equal(held.length, 0, `C06 must hold no slots after B10-1, got ${held.length}`);
+  const raises = allExercises(program).filter((ex) => ex.exercise_code === "SIDE_LYING_LATERAL_RAISE");
+  assert.equal(raises.length, 10, `C06 must carry 10 side-lying lateral raises (2/week), got ${raises.length}`);
+  const rows = allExercises(program).filter((ex) => ex.exercise_code === "SUPINATED_INVERTED_ROW");
+  assert.equal(rows.length, 5, `C06 must carry 5 supinated inverted rows (1/week), got ${rows.length}`);
+  assert.ok(raises.every((ex) => typeof ex.target_sets === "number" && ex.target_sets > 0), "the raise substitute must carry a real dose");
+  assert.ok(rows.every((ex) => typeof ex.target_sets === "number" && ex.target_sets > 0), "the row substitute must carry a real dose");
+  assert.equal(program.training_program.final_preflight.status, "PASSED", "C06 final preflight must pass with no holds");
+  assert.equal(program.nutrition_program.status, "REVIEW_REQUIRED", "C06 plan must still be REVIEW_REQUIRED at nutrition level");
+  assert.equal(program.intake_decision.plan_status, "READY_FOR_DRAFT", "C06 decision must be READY now that no slot is held");
+  assert.ok(!(program.intake_decision.review_flags || []).some((f) => (f.code || f.type) === "EQUIPMENT_SLOT_HELD_FOR_REVIEW"), "C06 decision must carry no equipment-held flag");
 });
 
-test("C15 (home, no equipment, 2 days): 10 held slots are named placeholders, plan still withheld", () => {
+test("C15 (home, no equipment, 2 days): B10-1 fills the last held slots, only the sleep flag withholds the plan", () => {
   const program = fullProgram({
     ...BASE_INTAKE,
     gender: "female", age: "23", height_cm: "158", weight_kg: "55",
@@ -152,14 +159,20 @@ test("C15 (home, no equipment, 2 days): 10 held slots are named placeholders, pl
   });
   assertNoNullCodeExercises(program, "C15");
   const held = allExercises(program).filter((ex) => ex.held_for_review);
-  // R1: 10, not 15 — same hip-extension fill as C06 (single-leg glute
-  // bridge); the remaining holds are shoulder abduction (1/week) and
-  // elbow flexion (1/week), the two slots with no bodyweight substitute.
-  assert.equal(held.length, 10, `C15 must hold exactly 10 slots, got ${held.length}`);
-  assert.ok(held.every((ex) => ex.held_reason === "EQUIPMENT_EXHAUSTED"), "C15 held reason must be EQUIPMENT_EXHAUSTED");
-  assert.equal(program.training_program.final_preflight.status, "REVIEW_REQUIRED", "C15 final preflight must still withhold");
+  // B10-1: 10 -> 0 by design — same two bodyweight substitutes as C06
+  // (side-lying lateral raise 1/week, supinated inverted row 1/week).
+  // The plan is still withheld, but only by the short-sleep flag now, not
+  // by any held training slot: no equipment flag may appear.
+  assert.equal(held.length, 0, `C15 must hold no slots after B10-1, got ${held.length}`);
+  const raises = allExercises(program).filter((ex) => ex.exercise_code === "SIDE_LYING_LATERAL_RAISE");
+  assert.equal(raises.length, 5, `C15 must carry 5 side-lying lateral raises (1/week), got ${raises.length}`);
+  const rows = allExercises(program).filter((ex) => ex.exercise_code === "SUPINATED_INVERTED_ROW");
+  assert.equal(rows.length, 5, `C15 must carry 5 supinated inverted rows (1/week), got ${rows.length}`);
+  assert.equal(program.training_program.final_preflight.status, "PASSED", "C15 final preflight must pass with no holds");
   assert.equal(program.nutrition_program.status, "REVIEW_REQUIRED", "C15 plan must still be REVIEW_REQUIRED");
-  assert.ok((program.intake_decision.review_flags || []).some((f) => (f.code || f.type) === "EQUIPMENT_SLOT_HELD_FOR_REVIEW"), "C15 decision must flag the held slots");
+  assert.equal(program.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", "C15 decision must still withhold the plan (short sleep)");
+  assert.ok(!(program.intake_decision.review_flags || []).some((f) => (f.code || f.type) === "EQUIPMENT_SLOT_HELD_FOR_REVIEW"), "C15 decision must carry no equipment-held flag");
+  assert.ok((program.intake_decision.review_flags || []).some((f) => (f.code || f.type) === "SHORT_SLEEP_REQUIRES_COACH_REVIEW"), "C15 decision must still flag the short sleep");
 });
 
 test("C16 (knee + back, gym): the knee-guard substitute fills the unilateral-lower slot, no hold, training preflight passes", () => {

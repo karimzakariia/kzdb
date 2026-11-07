@@ -397,6 +397,11 @@ export const MASTER_EXERCISE_DICTIONARY = Object.freeze({
     name_en: "Cable Lateral Raise",
     name_ar: "رفرفة جانبية للأكتاف على الكيبل",
   },
+  // B10-1 (HO-1): bodyweight lateral-raise substitute for a no-equipment home.
+  SIDE_LYING_LATERAL_RAISE: {
+    name_en: "Side-Lying Lateral Raise",
+    name_ar: "رفرفة جانبية مستلقياً على الجنب بوزن الجسم للأكتاف",
+  },
   FACE_PULLS: {
     name_en: "Cable Face Pulls",
     name_ar: "سحب فيس بول على الكيبل للكتف الخلفي",
@@ -466,6 +471,11 @@ export const MASTER_EXERCISE_DICTIONARY = Object.freeze({
   INCLINE_DUMBBELL_CURL: {
     name_en: "Incline Dumbbell Biceps Curl",
     name_ar: "مرجحة بايسبس على بنش مائل بالدمبل",
+  },
+  // B10-1 (HO-1): bodyweight biceps substitute for a no-equipment home.
+  SUPINATED_INVERTED_ROW: {
+    name_en: "Supinated Inverted Row",
+    name_ar: "سحب أفقي مقلوب بقبضة مقلوبة بوزن الجسم للبايسبس",
   },
   PREACHER_CURL: {
     name_en: "Preacher Biceps Curl",

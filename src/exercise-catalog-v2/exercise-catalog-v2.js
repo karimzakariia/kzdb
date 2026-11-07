@@ -659,6 +659,24 @@ const EXERCISES_V2 = Object.freeze([
     beginnerFriendly: true,
     compound: false,
   }),
+  // B10-1 (HO-1): the only loaded bodyweight lateral-deltoid movement — lying
+  // on the side on the floor, the top arm raises against gravity. Before this
+  // record the slot had no BODYWEIGHT exercise at all, so a no-equipment home
+  // client held the slot for the coach (EQUIPMENT_EXHAUSTED). Unilateral, so
+  // the dose is per side, like CABLE_LATERAL_RAISE.
+  createExerciseV2({
+    exerciseCode: "SIDE_LYING_LATERAL_RAISE",
+    nameEn: "Side-Lying Lateral Raise",
+    nameAr: "رفرفة جانبية مستلقياً على الجنب بوزن الجسم",
+    slotCode: MovementSlotCodeV2.SHOULDER_ABDUCTION,
+    primaryMuscle: MuscleGroup.SIDE_DELTS,
+    secondaryMuscles: [],
+    equipmentCode: EquipmentCode.BODYWEIGHT,
+    minimumLoadCapacity: EquipmentLoadCapacity.LIGHT,
+    beginnerFriendly: true,
+    compound: false,
+    prescriptionUnit: ExercisePrescriptionUnit.REPS_PER_SIDE,
+  }),
 
   // ==========================================
   // 10. REAR_DELT (Rear Delts & Upper Back)
@@ -762,6 +780,25 @@ const EXERCISES_V2 = Object.freeze([
     minimumLoadCapacity: EquipmentLoadCapacity.LIGHT,
     beginnerFriendly: true,
     compound: false,
+  }),
+  // B10-1 (HO-1): the canonical no-equipment biceps exercise — hanging under a
+  // sturdy table/bar with a supinated (underhand) grip makes elbow flexion the
+  // limiting factor, and the load scales with body angle. Before this record
+  // the slot had no BODYWEIGHT exercise; the only bodyweight pull,
+  // INVERTED_ROW_BODYWEIGHT, is already spent in the same Day-2 session as the
+  // vertical-pull fill, so the slot was held for the coach. A distinct code
+  // from the pronated row, so the session no-duplicate rule still holds.
+  createExerciseV2({
+    exerciseCode: "SUPINATED_INVERTED_ROW",
+    nameEn: "Supinated Inverted Row",
+    nameAr: "سحب أفقي مقلوب بقبضة مقلوبة بوزن الجسم",
+    slotCode: MovementSlotCodeV2.ELBOW_FLEXION,
+    primaryMuscle: MuscleGroup.BICEPS,
+    secondaryMuscles: [MuscleGroup.UPPER_BACK, MuscleGroup.FOREARMS],
+    equipmentCode: EquipmentCode.BODYWEIGHT,
+    minimumLoadCapacity: EquipmentLoadCapacity.LIGHT,
+    beginnerFriendly: true,
+    compound: true,
   }),
 
   // ==========================================
