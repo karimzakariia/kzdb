@@ -150,12 +150,290 @@ export const generateProgram = async (req, res) => {
   }
 };
 
+/**
+ * B9-1 (§0 design — shared shaping for the preview).
+ *
+ * The display reader (getActiveProgramByUserId) shapes a stored program
+ * through steps that each need a different input. This helper runs the
+ * SAME shaping on a preview's master program, with the preview's own
+ * inputs — the request intake and the freshly built master program:
+ *
+ * - Targets: readProgramMacroTargets(masterProgram) — pure, same call.
+ * - Meals: servedCulinaryMeals -> normalizeCulinaryMealsForDisplay ->
+ *   withNoSwapNotes -> applyFastingToMeals -> annotateServedMeals ->
+ *   annotateServedMealsLogistics — all pure, same order as the reader.
+ *   The fasting context comes from resolveFastingContext on the request
+ *   intake (religion/style from the form, override AUTO — no stored
+ *   program, so no coach override exists yet; time zone from the intake
+ *   phone's country, EG default). Clinical constraints come from
+ *   deriveClinicalConstraints on the same raw intake.
+ * - Cardio: getPracticalCardioPrescription with the intake-derived inputs
+ *   the reader uses (conditions, injuries, pregnancy, meds, weight,
+ *   height, age, neat level, occupation, training environment). The
+ *   reader's latest-check-in weight is unavailable — a preview intake
+ *   was just submitted, so no check-in exists — and the fallback is the
+ *   reader's own: the intake weight. Engine sessions, progression and
+ *   weekly load pass through from masterProgram.cardio_program, with the
+ *   reader's Q48 per-session BPM nulling and beta-blocker nulling.
+ * - Training session: the first session of the stored weeks, with the
+ *   mobility protocol built the reader's way (pattern from the session
+ *   name, injuries from the intake, the engine's mobility-prescription
+ *   status). Two reader steps are NOT applied, and cannot be: the deload
+ *   needs progression state (workout logs — none exist for a fresh
+ *   intake), and the clinical lockout is raised by a check-in (none
+ *   exists either). A preview therefore never claims a deload or a
+ *   lockout; the response carries no `progression` / `training_cycle`
+ *   fields, because no such state exists to report.
+ * - Allergy flags: plateAllergyViolations over the served meals with the
+ *   allergen context built from the intake — the check the reader runs
+ *   for the client (P0-A8). The preview is coach-only, so violations are
+ *   NAMED in the response, not withheld from the coach: staff see the
+ *   full payload in the reader too.
+ * - master_program in the response is the served copy (annotated culinary
+ *   meals), exactly like the reader's servedProgramData; the rest of the
+ *   master program stays raw, as the reader leaves it.
+ *
+ * Deliberately NOT extracted from the reader: this batch's manifest is
+ * "generateProgramPreview only", so the live reader path does not move.
+ * The shaping LOGIC lives in the shared helpers both call; only the
+ * wiring is mirrored here (each block cites its reader analog). A shared
+ * `shapeClientView` extraction is a follow-up refactor, not this package —
+ * if the two wirings ever drift, the batch9 preview test (preview
+ * client_view deep-equals the reader's) catches it.
+ */
+function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram, now }) {
+  const answers = intakePayload || {};
+
+  // Reader analog: getActiveProgramByUserId targets block (readProgramMacroTargets).
+  const readTargets = readProgramMacroTargets(masterProgram);
+  const target_macros = {
+    calories: Number(readTargets.calories || 0),
+    protein_g: Number(readTargets.protein || 0),
+    carbs_g: Number(readTargets.carbs || 0),
+    fat_g: Number(readTargets.fats || 0),
+  };
+
+  // Reader analog: resolveClientFastingContext, but on the request intake
+  // (no user row exists to load answers from) with override AUTO.
+  const country = resolveCountryFromPhone(
+    answers.phone_number || answers.personal?.phone_number || answers.personal?.phone || "",
+  );
+  const fastingContext = {
+    ...resolveFastingContext({
+      religion: answers.religion,
+      christian_fasting_style: answers.christianFastingStyle,
+      override: FASTING_OVERRIDES.AUTO,
+      date: now,
+      time_zone: COUNTRY_TIME_ZONES[country] || COUNTRY_TIME_ZONES.EG,
+    }),
+    religion: answers.religion || null,
+    country_code: country,
+  };
+  const clinicalConstraints = deriveClinicalConstraints(answers) || {};
+
+  // Reader analog: display-meals pipeline (served -> normalised -> fasting
+  // -> no-swap notes -> annotated).
+  const displayMeals = servedCulinaryMeals(masterProgram || {}).length > 0
+    ? normalizeCulinaryMealsForDisplay(servedCulinaryMeals(masterProgram || {}))
+    : (masterProgram?.nutrition?.meals || []);
+  const meals = annotateServedMealsLogistics(annotateServedMeals(withNoSwapNotes(applyFastingToMeals(displayMeals, fastingContext, clinicalConstraints))));
+
+  // Reader analog: Gulf heat advisory + cardio advisories.
+  const heatAdvisory = getGulfHeatAdvisory({ country_code: country, date: now });
+  const advisories_ar = [];
+  if (fastingContext?.mode === "RAMADAN") advisories_ar.push(RAMADAN_CARDIO_GUIDANCE_AR);
+  if (heatAdvisory?.active) advisories_ar.push(heatAdvisory.message_ar);
+
+  // Reader analog: cardio card (getPracticalCardioPrescription on the
+  // intake answers + engine sessions with the Q48 / beta-blocker nulling).
+  const cardioPayload = masterProgram.cardio || {};
+  const conditions = [
+    ...(answers.medical_conditions?.selected || []),
+    ...(Array.isArray(answers.dangerous_symptoms) ? answers.dangerous_symptoms.filter((s) => s !== "NONE") : []),
+  ];
+  const injuries = answers.injuries_map?.has_injuries === false ? [] : (answers.injuries_map?.selected_areas || []).filter((a) => a && a !== "none");
+  const setup = String(answers.training_environment || "").toLowerCase();
+  const machinesAvailable = !["calisthenics_bands", "minimal_equipment", "home_gym"].includes(setup);
+  const engineStrategy = masterProgram.cardio_program?.plan_specification?.strategy;
+  const cardio = {
+    ...getPracticalCardioPrescription({
+      ...(engineStrategy === "STEPS_ONLY" && !cardioPayload.type ? { type: "RECOVERY_WALK" } : {}),
+      ...cardioPayload,
+      medicalConditions: [...conditions, ...injuries, ...(answers.is_pregnant === true ? ["PREGNANT"] : [])],
+      weight_kg: cardioPayload.weight_kg ?? (Number(answers.weight_kg) || null),
+      height_cm: cardioPayload.height_cm ?? (Number(answers.height_cm) || null),
+      age: cardioPayload.age ?? (Number(answers.age) || null),
+      neat_level: answers.neat_level,
+      occupation: answers.occupation_type,
+      machines_available: cardioPayload.machines_available ?? machinesAvailable,
+    }),
+    advisories_ar,
+  };
+
+  // P1-B1: the served card shows the prescription's step number, never an
+  // invented one (reader analog).
+  const prescriptionStepTarget = masterProgram.cardio_program?.prescription?.daily_step_target;
+  if (Number.isInteger(prescriptionStepTarget) && prescriptionStepTarget > 0) {
+    cardio.daily_steps_target = prescriptionStepTarget;
+  }
+
+  // P0-A16 (Q48): zones computed on an estimated age are held for coach
+  // review instead of serving guessed BPM numbers (reader analog).
+  const v2Sessions = masterProgram.cardio_program?.weekly_schedule?.sessions || [];
+  const v2ZonesEstimated = v2Sessions.some((s) => s?.heart_rate_target?.is_age_estimated === true);
+  if (v2ZonesEstimated) {
+    cardio.heart_rate_zones_held_for_review = true;
+    cardio.zones_hold_notice_ar = "مناطق النبض محجوزة لمراجعة المدرب لحد ما السن يتأكد — اعتمد على اختبار الكلام لحد ما يراجعها.";
+  }
+  const serveMeds = [
+    ...(Array.isArray(answers.current_meds_supplements_list) ? answers.current_meds_supplements_list : []),
+    String(answers.current_meds_supplements || ""),
+  ];
+  // P1-B8: serve the V2 progression plan and the joint weekly load with
+  // iron training on the card (reader analog).
+  const v2Schedule = masterProgram.cardio_program?.weekly_schedule || {};
+  if (Array.isArray(v2Schedule.progression)) {
+    cardio.progression = v2Schedule.progression;
+  }
+  if (v2Schedule.weekly_load) {
+    cardio.weekly_load = v2Schedule.weekly_load;
+  }
+  if (isBetaBlockerMedication(serveMeds) && cardio.heart_rate_target) {
+    cardio.heart_rate_target = {
+      ...cardio.heart_rate_target,
+      max_heart_rate_bpm: null,
+      target_range_bpm: null,
+      range_display: null,
+      min_bpm: null,
+      max_bpm: null,
+      talk_test_only: true,
+      guidance_ar: "إرشاد اختبار الكلام فقط: أدوية حاصرات بيتا بتغيّر نبض القلب، فأرقام النبض مش موثوقة — اعتمد على قدرتك على الكلام بجمل كاملة أثناء الكارديو.",
+    };
+  }
+  // B7-1 (#10): serve the engine's weekly sessions on the card, with the
+  // per-session estimated-BPM nulling (reader analog).
+  if (v2Sessions.length > 0) {
+    cardio.sessions = v2Sessions.map((session) => {
+      const target = session?.heart_rate_target;
+      const carriesEstimatedBpm = target?.is_age_estimated === true
+        && (target.estimated_hr_max != null
+          || target.target_range_bpm != null
+          || target.target_low_bpm != null
+          || target.target_high_bpm != null);
+      if (!carriesEstimatedBpm) return { ...session };
+      return {
+        ...session,
+        heart_rate_target: {
+          ...target,
+          estimated_hr_max: null,
+          target_range_bpm: null,
+          target_low_bpm: null,
+          target_high_bpm: null,
+          talk_test_only: true,
+          guidance_ar: "مناطق النبض محجوزة لمراجعة المدرب لحد ما السن يتأكد — اعتمد على اختبار الكلام لحد ما يراجعها.",
+        },
+      };
+    });
+  }
+
+  // Reader analog: first training session + mobility protocol. No deload
+  // is applied (no progression state exists for a fresh intake) and no
+  // clinical lockout is applied (a lockout is raised by a check-in, and
+  // none exists yet) — see the §0 note above.
+  const trainingNode = masterProgram.training || masterProgram.training_program || {};
+  let sessionRaw = null;
+  if (Array.isArray(trainingNode.sessions) && trainingNode.sessions.length > 0) {
+    sessionRaw = trainingNode.sessions[0];
+  } else if (Array.isArray(trainingNode.weeks) && trainingNode.weeks.length > 0 && Array.isArray(trainingNode.weeks[0].sessions) && trainingNode.weeks[0].sessions.length > 0) {
+    sessionRaw = trainingNode.weeks[0].sessions[0];
+  }
+
+  let training_session = sessionRaw ? JSON.parse(JSON.stringify(sessionRaw)) : null;
+  if (training_session) {
+    const sessionPattern = training_session.pattern || training_session.type || (training_session.name?.includes("سفلي") || training_session.name?.includes("أرجل") ? "LOWER" : (training_session.name?.includes("علوي") || training_session.name?.includes("صدر") || training_session.name?.includes("ظهر") ? "UPPER" : "FULL_BODY"));
+    const storedMobilityStatus = masterProgram.mobility_program?.prescription?.status;
+    const sessionMobility = buildSessionMobilityProtocol(sessionPattern, injuries, {
+      ...(storedMobilityStatus ? { mobilityPrescriptionStatus: storedMobilityStatus } : {}),
+    });
+    training_session.dynamic_warmup = sessionMobility.dynamic_warmup;
+    training_session.static_cooldown = sessionMobility.static_cooldown;
+    if (!Array.isArray(training_session.pre_workout_mobility) || training_session.pre_workout_mobility.length === 0) {
+      training_session.pre_workout_mobility = sessionMobility.dynamic_warmup.exercises;
+    }
+    if (!Array.isArray(training_session.post_workout_stretches) || training_session.post_workout_stretches.length === 0) {
+      training_session.post_workout_stretches = sessionMobility.static_cooldown.exercises;
+    }
+  }
+
+  const client_view = {
+    target_macros,
+    meals,
+    cardio,
+    training_session,
+    readiness_guidance_ar: READINESS_GUIDANCE_AR,
+  };
+
+  // Reader analog: the served master-program copy carries its allergy
+  // content flags (P0-A8 annotation); the stored row is never mutated,
+  // and here there is no row at all — only the response copy is annotated.
+  const servedCulinaryForResponse = servedCulinaryMeals(masterProgram || {});
+  const servedProgramData = servedCulinaryForResponse.length > 0
+    ? {
+        ...masterProgram,
+        nutrition_program: {
+          ...(masterProgram?.nutrition_program || {}),
+          culinary_meals: annotateServedMealsLogistics(annotateServedMeals(servedCulinaryForResponse)),
+        },
+      }
+    : masterProgram;
+
+  // Reader analog: the P0-A8 allergy check over the served plate, run on
+  // the request intake. Violations are named for the coach (staff see the
+  // full payload in the reader too); they do not withhold the preview.
+  let allergyViolations = [];
+  if (servedCulinaryForResponse.length > 0) {
+    let allergyContext = {};
+    try {
+      allergyContext = buildAllergenContext(canonicalIntake, answers);
+    } catch {
+      allergyContext = {};
+    }
+    allergyViolations = plateAllergyViolations(servedCulinaryForResponse, allergyContext);
+  }
+
+  // Reader analog: the bedtime hour the client app uses for its static
+  // caffeine cutoff guide (resolveClientBedtimeHour, same regex).
+  const bedtimeRaw = answers.sleep_schedule?.bedtime_hour;
+  const bedtime_hour = typeof bedtimeRaw === "string" && /^([01]?\d|2[0-3]):[0-5]\d$/.test(bedtimeRaw.trim()) ? bedtimeRaw.trim() : null;
+
+  return {
+    client_view,
+    servedProgramData,
+    allergyViolations,
+    clinicalConstraints,
+    fastingContext,
+    heatAdvisory,
+    bedtime_hour,
+  };
+}
+
 export const generateProgramPreview = async (req, res) => {
   try {
     const { meta, options, ...intakePayload } = req.body;
-    
+
     if (!req.body) {
       return res.status(400).json({ error: "Invalid intake form data" });
+    }
+
+    // B9-1 (#4): the preview is a coach review tool, not a plan hand-out.
+    // Any logged-in user could call it before — including the client
+    // themselves — and get a full program. The role is re-read from the
+    // database, same as updateCustomProgram / setFastingOverride in this
+    // file: the JWT carries no role claim to trust. Nothing in the web
+    // app or the mobile app calls this route, so no UI breaks.
+    const requester = req.user?.id ? await User.findByPk(req.user.id).catch(() => null) : null;
+    if (!requester || !["COACH", "ADMIN"].includes(requester.role)) {
+      return res.status(403).json({ error: "المعاينة متاحة للكوتش فقط" });
     }
 
     // P0-A2: same scope refusal as generate (a preview is still a plan handed
@@ -176,6 +454,26 @@ export const generateProgramPreview = async (req, res) => {
       return res.status(400).json({ error: "Intake rejected", reasons: intakeDecision.decision_reasons });
     }
 
+    // B9-1 (#4): a MEDICAL_REVIEW_REQUIRED case is held, not served full —
+    // the same treatment as normal generation, which saves such a case as
+    // a DRAFT the client never sees. The preview builds nothing for it:
+    // the coach gets the hold with its reasons (so they know what to
+    // review), and no program content at all — mirroring the reader's
+    // client-side hold shape (has_program false, master_program null).
+    if (intakeDecision.plan_status === "MEDICAL_REVIEW_REQUIRED") {
+      return res.status(200).json({
+        message: "الخطة محجوزة للمراجعة الطبية ولم تُعرض — راجع أسباب المراجعة تحت",
+        plan_status: intakeDecision.plan_status,
+        medical_review_required: true,
+        has_program: false,
+        is_pending_review: true,
+        decision_reasons: intakeDecision.decision_reasons || [],
+        review_flags: intakeDecision.review_flags || [],
+        master_program: null,
+        client_view: null,
+      });
+    }
+
     const catalog = await loadFoodCatalog();
     const masterProgram = buildMasterEngineV2({
       intake: canonicalIntake,
@@ -184,12 +482,45 @@ export const generateProgramPreview = async (req, res) => {
       options: options || {}
     });
 
-    // Skip DB save for preview — but the coach still sees the served-plate
-    // check, so a preview with a failing plate is never mistaken for ready.
+    // The DRAFT conditions of generateProgram, restated for the preview so
+    // the coach sees whether this intake would save as a draft: a failing
+    // served plate (P0-A7), a failing final training/cardio check (P0-A11),
+    // or heart-rate zones computed on an estimated age (P0-A16 / Q48).
+    const culinaryReviewRequired = masterProgram.nutrition_program?.culinary_preflight?.status === "REVIEW_REQUIRED";
+    const finalPreflightReviewRequired =
+      masterProgram.training_program?.final_preflight?.status === "REVIEW_REQUIRED" ||
+      masterProgram.cardio_program?.final_preflight?.status === "REVIEW_REQUIRED";
+    const zonesHeldForReview = masterProgram.cardio_program?.heart_rate_zones_held_for_review === true;
+
+    // Skip DB save for preview — but the coach now sees the same shaped
+    // plan the client would see (client_view), not the raw master program.
+    const shaped = buildPreviewClientView({
+      canonicalIntake,
+      intakePayload,
+      masterProgram,
+      now: new Date(),
+    });
     return res.status(200).json({
       message: "Preview program generated successfully (V2)",
+      plan_status: intakeDecision.plan_status,
+      medical_review_required: false,
+      culinary_review_required: culinaryReviewRequired,
+      final_preflight_review_required: finalPreflightReviewRequired,
+      heart_rate_zones_held_for_review: zonesHeldForReview,
+      would_save_as_draft: culinaryReviewRequired || finalPreflightReviewRequired || zonesHeldForReview,
       culinary_preflight: masterProgram.nutrition_program?.culinary_preflight || null,
-      master_program: masterProgram
+      allergy_violations: shaped.allergyViolations,
+      has_program: true,
+      is_pending_review: false,
+      program_id: null,
+      version: null,
+      master_program: shaped.servedProgramData,
+      lifestyle: { bedtime_hour: shaped.bedtime_hour },
+      clinical_constraints: shaped.clinicalConstraints,
+      clinical_lockout: { active: false },
+      fasting_context: shaped.fastingContext,
+      heat_advisory: shaped.heatAdvisory,
+      client_view: shaped.client_view,
     });
 
   } catch (err) {
