@@ -31,5 +31,6 @@ export {
   dropTokenPortions,
   reconcileDayCaloriesToTarget,
   restoreMealFatAfterReconcile,
+  balanceMealFatAfterReconcile,
 } from "./culinary-portion-passes.js";
 
