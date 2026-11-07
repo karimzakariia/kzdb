@@ -1750,6 +1750,45 @@ export const getActiveProgramByUserId = async (req, res) => {
         guidance_ar: "إرشاد اختبار الكلام فقط: أدوية حاصرات بيتا بتغيّر نبض القلب، فأرقام النبض مش موثوقة — اعتمد على قدرتك على الكلام بجمل كاملة أثناء الكارديو.",
       };
     }
+    // B7-1 (#10): serve the engine's weekly sessions on the card. The
+    // reader used to rebuild the card from intake answers only, so the
+    // client never saw the actual sessions (modality, duration, day,
+    // gated heart-rate target). The engine already gated them at
+    // generation (HIIT->LISS overlay, LOW cap, beta-blocker sessions carry
+    // null BPMs + talk_test_only), so they are served as stored. One
+    // serve-time transform remains (Q48): a session whose zones were
+    // computed on an estimated age still carries estimated BPM numbers —
+    // including inside its guidance_ar text — so those numbers are nulled
+    // per session and the guidance is replaced with the same hold sentence
+    // the card-level flag already uses, mirroring the beta-blocker nulling
+    // above. Sessions that already carry null BPMs (beta-blocker) pass
+    // through untouched. STEPS_ONLY / NO_ADDITIONAL_CARDIO clients have no
+    // stored sessions, so no `sessions` key is added for them and the card
+    // stays exactly as before. The stored program row is never mutated:
+    // each session is copied before serving.
+    if (v2Sessions.length > 0) {
+      cardio.sessions = v2Sessions.map((session) => {
+        const target = session?.heart_rate_target;
+        const carriesEstimatedBpm = target?.is_age_estimated === true
+          && (target.estimated_hr_max != null
+            || target.target_range_bpm != null
+            || target.target_low_bpm != null
+            || target.target_high_bpm != null);
+        if (!carriesEstimatedBpm) return { ...session };
+        return {
+          ...session,
+          heart_rate_target: {
+            ...target,
+            estimated_hr_max: null,
+            target_range_bpm: null,
+            target_low_bpm: null,
+            target_high_bpm: null,
+            talk_test_only: true,
+            guidance_ar: "مناطق النبض محجوزة لمراجعة المدرب لحد ما السن يتأكد — اعتمد على اختبار الكلام لحد ما يراجعها.",
+          },
+        };
+      });
+    }
 
     const progression = await loadProgressionState(user.id, now);
     const trainingNode = program.program_data?.training || program.program_data?.training_program || {};
