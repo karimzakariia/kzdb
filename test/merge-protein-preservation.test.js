@@ -277,11 +277,16 @@ test("B2-5: L23 week 3 — served food must move with the target, not stay stale
   // w3 1766 kcal — only +9 kcal, FOOD_STALE. After the fix the w3 food
   // is 1776 kcal (carbs land on the 174 g target): +19 kcal, inside
   // the guard. The w2 replay still reproduces the journey exactly.
+  // B10-2 (pin move by design): the w2 replay now lands at 1743 kcal,
+  // not 1757. The guard fires at the solver's cap (1744 here) and pulls
+  // the +28 overshoot down toward the 1729 target (+14 now) — the food
+  // moves TOWARD its target, still inside ±29, and the w3 food is
+  // unchanged at 1776 kcal, so the w2→w3 movement is now +33 kcal.
   const w2 = rebalanceCulinaryMeals(structuredClone(L23_DAY0), {
     finalCalories: 1729, finalProtein: 165, finalCarbs: 166, finalFats: 45,
   });
   const w2Totals = dayTotals(w2);
-  assert.equal(w2Totals.kcal, 1757, "replay must reproduce the journey w2 food (1757 kcal)");
+  assert.equal(w2Totals.kcal, 1743, "replay must reproduce the journey w2 food (1743 kcal, B10-2: guard fires at the 1744 cap, +14 over the 1729 target)");
   const w3 = rebalanceCulinaryMeals(structuredClone(w2), {
     finalCalories: 1760, finalProtein: 165, finalCarbs: 174, finalFats: 45,
   });

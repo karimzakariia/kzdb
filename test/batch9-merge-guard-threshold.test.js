@@ -11,11 +11,24 @@
  * The solver cap (target + 15) and the reconcile tolerance (±30) are
  * unchanged; only the guard's firing line moves by 1 kcal.
  *
- * Fail-first: on base 3110e855 the live C07 plate merges to 1628 (+30)
- * and the test below fails; the minus-1-kcal variant merges to 1627
- * (+29) and must stay untouched — the guard fires at +30, never at +29.
- * Fixtures are the real served day-0 plates from the longitudinal run
- * on this base (out-b9b4-a/C07/day0-plan.json). */
+ * B10-2 (supersedes the firing line above): the guard now fires at the
+ * solver's cap — min(target + 15, pre-merge − 5), never below the
+ * target — instead of only at +30. The solver caps ADDITIONS only, so
+ * it cannot pull an overshoot down: once the day-0 protein gap was
+ * closed, C07 week 2 landed at 1625 (+27) and L17 at 2272 (+19), under
+ * the +30 line but above the cap, and the food moved UP while the
+ * target fell (FOOD_STALE). The +30 line in test 2 below is therefore
+ * replaced by the cap: a day above the cap is pulled down to it (within
+ * whole-gram rounding, up to ~5 kcal), and the day-total tolerance
+ * (±29) the guard enforces is unchanged — the merged day still lands
+ * within ±29, and the direction (food moves DOWN with a fallen target)
+ * is now enforced too.
+ *
+ * Fail-first (B9-4): on base 3110e855 the live C07 plate merges to 1628
+ * (+30) and the test below fails; the minus-1-kcal variant merges to
+ * 1627 (+29) and must stay untouched — the guard fires at +30, never
+ * at +29. Fixtures are the real served day-0 plates from the
+ * longitudinal run on this base (out-b9b4-a/C07/day0-plan.json). */
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -204,7 +217,11 @@ const C07_LIVE_DAY0 = [
 
 /* Same live plate minus 1 kcal on the first 218-kcal chicken item: the
  * ratio pass then lands the merged day at exactly +29 (1627), one kcal
- * under the guard line — the guard must stay silent here. */
+ * under the old +30 guard line. B10-2: the guard now fires at the
+ * solver's cap (1613 here), so this plate is pulled down to the cap
+ * (measured 1615, cap + 2 whole-gram rounding) instead of staying at
+ * 1627 — the old "+30 fires, +29 silent" expectation is superseded by
+ * the cap, and the day-total tolerance (±29) still holds. */
 const C07_LIVE_MINUS_1KCAL = [
   {
     meal_number: 1,
@@ -431,17 +448,29 @@ test("B9-4: merged day must land within the ±29 day-total tolerance", async (su
     assert.equal(reported, after.kcal, "reported day kcal must match the guarded items");
   });
 
-  await suite.test("2. Boundary: the guard fires at +30 but stays silent at +29", () => {
-    // The minus-1-kcal plate lands at exactly +29 on base; the guard must
-    // not fire and nothing may move beyond the ratio scaling.
+  await suite.test("2. Boundary (B10-2): a day above the solver cap is pulled down to it — the +30 line is superseded", () => {
+    // B10-2: the guard now fires at the solver's cap (1613 for this
+    // merge: min(1598 + 15, max(1598, 1618 − 5))), not only at +30, so
+    // the +29 day (1627) is pulled down to the cap within whole-gram
+    // rounding (measured 1615). The pin moves by design: the merged day
+    // still lands within ±29 of the target, and the food now moves DOWN
+    // with the fallen target instead of staying up at 1627.
     const served = structuredClone(C07_LIVE_MINUS_1KCAL);
     const before = dayTotals(served);
     assert.equal(before.kcal, 1618, "variant fixture must be the live plate minus 1 kcal");
     const merged = rebalanceCulinaryMeals(served, WEEK2_TARGETS);
     const after = dayTotals(merged);
-    assert.equal(
-      after.kcal, 1627,
-      `a day at exactly +29 must stay exactly 1627 (guard silent); got ${after.kcal}`,
+    assert.ok(
+      after.kcal <= 1613 + 5,
+      `a day above the solver cap must come down to it (measured 1615, cap 1613 + rounding); got ${after.kcal}`,
+    );
+    assert.ok(
+      after.kcal < before.kcal,
+      `food must move DOWN with the fallen target (was ${before.kcal}, now ${after.kcal})`,
+    );
+    assert.ok(
+      after.kcal <= 1598 + 29,
+      `merged day kcal (${after.kcal}) must stay within ±29 of the new target (1598)`,
     );
     assert.deepEqual(veggiesPortions(merged), veggiesPortions(C07_LIVE_MINUS_1KCAL), "veggies stay locked at 1.0");
   });

@@ -3549,15 +3549,32 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
         }
         currentP += carbP;
         currentF += carbF;
+        // B10-2: the breakfast starch is the only CARBS item on the plate
+        // at this point. The top-up below pays its extra calories out of
+        // this starch, so the meal stays calorie-neutral.
+        const breakfastStarch = items.find((i) => i.category === "CARBS");
 
         // Additional Protein via Chicken Breast slices (to avoid overloading cottage cheese)
         const finalRemP = Math.max(0, targetP - currentP);
-        // H8: a chicken slice is only added when it is a real slice. The
-        // old 4-6 g protein threshold served a 13-42 g sliver of chicken —
-        // a token, not a serving (the catalog minimum for chicken is 50 g).
-        // A smaller remainder is left for the trim's protein re-add, which
-        // scales a real protein item up instead of inventing a sliver. 16 g
-        // of protein is about a 52 g slice, the smallest real one.
+        // B10-2 (LO-1 Alt 2): the old fixed 2-white bridge (66 g, 7.1 g
+        // protein) left up to ~8 g of a 4-15 g residue unfilled. The bridge
+        // is now sized to the residue in 33 g units (up to 4 whites) and
+        // the gate drops from 4 g to 2 g: the old >= 4 g gate only existed
+        // because the bridge was fixed at 2 whites (7.1 g); a 1-white
+        // bridge covers a 2-3 g residue with at most a 1.55 g overshoot.
+        // A 1 g residue stays unfilled (inside the meal tolerance).
+        // The count is the NEAREST number of whites to the residue, not
+        // the ceiling: a ceiling overshoots a 5 g residue by 2.1 g and an
+        // 8 g residue by 2.65 g, while the nearest white lands within
+        // 1.78 g (half a white) of any residue.
+        // The chicken threshold stays at 16 g (NOT lowered to 10 g):
+        // measured on the matrix, a 50 g chicken slice (15.5 g protein)
+        // overshoots a 10-11 g residue by 3.9-4.3 g at generation — the
+        // worst client moved AWAY (C16: -3.9 g to +5.3 g) — while 3
+        // whites cover the same residue within 1 g. The 4-white bridge
+        // covers residues up to 14.1 g; chicken is only for residues the
+        // bridge cannot cover (>= 16 g, where the slice is a real portion
+        // and its protein matches the residue within rounding).
         const topUpMinP = 16;
         // But a small remainder still has to be covered: a locked breakfast
         // (no dairy) leaves about 5 g of protein unfilled, and the recipe
@@ -3581,25 +3598,58 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
         // the breakfast fat stays inside its rounding slack and the bridge
         // survives the trim intact. Whites carry no yolk, so no cholesterol
         // and no whole-egg cap applies to them.
-        if (finalRemP >= 4 && finalRemP < topUpMinP && !isEggsExcluded && eggGramsOnPlate <= 165 && isFoodClinicallySafe("EGGS_OMELETTE", allergenContext)) {
+        // Calorie neutrality: the top-up's calories come from the meal's
+        // own starch (see the payment below). topUpKcalAdded is what the
+        // new code adds; oldTopUpKcal is what the old code would have added
+        // for the same residue (a fixed 34 kcal bridge for 4-15 g, the same
+        // chicken/tuna/camel/beef slice at >= 16 g, nothing below 4 g).
+        // The difference is paid out of the starch.
+        const oldBridgeWouldFire = finalRemP >= 4 && finalRemP < 16 && !isEggsExcluded && eggGramsOnPlate <= 165 && isFoodClinicallySafe("EGGS_OMELETTE", allergenContext);
+        let oldTopUpKcal = 0;
+        if (oldBridgeWouldFire) oldTopUpKcal = 34;
+        else if (finalRemP >= 16) {
+          if (!isPoultryExcluded) oldTopUpKcal = Math.round(Math.round(finalRemP / 0.31) * 1.65);
+          else if (!isFishExcluded && !isGout) oldTopUpKcal = Math.round(Math.round(finalRemP / 0.26) * 1.15);
+          else if (isFoodClinicallySafe("CAMEL_MEAT_LEAN", allergenContext)) oldTopUpKcal = Math.round(Math.round(finalRemP / 0.28) * 1.40);
+          else if (isFoodClinicallySafe("LEAN_BEEF", allergenContext)) oldTopUpKcal = Math.round(Math.round(finalRemP / 0.263) * 1.74);
+        }
+        let topUpKcalAdded = 0;
+        if (finalRemP >= 2 && finalRemP < topUpMinP && !isEggsExcluded && eggGramsOnPlate <= 165 && isFoodClinicallySafe("EGGS_OMELETTE", allergenContext)) {
+          // One boiled egg white is 33 g: 3.53 g protein, 0.8 g carbs,
+          // 17 kcal (canonical table: 10.7 g protein / 2.35 g carbs /
+          // 52 kcal per 100 g). The count is the NEAREST number of whites
+          // to the residue, capped at 4 whites (14.1 g protein).
+          const whiteCount = Math.min(4, Math.round(finalRemP / 3.53));
+          const whiteGrams = whiteCount * 33;
+          const whiteProtein = Math.round(whiteGrams * 0.107 * 10) / 10;
+          const whiteCarbs = Math.round(whiteGrams * 0.0235 * 10) / 10;
+          const whiteKcal = Math.round(whiteGrams * 0.52);
+          const whiteNameEn = whiteCount === 1 ? "1 Boiled Egg White" : `${whiteCount} Boiled Egg Whites`;
+          const whiteHousehold = whiteCount === 1 ? "بياض بيضة مسلوقة" : whiteCount === 2 ? "بياض بيضتين مسلوقتين" : `بياض ${whiteCount} بيضات مسلوقة`;
           items.push({
             food_code: "EGG_WHITE_COOKED",
             name_ar: "بياض بيض مسلوق",
-            name_en: "2 Boiled Egg Whites",
+            name_en: whiteNameEn,
             category: "PROTEIN",
-            portion_g: 66,
-            household_measurement: "بياض بيضتين مسلوقتين",
-            protein_g: 7.1,
-            carb_g: 1.6,
+            portion_g: whiteGrams,
+            household_measurement: whiteHousehold,
+            protein_g: whiteProtein,
+            carb_g: whiteCarbs,
             fat_g: 0,
-            calories_kcal: 34,
-            swaps: generateSmartSwaps("PROTEIN", 66, "EGG_WHITE_COOKED", "BREAKFAST", 5, allergenContext),
+            calories_kcal: whiteKcal,
+            swaps: generateSmartSwaps("PROTEIN", whiteGrams, "EGG_WHITE_COOKED", "BREAKFAST", 5, allergenContext),
           });
-          currentP += 7.1;
+          currentP += whiteProtein;
+          topUpKcalAdded = whiteKcal;
         }
         if (finalRemP >= topUpMinP) {
           if (!isPoultryExcluded) {
             const chickenGrams = Math.round(finalRemP / 0.31);
+            // B10-2: the chicken protein label is portion-driven
+            // (grams x 0.31) like every other item, instead of the
+            // remainder — the two agree within rounding at >= 16 g, and
+            // the label now matches the portion actually served.
+            const chkP = Math.round(chickenGrams * 0.31);
             const chkF = Math.round(chickenGrams * 0.03);
             items.push({
               food_code: "CHICKEN_BREAST",
@@ -3608,13 +3658,14 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
               category: "PROTEIN",
               portion_g: chickenGrams,
               household_measurement: `${chickenGrams} جم وزن مطبوخ (شريحة خفيفة)`,
-              protein_g: finalRemP,
+              protein_g: chkP,
               carb_g: 0,
               fat_g: chkF,
               calories_kcal: Math.round(chickenGrams * 1.65),
               swaps: generateSmartSwaps("PROTEIN", chickenGrams, "CHICKEN_BREAST", "BREAKFAST", 5, allergenContext),
             });
             currentF += chkF;
+            topUpKcalAdded = Math.round(chickenGrams * 1.65);
           } else if (!isFishExcluded && !isGout) {
             const tunaGrams = Math.round(finalRemP / 0.26);
             const tunaF = Math.round(tunaGrams * 0.01);
@@ -3632,6 +3683,7 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
               swaps: [],
             });
             currentF += tunaF;
+            topUpKcalAdded = Math.round(tunaGrams * 1.15);
           } else if (isFoodClinicallySafe("CAMEL_MEAT_LEAN", allergenContext)) {
             // Last-resort breakfast top-up, firing ONLY when chicken and tuna
             // are both unavailable, so ordinary breakfasts are untouched:
@@ -3656,6 +3708,7 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
               swaps: generateSmartSwaps("PROTEIN", camelGrams, "CAMEL_MEAT_LEAN", "BREAKFAST", 5, allergenContext),
             });
             currentF += camelF;
+            topUpKcalAdded = Math.round(camelGrams * 1.40);
           } else if (isFoodClinicallySafe("LEAN_BEEF", allergenContext)) {
             // Same fallback for a client who dislikes camel specifically:
             // lean beef (26.3% P, 6.8% F). The fat step below absorbs it.
@@ -3675,6 +3728,48 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
               swaps: generateSmartSwaps("PROTEIN", beefGrams, "LEAN_BEEF", "BREAKFAST", 5, allergenContext),
             });
             currentF += beefF;
+            topUpKcalAdded = Math.round(beefGrams * 1.74);
+          }
+        }
+
+        // B10-2 starch payment: pay the top-up's EXTRA calories (new minus
+        // old) out of the breakfast starch, so the meal total does not move.
+        // The starch is rescaled proportionally (same rounding as the
+        // trim's rescale), its household text is rebuilt in its own format,
+        // and its swaps are scaled with it. The starch is never cut below
+        // 10 g (no observed breakfast starch is near that floor: the
+        // smallest is a 43 g tamees). The running totals are updated by the
+        // deltas so the fat step below sees true values.
+        const payKcal = topUpKcalAdded - oldTopUpKcal;
+        if (payKcal !== 0 && breakfastStarch) {
+          const kcalPerGram = breakfastStarch.calories_kcal / breakfastStarch.portion_g;
+          const gramsDelta = Math.round(payKcal / kcalPerGram);
+          const newStarchGrams = Math.max(10, breakfastStarch.portion_g - gramsDelta);
+          if (newStarchGrams !== breakfastStarch.portion_g) {
+            const scale = newStarchGrams / breakfastStarch.portion_g;
+            const oldStarchP = breakfastStarch.protein_g;
+            const oldStarchC = breakfastStarch.carb_g;
+            const oldStarchF = breakfastStarch.fat_g;
+            breakfastStarch.portion_g = newStarchGrams;
+            breakfastStarch.protein_g = Math.round(breakfastStarch.protein_g * scale * 10) / 10;
+            breakfastStarch.carb_g = Math.round(breakfastStarch.carb_g * scale * 10) / 10;
+            breakfastStarch.fat_g = Math.round(breakfastStarch.fat_g * scale * 10) / 10;
+            breakfastStarch.calories_kcal = Math.round(breakfastStarch.calories_kcal * scale);
+            if (breakfastStarch.food_code === "BALADI_BREAD") {
+              breakfastStarch.household_measurement = `${newStarchGrams} جم (~${(newStarchGrams / 85).toFixed(1)} رغيف بلدي متوسط)`;
+            } else if (breakfastStarch.food_code === "ROASTED_POTATOES") {
+              breakfastStarch.household_measurement = `${newStarchGrams} جم (حوالي ${Math.round(newStarchGrams / 150)} ثمرات بطاطس مشوية بالأعشاب)`;
+            }
+            for (const swap of breakfastStarch.swaps || []) {
+              swap.equivalent_grams = Math.round((swap.equivalent_grams || 0) * scale);
+              swap.protein_g = Math.round((swap.protein_g || 0) * scale * 10) / 10;
+              swap.carb_g = Math.round((swap.carb_g || 0) * scale * 10) / 10;
+              swap.fat_g = Math.round((swap.fat_g || 0) * scale * 10) / 10;
+              swap.calories_kcal = Math.round((swap.calories_kcal || 0) * scale);
+            }
+            currentP += breakfastStarch.protein_g - oldStarchP;
+            currentC += breakfastStarch.carb_g - oldStarchC;
+            currentF += breakfastStarch.fat_g - oldStarchF;
           }
         }
 
@@ -4547,6 +4642,42 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
             calories_kcal: Math.round(nutMacros.protein_g * 4 + nutMacros.carb_g * 4 + nutMacros.fat_g * 9),
             swaps: generateSmartSwaps("FATS", nutGrams, nutCode, "SNACK", 0, allergenContext),
           });
+        }
+        // B10-2 (LO-1): round the snack protein UP, but only up to the
+        // shortfall. Each item's true protein is portion x density; the
+        // ceiling of that value is applied in priority order (yogurt,
+        // potato, oats, second food, nuts) while the cumulative gain stays
+        // within the snack's shortfall. A snack already at target is left
+        // alone, and a snack whose items cannot cover the shortfall keeps
+        // the smallest achievable remainder — the snack never overshoots
+        // its target. An uncapped ceiling adds up to 3 g (one per item)
+        // and moves snacks that were only 1 g short away from target.
+        // The sizing variables above stay rounded; only the served labels
+        // change, and the calories were computed from the rounded macros,
+        // so the snack stays calorie-neutral. The dairy-excluded chicken
+        // snack is excluded: its protein is the exact remainder by
+        // construction, not a rounding loss.
+        {
+          const snackServedP = items.reduce((s, i) => s + (Number(i.protein_g) || 0), 0);
+          const snackShortfall = Math.max(0, +(targetP - snackServedP).toFixed(1));
+          let snackCeilGain = 0;
+          const snackCeilOrder = ["GREEK_YOGURT", "SWEET_POTATO", "ROLLED_OATS", "COTTAGE_CHEESE", "WHEY_PROTEIN", "PEA_RICE_PROTEIN_POWDER", "RAW_ALMONDS", "HEMP_CHIA_SEEDS"];
+          for (const code of snackCeilOrder) {
+            if (snackShortfall - snackCeilGain <= 0) break;
+            const item = items.find((i) => i.food_code === code);
+            if (!item) continue;
+            const entry = FOOD_SWAP_DATABASE[code];
+            if (!entry) continue;
+            // Rounded to 2 decimals first: a true value that is an exact
+            // integer in real arithmetic must not ceil one higher on
+            // floating-point dust (e.g. 300 g x 0.02 must stay 6, not 7).
+            const trueP = Math.round((Number(item.portion_g) || 0) * (entry.protein_per_100g / 100) * 100) / 100;
+            const gain = Math.ceil(trueP) - (Number(item.protein_g) || 0);
+            if (gain <= 0) continue;
+            if (snackCeilGain + gain > snackShortfall) continue;
+            item.protein_g = Math.ceil(trueP);
+            snackCeilGain = +(snackCeilGain + gain).toFixed(1);
+          }
         }
         // Oil tops up only the fat still missing after every food on the plate.
         // B7-2: the compensating oats carry fat too — subtract it here, or the
