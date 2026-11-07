@@ -664,21 +664,48 @@ export function restoreMealFatAfterReconcile(meals = [], dayTargetCalories = 0) 
   const dayOver = !Number.isFinite(dayTargetCalories) || dayTargetCalories <= 0
     ? true
     : dayKcal - dayTargetCalories > 0;
+  // Day-carb landing guard (integration fix): the starch shave that pays for
+  // the oil costs day carbs, and B10-2's generation (more protein, deeper
+  // reconcile cuts) makes the restore shave more starch than on the B10-3
+  // branch alone — the C02-like day landed at 244.2 g vs the 258 g target
+  // (-5.35%, past the 5% Alt 2 line), while B10-3 alone was 246.6 g (-4.4%,
+  // inside) and B10-2 alone 255.0 g (-3.0%, inside). The summed meal carb
+  // targets are the day's carb target (same approach as B10-4's day-macro
+  // guards); the pass must not push the day below 95% of it. The floor is
+  // exactly the 5% Alt 2 line — no extra margin: the guard verifies on the
+  // rounded rescaled actuals (the same 1-decimal values the plate carries),
+  // so there is no rounding gap for a margin to cover, and a margin would
+  // make the guard stricter than the line it enforces (measured: a +0.5 g
+  // margin blocked 1 g of legitimate fat restore on a day that would have
+  // landed INSIDE the line at 215.3 g vs the 214.9 g floor). The oil add
+  // steps down when the guard blocks, and the meal is skipped when no
+  // amount fits — a partial restore is applied when it fits.
+  const dayCarbTarget = meals.reduce(
+    (sum, meal) => sum + (Number(meal?.target_macros?.carb_g) || 0), 0);
+  const hasDayCarbTarget = dayCarbTarget > 0
+    && meals.every((meal) => Number(meal?.target_macros?.carb_g) > 0);
+  const carbFloor = dayCarbTarget * 0.95;
+  let dayCarbs = meals.reduce((sum, meal) => sum + mealMacroTotal(meal, "carb_g"), 0);
+  // Macros are 1-decimal values, so the guard is compared rounded to
+  // 1 decimal too (same convention as B10-4's bounds): without that, a day
+  // sitting exactly on its floor would be rejected for a rounding ghost.
+  const r1 = (n) => Math.round(n * 10) / 10;
   let changed = false;
-  const result = meals.map((meal) => {
+  const result = [];
+  for (const meal of meals) {
     const target = meal?.target_macros || null;
-    if (!target) return meal;
+    if (!target) { result.push(meal); continue; }
     const targetFat = Number(target.fat_g);
-    if (!Number.isFinite(targetFat) || targetFat <= 0) return meal;
+    if (!Number.isFinite(targetFat) || targetFat <= 0) { result.push(meal); continue; }
     const servedFat = mealMacroTotal(meal, "fat_g");
     const shortfall = targetFat - servedFat;
-    if (shortfall < 1) return meal;
+    if (shortfall < 1) { result.push(meal); continue; }
     const items = meal.items || [];
     const oilIndex = items.findIndex((item) => item.food_code === OLIVE_OIL);
-    if (oilIndex < 0) return meal;
+    if (oilIndex < 0) { result.push(meal); continue; }
     const oilPortion = Number(items[oilIndex].portion_g) || 0;
     const oilRoom = MAX_OIL_PER_MEAL_G - oilPortion;
-    if (oilRoom < 1) return meal;
+    if (oilRoom < 1) { result.push(meal); continue; }
     // Largest starch donor in the same meal pays for the oil.
     let starchIndex = -1;
     let starchKcalPerGram = 0;
@@ -691,25 +718,39 @@ export function restoreMealFatAfterReconcile(meals = [], dayTargetCalories = 0) 
         starchKcalPerGram = kcalPerGram;
       }
     });
-    if (starchIndex < 0 || starchIndex === oilIndex) return meal;
+    if (starchIndex < 0 || starchIndex === oilIndex) { result.push(meal); continue; }
     const starchPortion = Number(items[starchIndex].portion_g) || 0;
     const starchRoom = starchPortion - 50;
-    if (starchRoom < 1) return meal;
+    if (starchRoom < 1) { result.push(meal); continue; }
     const maxOilByStarch = Math.floor((starchRoom * starchKcalPerGram) / 9);
-    const oilAdd = Math.min(Math.floor(shortfall), oilRoom, maxOilByStarch);
-    if (oilAdd < 1) return meal;
-    const starchRemove = dayOver
-      ? Math.ceil((oilAdd * 9) / starchKcalPerGram)
-      : Math.floor((oilAdd * 9) / starchKcalPerGram);
-    if (starchRemove < 1 || starchRemove > starchRoom) return meal;
+    // Try the largest oil add first and step down while the day-carb guard
+    // blocks it; the shave is re-verified on the rounded rescaled actuals,
+    // so the guard sees exactly what the plate will carry. A smaller oil
+    // add that does not fit the starch room is retried smaller too (the old
+    // code gave up on the whole meal there); an amount that fits is applied.
+    let applied = null;
+    for (let oilAdd = Math.min(Math.floor(shortfall), oilRoom, maxOilByStarch); oilAdd >= 1; oilAdd -= 1) {
+      const starchRemove = dayOver
+        ? Math.ceil((oilAdd * 9) / starchKcalPerGram)
+        : Math.floor((oilAdd * 9) / starchKcalPerGram);
+      if (starchRemove < 1 || starchRemove > starchRoom) continue;
+      const nextItems = items.map((item, index) => {
+        if (index === oilIndex) return withRescaledItem(item, oilPortion + oilAdd);
+        if (index === starchIndex) return withRescaledItem(item, starchPortion - starchRemove);
+        return item;
+      });
+      const nextDayCarbs = dayCarbs
+        - mealMacroTotal(meal, "carb_g")
+        + mealMacroTotal({ items: nextItems }, "carb_g");
+      if (hasDayCarbTarget && r1(nextDayCarbs) < r1(carbFloor)) continue;
+      applied = { nextItems, nextDayCarbs };
+      break;
+    }
+    if (!applied) { result.push(meal); continue; }
+    dayCarbs = applied.nextDayCarbs;
     changed = true;
-    const nextItems = items.map((item, index) => {
-      if (index === oilIndex) return withRescaledItem(item, oilPortion + oilAdd);
-      if (index === starchIndex) return withRescaledItem(item, starchPortion - starchRemove);
-      return item;
-    });
-    return { ...meal, items: nextItems };
-  });
+    result.push({ ...meal, items: applied.nextItems });
+  }
   return changed ? result : meals;
 }
 

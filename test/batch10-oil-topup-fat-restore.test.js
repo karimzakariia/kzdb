@@ -176,6 +176,47 @@ test("B10-3: the starch donor is never cut below its 50 g minimum", () => {
   assert.ok(oilAfter.portion_g <= 20, `oil must never exceed the 20 g cap: ${oilAfter.portion_g}g`);
 });
 
+// Integration fix: the day-carb guard. B10-2's generation serves more
+// protein, so reconcile cuts deeper and this pass shaves more starch to pay
+// the oil back — on the union the C02-like day landed at 244.2 g carbs vs
+// the 258 g target (-5.35%, past the 5% Alt 2 line), while B10-3 alone was
+// 246.6 g (-4.4%, inside) and B10-2 alone 255.0 g (-3.0%, inside). The pass
+// must not push the day below 95% of its summed meal carb target (exactly
+// the 5% Alt 2 line, no extra margin — the guard verifies on the rounded
+// rescaled actuals, so there is no rounding gap for a margin to cover): it
+// steps the oil add down, and skips the meal when no amount fits.
+test("B10-3 integration: the day-carb guard caps the restore so the day stays inside its 5% carb line", () => {
+  // Two mains, each fat-short by ~3 g with a 9 g oil item and a 250 g rice
+  // donor. Day carb target 140 g (70 g per meal); the 95% floor is 133.0 g.
+  // Served day carbs are 140.0 g, so the carb budget for the restore is
+  // 7.0 g: the first meal's full restore costs ~5.9 g and fits, the second
+  // meal's restore would breach the floor at every oil amount and is
+  // skipped. Without the guard both meals restore and the day lands at
+  // 128.2 g carbs (-8.6%, past the 5% line).
+  const meals = [1, 2].map((n) => ({
+    meal_number: n,
+    target_macros: { protein_g: 59, carb_g: 70, fat_g: 18, calories_kcal: 650 },
+    items: [rice(250), chicken(161), oil(9)],
+  }));
+  const dayTarget = dayTargetOf(meals);
+  const carbsBefore = daySum(meals, "carb_g");
+  assert.ok(Math.abs(carbsBefore - 140) < 0.01, `fixture day carbs must be 140: ${carbsBefore}`);
+  const fixed = restoreMealFatAfterReconcile(meals, dayTarget);
+  const carbsAfter = daySum(fixed, "carb_g");
+  const floor = 140 * 0.95;
+  assert.ok(carbsAfter >= floor, `day carbs must stay at/above the 95% floor ${floor}: ${carbsAfter}`);
+  // The first meal is fully restored; the second is left untouched — the
+  // guard steps the oil add down and skips the meal when no amount fits.
+  const oil1 = findItem(fixed[0], "OLIVE_OIL");
+  const oil2 = findItem(fixed[1], "OLIVE_OIL");
+  assert.equal(oil1.portion_g, 12, `meal 1 oil must be fully restored to 12 g: ${oil1.portion_g}`);
+  assert.equal(oil2.portion_g, 9, `meal 2 oil must stay 9 g (guard blocked it): ${oil2.portion_g}`);
+  assert.equal(fixed[1], meals[1], "the blocked meal must come back untouched (same object)");
+  // The day's fat is partially restored — better than before, not fully.
+  assert.ok(daySum(fixed, "fat_g") > daySum(meals, "fat_g"), "fat must still improve");
+  assert.ok(daySum(fixed, "fat_g") < 36, "fat must not be fully restored past the carb budget");
+});
+
 // C02 as the matrix runner builds him (profiles.json): 28M, 178 cm, 95 kg,
 // waist 102, fat loss, moderate NEAT, knee injury MODERATE pain 6, 4 meals,
 // commercial gym, 5 days/week, INTERMEDIATE, 11000 steps.
@@ -227,8 +268,8 @@ test("B10-3 end-to-end: C02 served fat is restored to target, kcal held (was 52.
 
 // C13 as the matrix runner builds her (profiles.json): 25F, 170 cm, 61 kg,
 // waist 68, muscle gain, high NEAT, vegetarian via disliked foods, 4 meals,
-// commercial gym, 4 days/week, INTERMEDIATE, 11000 steps. Her day is +26 kcal
-// so reconcile never fires and her fat is OVER target (+5.4 g) — the control
+// commercial gym, 4 days/week, INTERMEDIATE, 11000 steps. Her day is +13 kcal
+// so reconcile never fires and her fat is OVER target (+3.4 g) — the control
 // case: the top-up must leave her exactly alone.
 const c13Plan = () => buildMasterEngineV2({
   intake: {
@@ -254,7 +295,13 @@ const c13Plan = () => buildMasterEngineV2({
 test("B10-3 end-to-end: C13 is untouched (fat already over target, control case)", () => {
   const program = c13Plan();
   const served = servedTotals(program);
-  // Base head values: fat 68.4 vs target 63 (+5.4), kcal 2620 vs 2594 (+26).
-  assert.ok(Math.abs(served.f - 68.4) < 0.5, `C13 served fat must stay 68.4: ${served.f}`);
-  assert.ok(Math.abs(served.kcal - 2620) <= 1, `C13 day kcal must stay 2620: ${served.kcal}`);
+  // Union values (B10-2's generation changed her plate; the top-up still
+  // leaves her alone — the union's C13 is byte-identical to B10-2-only):
+  // fat 66.4 vs target 63 (+3.4, was 68.4 / +5.4 on the pre-B10-2 plate),
+  // kcal 2607 vs 2594 (+13, was 2620 / +26). B10-2's egg-white bridge on
+  // her vegetarian breakfast serves more protein (111.5 -> 114.0 g) and
+  // less fat — the move is TOWARD target on both fat and kcal, so the pin
+  // moves to the measured union values (pin-move rule).
+  assert.ok(Math.abs(served.f - 66.4) < 0.5, `C13 served fat must stay 66.4: ${served.f}`);
+  assert.ok(Math.abs(served.kcal - 2607) <= 1, `C13 day kcal must stay 2607: ${served.kcal}`);
 });
