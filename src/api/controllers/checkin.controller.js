@@ -1077,6 +1077,50 @@ export async function updateCheckinMeasurements(req, res) {
       nextAnalysis.weight_change_percent = effectiveWeight > 0
         ? Math.round((nextCheckin.weight_change_kg / effectiveWeight) * 10000) / 100
         : nextAnalysis.weight_change_percent;
+      // B10-5 (#12): re-evaluate the next row the same way as the
+      // corrected row. Updating only the deltas left the next row's
+      // verdict (status, alerts, triage input) describing the
+      // pre-correction weight — the coach saw a corrected delta with a
+      // stale conclusion. The same safety invariant applies: a clinical
+      // lock / cardiac flag on the next row is never cleared by a weight
+      // correction (its original inputs are not stored either), and the
+      // stored triage is flagged stale, never silently rewritten.
+      const nextOriginallyLocked = nextAnalysis.training_locked === true
+        || nextAnalysis.analysis_status === "CRITICAL_CARDIAC_FLAG";
+      try {
+        const nextReevalInput = buildReevaluationInput({
+          checkin: nextCheckin,
+          prevCheckin: checkin,
+          primaryGoal: await resolveClientPrimaryGoal(nextCheckin.user_id).catch(() => nextAnalysis.primary_goal || null),
+          isFemale: await resolveClientIsFemale(nextCheckin.user_id).catch(() => (nextAnalysis.is_female ?? null)),
+        });
+        const nextReevaluated = evaluateCheckin(nextReevalInput);
+        nextAnalysis.weight_change_kg = nextReevaluated.weight_change_kg;
+        nextAnalysis.weight_change_percent = nextReevaluated.weight_change_percent;
+        nextAnalysis.waist_change_cm = nextReevaluated.waist_change_cm;
+        nextAnalysis.hip_change_cm = nextReevaluated.hip_change_cm;
+        nextAnalysis.is_rapid_loss = nextReevaluated.is_rapid_loss;
+        if (!nextOriginallyLocked) {
+          nextAnalysis.analysis_status = nextReevaluated.analysis_status;
+          nextAnalysis.suggested_calorie_delta = nextReevaluated.suggested_calorie_delta;
+          nextAnalysis.suggested_carb_delta_g = nextReevaluated.suggested_carb_delta_g;
+          nextAnalysis.suggested_steps_delta = nextReevaluated.suggested_steps_delta;
+          nextAnalysis.biofeedback_alerts = nextReevaluated.biofeedback_alerts;
+          nextAnalysis.flagged_pains = nextReevaluated.flagged_pains;
+          nextAnalysis.adherence_without_level = nextReevaluated.adherence_without_level;
+          nextAnalysis.recommendations_ar = nextReevaluated.recommendations_ar;
+          nextAnalysis.recommendations_en = nextReevaluated.recommendations_en;
+          nextAnalysis.training_locked = nextReevaluated.training_locked;
+          nextAnalysis.emergency_directive_ar = nextReevaluated.emergency_directive_ar;
+          nextAnalysis.emergency_directive_en = nextReevaluated.emergency_directive_en;
+        }
+      } catch (nextReevalError) {
+        console.error("B10-5 next-row re-evaluation failed (flags still set):", nextReevalError?.message || nextReevalError);
+      }
+      nextAnalysis.requires_coach_review = true;
+      nextAnalysis.measurement_corrected_re_review = true;
+      nextAnalysis.re_review_required = true;
+      nextAnalysis.triage_stale_after_correction = true;
       nextCheckin.analysis_output = nextAnalysis;
       nextCheckin.changed('analysis_output', true);
       await nextCheckin.save();
