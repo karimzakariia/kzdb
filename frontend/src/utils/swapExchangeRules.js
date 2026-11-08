@@ -35,10 +35,15 @@ const VOLUME_VEG = "VOLUME_VEG";
 export const SWAP_FAMILIES = Object.freeze({
   // Meat and fish: the protein of a lunch or dinner plate.
   CHICKEN_BREAST: [MEAT_FISH], CHICKEN_BREAST_COOKED: [MEAT_FISH],
+  // B23-17: the two newly registered B7 codes — same family as the other
+  // grilled meats/fish (without an entry no live swap involving them passes
+  // the equivalence filter).
+  CHICKEN_THIGH_COOKED: [MEAT_FISH],
   LEAN_BEEF: [MEAT_FISH], BEEF_TOP_SIRLOIN_LEAN: [MEAT_FISH],
   CAMEL_MEAT_LEAN: [MEAT_FISH],
   TILAPIA_FISH: [MEAT_FISH], TILAPIA_COOKED: [MEAT_FISH],
   HAMOUR_FISH: [MEAT_FISH], KANAAD_KINGFISH: [MEAT_FISH], BOURI_FISH: [MEAT_FISH],
+  KING_MACKEREL_COOKED: [MEAT_FISH],
   SALMON_FISH: [MEAT_FISH], SALMON_ATLANTIC_COOKED: [MEAT_FISH],
   CANNED_TUNA: [MEAT_FISH, SAVORY_PROTEIN], TUNA_CANNED_IN_WATER: [MEAT_FISH, SAVORY_PROTEIN],
 

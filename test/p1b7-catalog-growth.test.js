@@ -48,11 +48,14 @@ function itemByCode(catalogData, code) {
   return item;
 }
 
-test("P1-B7 growth: catalog holds 29 active items", async () => {
+// B23-17: the catalog grew 29 -> 77 (48 single foods). The P1-B7 five keep
+// their pins below; the B23-17 forty-eight are pinned in
+// batch23-growth-tranche.test.js and nutrition-food-catalog-core-data.test.js.
+test("P1-B7 growth: catalog holds 77 active items", async () => {
   const catalogData = await catalog();
-  assert.equal(catalogData.items_count, 29);
-  assert.equal(catalogData.active_items_count, 29);
-  assert.equal(catalogData.items.length, 29);
+  assert.equal(catalogData.items_count, 77);
+  assert.equal(catalogData.active_items_count, 77);
+  assert.equal(catalogData.items.length, 77);
   assert.ok(catalogData.items.every((item) => item.is_active));
 });
 
@@ -78,17 +81,20 @@ test("P1-B7 growth: each new item carries its verified source and nutrition", as
   }
 });
 
-test("P1-B7 growth: all 29 FDC IDs are unique", async () => {
+test("P1-B7 growth: all 75 FDC IDs are unique", async () => {
   const catalogData = await catalog();
   // All three data types occur in the catalog (SR Legacy, Foundation, FNDDS);
   // the per-item test above pins SR Legacy for the five new records.
+  // B23-17: karish and kefir carry documented non-FDC sources (no FDC id).
   const anyPattern = /^FDC:(\d+) \| DATA_TYPE:(?:FOUNDATION_FOOD|SR_LEGACY|FNDDS) \| DESCRIPTION:.+ \| ENERGY_NUTRIENT_ID:\d+ \| FIBER_NUTRIENT_ID:\d+$/u;
-  const ids = catalogData.items.map((item) => {
-    const match = anyPattern.exec(item.source.reference);
-    assert.ok(match, item.food_code);
-    return Number(match[1]);
-  });
-  assert.equal(new Set(ids).size, 29);
+  const ids = catalogData.items
+    .filter((item) => !["KARISH_CHEESE", "KEFIR"].includes(item.food_code))
+    .map((item) => {
+      const match = anyPattern.exec(item.source.reference);
+      assert.ok(match, item.food_code);
+      return Number(match[1]);
+    });
+  assert.equal(new Set(ids).size, 75);
 });
 
 test("P1-B7 growth: every nutrition value in the catalog is rounded to <= 2 decimals", async () => {
@@ -105,17 +111,27 @@ test("P1-B7 growth: swap groups gained exactly the new members", async () => {
   const catalogData = await catalog();
   const lean = catalogData.swap_groups.find((group) => group.group_code === "LEAN_ANIMAL_PROTEIN");
   const dairy = catalogData.swap_groups.find((group) => group.group_code === "PLAIN_DAIRY_PROTEIN");
+  // B23-17: lean gained shrimp, sardines, sea bass; dairy gained karish,
+  // feta, cheddar, full-fat milk, kefir.
   assert.deepEqual(lean.active_item_codes, [
     "CHICKEN_BREAST_ROASTED_SKINLESS",
     "CHICKEN_THIGH_COOKED",
     "KING_MACKEREL_COOKED",
     "SALMON_ATLANTIC_COOKED",
+    "SARDINES_ATLANTIC_CANNED_OIL_DRAINED",
+    "SEA_BASS_COOKED",
+    "SHRIMP_COOKED",
     "TILAPIA_COOKED",
     "TUNA_LIGHT_CANNED_WATER_DRAINED",
   ]);
   assert.deepEqual(dairy.active_item_codes, [
+    "CHEDDAR_CHEESE",
     "COTTAGE_CHEESE_LOW_FAT_2_PERCENT",
+    "FETA_CHEESE",
     "GREEK_YOGURT_PLAIN_NONFAT",
+    "KARISH_CHEESE",
+    "KEFIR",
+    "MILK_WHOLE",
     "SKIM_MILK",
     "YOGURT_PLAIN_LOW_FAT",
   ]);

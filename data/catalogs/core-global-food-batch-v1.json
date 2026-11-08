@@ -1,8 +1,8 @@
 {
   "food_catalog_version": "nutrition-food-catalog-v1",
   "catalog_policy": "Z_COACHING_FOOD_CATALOG_V1",
-  "items_count": 29,
-  "active_items_count": 29,
+  "items_count": 77,
+  "active_items_count": 77,
   "items": [
     {
       "food_code": "CHICKEN_BREAST_ROASTED_SKINLESS",
@@ -1774,7 +1774,7 @@
       },
       "nutrition_per_100g": {
         "calories_kcal": 134,
-        "protein_g": 26.0,
+        "protein_g": 26,
         "fat_g": 2.56,
         "carbohydrate_g": 0,
         "fiber_g": 0
@@ -1946,6 +1946,3142 @@
         "SKIM_MILK"
       ],
       "plan_food_code": "SKIM_MILK"
+    },
+    {
+      "food_code": "SHRIMP_COOKED",
+      "name_ar": "جمبري مطبوخ",
+      "name_en": "Cooked Shrimp",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 80,
+      "compatible_pattern_codes": [
+        "MAIN_CLASSIC",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 99,
+        "protein_g": 24,
+        "fat_g": 0.28,
+        "carbohydrate_g": 0.2,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 250,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "SHRIMP",
+          "SHELLFISH",
+          "FISH"
+        ],
+        "allergen_tags": [
+          "FISH"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "LEAN_ANIMAL_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:175180 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Crustaceans, shrimp, cooked | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "SARDINES_ATLANTIC_CANNED_OIL_DRAINED",
+      "name_ar": "سردين معلب في الزيت (مصفى)",
+      "name_en": "Canned Atlantic Sardines in Oil, Drained",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 90,
+      "compatible_pattern_codes": [
+        "MAIN_CLASSIC",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 208,
+        "protein_g": 24.6,
+        "fat_g": 11.4,
+        "carbohydrate_g": 0,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 200,
+        "step_g": 10,
+        "default_g": 100
+      },
+      "tags": {
+        "identity_tags": [
+          "SARDINES",
+          "FISH"
+        ],
+        "allergen_tags": [
+          "FISH"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "LEAN_ANIMAL_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:175139 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Fish, sardine, Atlantic, canned in oil, drained solids with bone | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "LAMB_LEG_ROASTED_LEAN",
+      "name_ar": "لحم ضأن (فخذ مشوي، قليل الدهن)",
+      "name_en": "Roasted Lamb Leg, Lean",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 100,
+      "compatible_pattern_codes": [
+        "MAIN_CLASSIC",
+        "EVENING_CLASSIC"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "HIGH",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 204,
+        "protein_g": 28.35,
+        "fat_g": 9.17,
+        "carbohydrate_g": 0,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 250,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "LAMB",
+          "RED_MEAT"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RED_MEAT"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:174318 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Lamb, leg, sirloin half, separable lean only, trimmed to 1/4\" fat, choice, cooked, roasted | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "BEEF_LIVER_PAN_FRIED",
+      "name_ar": "كبدة بقري مقلية",
+      "name_en": "Pan-Fried Beef Liver",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 110,
+      "compatible_pattern_codes": [
+        "MAIN_CLASSIC",
+        "EVENING_CLASSIC"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 175,
+        "protein_g": 26.5,
+        "fat_g": 4.68,
+        "carbohydrate_g": 5.16,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 250,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "LIVER",
+          "OFFAL",
+          "BEEF",
+          "RED_MEAT"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": false,
+        "group_code": null
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:168627 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Beef, variety meats and by-products, liver, cooked, pan-fried | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "GOAT_COOKED",
+      "name_ar": "لحم ماعز مطبوخ",
+      "name_en": "Cooked Goat",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 120,
+      "compatible_pattern_codes": [
+        "MAIN_CLASSIC",
+        "EVENING_CLASSIC"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 143,
+        "protein_g": 27.1,
+        "fat_g": 3.03,
+        "carbohydrate_g": 0,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 250,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "GOAT",
+          "RED_MEAT"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RED_MEAT"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:175304 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Game meat, goat, cooked, roasted | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "SEA_BASS_COOKED",
+      "name_ar": "سمك قاروص مطبوخ",
+      "name_en": "Cooked Sea Bass",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 130,
+      "compatible_pattern_codes": [
+        "MAIN_CLASSIC",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 124,
+        "protein_g": 23.6,
+        "fat_g": 2.56,
+        "carbohydrate_g": 0,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 250,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "SEA_BASS",
+          "FISH"
+        ],
+        "allergen_tags": [
+          "FISH"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "LEAN_ANIMAL_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:173694 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Fish, sea bass, mixed species, cooked, dry heat | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "WHITE_KIDNEY_BEANS_COOKED",
+      "name_ar": "فاصوليا بيضاء مطبوخة",
+      "name_en": "Cooked White Kidney Beans",
+      "food_class": "LEGUME",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 40,
+      "compatible_pattern_codes": [
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 139,
+        "protein_g": 9.73,
+        "fat_g": 0.35,
+        "carbohydrate_g": 25.09,
+        "fiber_g": 6.3
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 350,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "WHITE_KIDNEY_BEANS",
+          "LEGUME"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_LEGUMES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:175203 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Beans, white, mature seeds, cooked, boiled, without salt | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "RED_KIDNEY_BEANS_COOKED",
+      "name_ar": "فاصوليا حمراء مطبوخة",
+      "name_en": "Cooked Red Kidney Beans",
+      "food_class": "LEGUME",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 50,
+      "compatible_pattern_codes": [
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 127,
+        "protein_g": 8.67,
+        "fat_g": 0.5,
+        "carbohydrate_g": 22.8,
+        "fiber_g": 7.4
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 350,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "RED_KIDNEY_BEANS",
+          "LEGUME"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_LEGUMES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:175194 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Beans, kidney, red, mature seeds, cooked, boiled, without salt | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "TOFU_RAW",
+      "name_ar": "توفو",
+      "name_en": "Tofu, Raw",
+      "food_class": "LEGUME",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 60,
+      "compatible_pattern_codes": [
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 76,
+        "protein_g": 8.08,
+        "fat_g": 4.78,
+        "carbohydrate_g": 1.87,
+        "fiber_g": 0.3
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 350,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "TOFU",
+          "SOY"
+        ],
+        "allergen_tags": [
+          "LEGUMES"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_LEGUMES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:172476 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Tofu, raw, regular, prepared with calcium sulfate | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "BROWN_RICE_COOKED",
+      "name_ar": "أرز بني مطبوخ",
+      "name_en": "Cooked Brown Rice",
+      "food_class": "STARCH",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 60,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 123,
+        "protein_g": 2.74,
+        "fat_g": 0.97,
+        "carbohydrate_g": 25.58,
+        "fiber_g": 1.6
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 200
+      },
+      "tags": {
+        "identity_tags": [
+          "BROWN_RICE",
+          "GRAIN"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_STARCHES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169704 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program) | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "BULGUR_COOKED",
+      "name_ar": "برغل مطبوخ",
+      "name_en": "Cooked Bulgur",
+      "food_class": "STARCH",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 70,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 83,
+        "protein_g": 3.08,
+        "fat_g": 0.24,
+        "carbohydrate_g": 18.6,
+        "fiber_g": 4.5
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 200
+      },
+      "tags": {
+        "identity_tags": [
+          "BULGUR",
+          "WHEAT"
+        ],
+        "allergen_tags": [
+          "WHEAT"
+        ],
+        "intolerance_tags": [
+          "GLUTEN"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_STARCHES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170287 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Bulgur, cooked | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "CORN_YELLOW_COOKED",
+      "name_ar": "ذرة صفراء مطبوخة",
+      "name_en": "Cooked Yellow Corn",
+      "food_class": "STARCH",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 80,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 96,
+        "protein_g": 3.41,
+        "fat_g": 1.5,
+        "carbohydrate_g": 21,
+        "fiber_g": 2.4
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "CORN",
+          "GRAIN"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_STARCHES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169999 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Corn, sweet, yellow, cooked, boiled, drained, without salt | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "COUSCOUS_COOKED",
+      "name_ar": "كسكسي مطبوخ",
+      "name_en": "Cooked Couscous",
+      "food_class": "STARCH",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 90,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 112,
+        "protein_g": 3.79,
+        "fat_g": 0.16,
+        "carbohydrate_g": 23.2,
+        "fiber_g": 1.4
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 200
+      },
+      "tags": {
+        "identity_tags": [
+          "COUSCOUS",
+          "WHEAT"
+        ],
+        "allergen_tags": [
+          "WHEAT"
+        ],
+        "intolerance_tags": [
+          "GLUTEN"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_STARCHES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169700 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Couscous, cooked | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "VERMICELLI_COOKED",
+      "name_ar": "شعيرية مطبوخة",
+      "name_en": "Cooked Vermicelli",
+      "food_class": "STARCH",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 100,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 158,
+        "protein_g": 5.8,
+        "fat_g": 0.93,
+        "carbohydrate_g": 30.86,
+        "fiber_g": 1.8
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 200
+      },
+      "tags": {
+        "identity_tags": [
+          "VERMICELLI",
+          "WHEAT"
+        ],
+        "allergen_tags": [
+          "WHEAT"
+        ],
+        "intolerance_tags": [
+          "GLUTEN"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKED_STARCHES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169737 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Pasta, cooked, enriched, without added salt | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "TOAST_WHITE",
+      "name_ar": "توست أبيض",
+      "name_en": "White Toast",
+      "food_class": "STARCH",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 110,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 290,
+        "protein_g": 9,
+        "fat_g": 4,
+        "carbohydrate_g": 54.5,
+        "fiber_g": 2.9
+      },
+      "portion_rule_g": {
+        "minimum_g": 25,
+        "maximum_g": 200,
+        "step_g": 25,
+        "default_g": 50
+      },
+      "tags": {
+        "identity_tags": [
+          "WHITE_TOAST",
+          "BREAD",
+          "WHEAT"
+        ],
+        "allergen_tags": [
+          "WHEAT"
+        ],
+        "intolerance_tags": [
+          "GLUTEN"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "BREAKFAST_STARCHES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:174925 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Bread, white, commercially prepared, toasted | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "LETTUCE_GREEN_LEAF_RAW",
+      "name_ar": "خس أخضر",
+      "name_en": "Green Leaf Lettuce, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 40,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 15,
+        "protein_g": 1.36,
+        "fat_g": 0.15,
+        "carbohydrate_g": 2.87,
+        "fiber_g": 1.3
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "LETTUCE"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169249 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Lettuce, green leaf, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "SPINACH_RAW",
+      "name_ar": "سبانخ",
+      "name_en": "Spinach, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 50,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 23,
+        "protein_g": 2.86,
+        "fat_g": 0.39,
+        "carbohydrate_g": 3.63,
+        "fiber_g": 2.2
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "SPINACH"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:168462 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Spinach, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "BROCCOLI_RAW",
+      "name_ar": "بروكلي",
+      "name_en": "Broccoli, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 60,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 34,
+        "protein_g": 2.82,
+        "fat_g": 0.37,
+        "carbohydrate_g": 6.64,
+        "fiber_g": 2.6
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "BROCCOLI"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170379 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Broccoli, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "CAULIFLOWER_RAW",
+      "name_ar": "قرنبيط",
+      "name_en": "Cauliflower, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 70,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 25,
+        "protein_g": 1.92,
+        "fat_g": 0.28,
+        "carbohydrate_g": 4.97,
+        "fiber_g": 2
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "CAULIFLOWER"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169986 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Cauliflower, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "ZUCCHINI_RAW",
+      "name_ar": "كوسة",
+      "name_en": "Zucchini, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 80,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 17,
+        "protein_g": 1.21,
+        "fat_g": 0.32,
+        "carbohydrate_g": 3.11,
+        "fiber_g": 1
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "ZUCCHINI"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169291 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Squash, summer, zucchini, includes skin, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "GREEN_BEANS_RAW",
+      "name_ar": "فاصوليا خضراء",
+      "name_en": "Green Beans, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 100,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 31,
+        "protein_g": 1.83,
+        "fat_g": 0.22,
+        "carbohydrate_g": 6.97,
+        "fiber_g": 2.7
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "GREEN_BEANS"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169961 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Beans, snap, green, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PEAS_GREEN_RAW",
+      "name_ar": "بسلة خضراء",
+      "name_en": "Green Peas, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 110,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 81,
+        "protein_g": 5.42,
+        "fat_g": 0.4,
+        "carbohydrate_g": 14.4,
+        "fiber_g": 5.7
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "PEAS"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170419 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Peas, green, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "MUSHROOMS_WHITE_RAW",
+      "name_ar": "مشروم أبيض",
+      "name_en": "White Mushrooms, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 120,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 22,
+        "protein_g": 3.09,
+        "fat_g": 0.34,
+        "carbohydrate_g": 3.26,
+        "fiber_g": 1
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "MUSHROOMS"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169251 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Mushrooms, white, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "CABBAGE_RAW",
+      "name_ar": "كرنب",
+      "name_en": "Cabbage, Raw",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 130,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 25,
+        "protein_g": 1.28,
+        "fat_g": 0.1,
+        "carbohydrate_g": 5.8,
+        "fiber_g": 2.5
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "CABBAGE"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169975 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Cabbage, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "MANGO_RAW",
+      "name_ar": "مانجو",
+      "name_en": "Mango, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 40,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 60,
+        "protein_g": 0.82,
+        "fat_g": 0.38,
+        "carbohydrate_g": 15,
+        "fiber_g": 1.6
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "MANGO"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169910 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Mangos, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "GRAPES_RED_RAW",
+      "name_ar": "عنب أحمر",
+      "name_en": "Red Grapes, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 50,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 69,
+        "protein_g": 0.72,
+        "fat_g": 0.16,
+        "carbohydrate_g": 18.1,
+        "fiber_g": 0.9
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "GRAPES"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:174683 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Grapes, red or green (European type, such as Thompson seedless), raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "FIG_RAW",
+      "name_ar": "تين",
+      "name_en": "Figs, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 60,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 74,
+        "protein_g": 0.75,
+        "fat_g": 0.3,
+        "carbohydrate_g": 19.2,
+        "fiber_g": 2.9
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "FIG"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:173021 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Figs, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "POMEGRANATE_RAW",
+      "name_ar": "رمان",
+      "name_en": "Pomegranate, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 70,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 83,
+        "protein_g": 1.67,
+        "fat_g": 1.17,
+        "carbohydrate_g": 18.7,
+        "fiber_g": 4
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "POMEGRANATE"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169134 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Pomegranates, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PEACH_RAW",
+      "name_ar": "خوخ",
+      "name_en": "Peaches, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 80,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 39,
+        "protein_g": 0.91,
+        "fat_g": 0.25,
+        "carbohydrate_g": 9.54,
+        "fiber_g": 1.5
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "PEACH"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169928 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Peaches, yellow, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PLUM_RAW",
+      "name_ar": "برقوق",
+      "name_en": "Plums, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 90,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 46,
+        "protein_g": 0.7,
+        "fat_g": 0.28,
+        "carbohydrate_g": 11.4,
+        "fiber_g": 1.4
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "PLUM"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169949 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Plums, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PEAR_RAW",
+      "name_ar": "كمثرى",
+      "name_en": "Pears, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 100,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 57,
+        "protein_g": 0.36,
+        "fat_g": 0.14,
+        "carbohydrate_g": 15.2,
+        "fiber_g": 3.1
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "PEAR"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169118 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Pears, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "KIWI_RAW",
+      "name_ar": "كيوي",
+      "name_en": "Kiwifruit, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 110,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 61,
+        "protein_g": 1.14,
+        "fat_g": 0.52,
+        "carbohydrate_g": 14.7,
+        "fiber_g": 3
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "KIWI"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:168153 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Kiwifruit, green, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PINEAPPLE_RAW",
+      "name_ar": "أناناس",
+      "name_en": "Pineapple, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 120,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 50,
+        "protein_g": 0.54,
+        "fat_g": 0.12,
+        "carbohydrate_g": 13.1,
+        "fiber_g": 1.4
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "PINEAPPLE"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169124 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Pineapple, raw, all varieties | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "CHERRY_RAW",
+      "name_ar": "كرز",
+      "name_en": "Cherries, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 130,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 63,
+        "protein_g": 1.06,
+        "fat_g": 0.2,
+        "carbohydrate_g": 16,
+        "fiber_g": 2.1
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "CHERRY"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:171719 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Cherries, sweet, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "APRICOT_RAW",
+      "name_ar": "مشمش",
+      "name_en": "Apricots, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 140,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 48,
+        "protein_g": 1.4,
+        "fat_g": 0.39,
+        "carbohydrate_g": 11.1,
+        "fiber_g": 2
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "APRICOT"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:171697 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Apricots, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "MELON_CANTALOUPE_RAW",
+      "name_ar": "شمام (كنتالوب)",
+      "name_en": "Cantaloupe Melon, Raw",
+      "food_class": "FRUIT",
+      "food_state": "RAW",
+      "is_active": true,
+      "selection_priority": 150,
+      "compatible_pattern_codes": [
+        "BREAKFAST_DAIRY_FRUIT",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 34,
+        "protein_g": 0.84,
+        "fat_g": 0.19,
+        "carbohydrate_g": 8.16,
+        "fiber_g": 0.9
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 10,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "MELON"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "WHOLE_FRUITS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169092 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Melons, cantaloupe, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "KARISH_CHEESE",
+      "name_ar": "جبنة قريش",
+      "name_en": "Karish Cheese",
+      "food_class": "DAIRY_PROTEIN",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 50,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 136.39,
+        "protein_g": 19.99,
+        "fat_g": 3.87,
+        "carbohydrate_g": 5.4,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "KARISH_CHEESE",
+          "DAIRY"
+        ],
+        "allergen_tags": [
+          "MILK"
+        ],
+        "intolerance_tags": [
+          "LACTOSE"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "PLAIN_DAIRY_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "Egyptian Food Composition Tables (National Nutrition Institute)",
+        "reference": "EGYPTIAN_FCT:Kareish cheese | TABLE:1 | Ghada et al. 2004, Egypt J Hosp Med 17(1):44-57 (NNI, 200 market samples)",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "FETA_CHEESE",
+      "name_ar": "جبنة فيتا",
+      "name_en": "Feta Cheese",
+      "food_class": "DAIRY_PROTEIN",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 60,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 265,
+        "protein_g": 14.2,
+        "fat_g": 21.5,
+        "carbohydrate_g": 3.88,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "FETA",
+          "DAIRY"
+        ],
+        "allergen_tags": [
+          "MILK"
+        ],
+        "intolerance_tags": [
+          "LACTOSE"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "PLAIN_DAIRY_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:173420 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Cheese, feta | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "CHEDDAR_CHEESE",
+      "name_ar": "جبنة شيدر",
+      "name_en": "Cheddar Cheese",
+      "food_class": "DAIRY_PROTEIN",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 70,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 408,
+        "protein_g": 23.3,
+        "fat_g": 34,
+        "carbohydrate_g": 2.44,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 300,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "CHEDDAR",
+          "DAIRY"
+        ],
+        "allergen_tags": [
+          "MILK"
+        ],
+        "intolerance_tags": [
+          "LACTOSE"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "PLAIN_DAIRY_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:328637 | DATA_TYPE:FOUNDATION_FOOD | DESCRIPTION:Cheese, cheddar | ENERGY_NUTRIENT_ID:2048 | FIBER_NUTRIENT_ID:2033",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "MILK_WHOLE",
+      "name_ar": "حليب كامل الدسم",
+      "name_en": "Whole Milk",
+      "food_class": "DAIRY_PROTEIN",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 80,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 61,
+        "protein_g": 3.15,
+        "fat_g": 3.25,
+        "carbohydrate_g": 4.8,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 100,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 200
+      },
+      "tags": {
+        "identity_tags": [
+          "MILK",
+          "DAIRY"
+        ],
+        "allergen_tags": [
+          "MILK"
+        ],
+        "intolerance_tags": [
+          "LACTOSE"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "PLAIN_DAIRY_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:171265 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Milk, whole, 3.25% milkfat, with added vitamin D | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "KEFIR",
+      "name_ar": "كفير",
+      "name_en": "Kefir",
+      "food_class": "DAIRY_PROTEIN",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 90,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_LEGUME",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 61,
+        "protein_g": 3.2,
+        "fat_g": 3.4,
+        "carbohydrate_g": 4.5,
+        "fiber_g": 0
+      },
+      "portion_rule_g": {
+        "minimum_g": 100,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 200
+      },
+      "tags": {
+        "identity_tags": [
+          "KEFIR",
+          "DAIRY"
+        ],
+        "allergen_tags": [
+          "MILK"
+        ],
+        "intolerance_tags": [
+          "LACTOSE"
+        ]
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "PLAIN_DAIRY_PROTEIN"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "Ciqual (ANSES, France)",
+        "reference": "CIQUAL:Kefir, plain | ANSES Ciqual food composition table (generic plain kefir; no generic USDA record exists)",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "WALNUTS_RAW",
+      "name_ar": "عين جمل",
+      "name_en": "Walnuts, Raw",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 30,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 654,
+        "protein_g": 15.2,
+        "fat_g": 65.2,
+        "carbohydrate_g": 13.7,
+        "fiber_g": 6.7
+      },
+      "portion_rule_g": {
+        "minimum_g": 5,
+        "maximum_g": 40,
+        "step_g": 5,
+        "default_g": 10
+      },
+      "tags": {
+        "identity_tags": [
+          "WALNUTS",
+          "TREE_NUT"
+        ],
+        "allergen_tags": [
+          "TREE_NUT",
+          "TREE_NUTS"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "NUTS_SEEDS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170187 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Nuts, walnuts, english | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "CASHEWS_RAW",
+      "name_ar": "كاجو",
+      "name_en": "Cashews, Raw",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 40,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 553,
+        "protein_g": 18.2,
+        "fat_g": 43.8,
+        "carbohydrate_g": 30.2,
+        "fiber_g": 3.3
+      },
+      "portion_rule_g": {
+        "minimum_g": 5,
+        "maximum_g": 40,
+        "step_g": 5,
+        "default_g": 10
+      },
+      "tags": {
+        "identity_tags": [
+          "CASHEWS",
+          "TREE_NUT"
+        ],
+        "allergen_tags": [
+          "TREE_NUT",
+          "TREE_NUTS"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "NUTS_SEEDS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170162 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Nuts, cashew nuts, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PISTACHIOS_RAW",
+      "name_ar": "فستق",
+      "name_en": "Pistachios, Raw",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 50,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 560,
+        "protein_g": 20.2,
+        "fat_g": 45.3,
+        "carbohydrate_g": 27.2,
+        "fiber_g": 10.6
+      },
+      "portion_rule_g": {
+        "minimum_g": 5,
+        "maximum_g": 40,
+        "step_g": 5,
+        "default_g": 10
+      },
+      "tags": {
+        "identity_tags": [
+          "PISTACHIOS",
+          "TREE_NUT"
+        ],
+        "allergen_tags": [
+          "TREE_NUT",
+          "TREE_NUTS"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "NUTS_SEEDS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170184 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Nuts, pistachio nuts, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "HAZELNUTS_RAW",
+      "name_ar": "بندق",
+      "name_en": "Hazelnuts, Raw",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 60,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "MEDIUM",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 628,
+        "protein_g": 15,
+        "fat_g": 60.8,
+        "carbohydrate_g": 16.7,
+        "fiber_g": 9.7
+      },
+      "portion_rule_g": {
+        "minimum_g": 5,
+        "maximum_g": 40,
+        "step_g": 5,
+        "default_g": 10
+      },
+      "tags": {
+        "identity_tags": [
+          "HAZELNUTS",
+          "TREE_NUT"
+        ],
+        "allergen_tags": [
+          "TREE_NUT",
+          "TREE_NUTS"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "NUTS_SEEDS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:170581 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Nuts, hazelnuts or filberts | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "PEANUTS_RAW",
+      "name_ar": "فول سوداني",
+      "name_en": "Peanuts, Raw",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 70,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 567,
+        "protein_g": 25.8,
+        "fat_g": 49.2,
+        "carbohydrate_g": 16.1,
+        "fiber_g": 8.5
+      },
+      "portion_rule_g": {
+        "minimum_g": 5,
+        "maximum_g": 40,
+        "step_g": 5,
+        "default_g": 10
+      },
+      "tags": {
+        "identity_tags": [
+          "PEANUTS"
+        ],
+        "allergen_tags": [
+          "PEANUT"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "NUTS_SEEDS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:172430 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Peanuts, all types, raw | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "FLAXSEEDS",
+      "name_ar": "بذور كتان",
+      "name_en": "Flaxseeds",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 80,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 534,
+        "protein_g": 18.3,
+        "fat_g": 42.2,
+        "carbohydrate_g": 28.9,
+        "fiber_g": 27.3
+      },
+      "portion_rule_g": {
+        "minimum_g": 5,
+        "maximum_g": 40,
+        "step_g": 5,
+        "default_g": 10
+      },
+      "tags": {
+        "identity_tags": [
+          "FLAXSEEDS",
+          "SEEDS"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "NUTS_SEEDS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169414 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Seeds, flaxseed | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
+      "food_code": "OLIVES_RIPE_CANNED",
+      "name_ar": "زيتون مخلل",
+      "name_en": "Ripe Olives, Canned",
+      "food_class": "ADDED_FAT",
+      "food_state": "READY_TO_EAT",
+      "is_active": true,
+      "selection_priority": 90,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_DAIRY_FRUIT",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY",
+        "SNACK_DAIRY_FRUIT",
+        "SNACK_PROTEIN_CARB"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": false,
+        "requires_reheating": false
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 116,
+        "protein_g": 0.84,
+        "fat_g": 10.9,
+        "carbohydrate_g": 6.04,
+        "fiber_g": 1.6
+      },
+      "portion_rule_g": {
+        "minimum_g": 10,
+        "maximum_g": 100,
+        "step_g": 10,
+        "default_g": 30
+      },
+      "tags": {
+        "identity_tags": [
+          "OLIVES",
+          "OLIVE"
+        ],
+        "allergen_tags": [],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "COOKING_OILS"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169094 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Olives, ripe, canned (small-extra large) | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-08"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
     }
   ],
   "swap_groups": [
@@ -1954,7 +5090,8 @@
       "food_class": "STARCH",
       "active_item_codes": [
         "BREAD_WHOLE_WHEAT",
-        "OATS_ROLLED_DRY"
+        "OATS_ROLLED_DRY",
+        "TOAST_WHITE"
       ]
     },
     {
@@ -1963,22 +5100,31 @@
       "active_item_codes": [
         "CHICKPEAS_MATURE_COOKED",
         "FAVA_BEANS_MATURE_COOKED",
-        "LENTILS_MATURE_COOKED"
+        "LENTILS_MATURE_COOKED",
+        "RED_KIDNEY_BEANS_COOKED",
+        "TOFU_RAW",
+        "WHITE_KIDNEY_BEANS_COOKED"
       ]
     },
     {
       "group_code": "COOKED_STARCHES",
       "food_class": "STARCH",
       "active_item_codes": [
+        "BROWN_RICE_COOKED",
+        "BULGUR_COOKED",
+        "CORN_YELLOW_COOKED",
+        "COUSCOUS_COOKED",
         "PASTA_SPAGHETTI_COOKED",
         "POTATO_BOILED_WITHOUT_SKIN",
-        "RICE_WHITE_LONG_GRAIN_COOKED"
+        "RICE_WHITE_LONG_GRAIN_COOKED",
+        "VERMICELLI_COOKED"
       ]
     },
     {
       "group_code": "COOKING_OILS",
       "food_class": "ADDED_FAT",
       "active_item_codes": [
+        "OLIVES_RIPE_CANNED",
         "OLIVE_OIL",
         "SUNFLOWER_OIL"
       ]
@@ -1991,16 +5137,36 @@
         "CHICKEN_THIGH_COOKED",
         "KING_MACKEREL_COOKED",
         "SALMON_ATLANTIC_COOKED",
+        "SARDINES_ATLANTIC_CANNED_OIL_DRAINED",
+        "SEA_BASS_COOKED",
+        "SHRIMP_COOKED",
         "TILAPIA_COOKED",
         "TUNA_LIGHT_CANNED_WATER_DRAINED"
+      ]
+    },
+    {
+      "group_code": "NUTS_SEEDS",
+      "food_class": "ADDED_FAT",
+      "active_item_codes": [
+        "CASHEWS_RAW",
+        "FLAXSEEDS",
+        "HAZELNUTS_RAW",
+        "PEANUTS_RAW",
+        "PISTACHIOS_RAW",
+        "WALNUTS_RAW"
       ]
     },
     {
       "group_code": "PLAIN_DAIRY_PROTEIN",
       "food_class": "DAIRY_PROTEIN",
       "active_item_codes": [
+        "CHEDDAR_CHEESE",
         "COTTAGE_CHEESE_LOW_FAT_2_PERCENT",
+        "FETA_CHEESE",
         "GREEK_YOGURT_PLAIN_NONFAT",
+        "KARISH_CHEESE",
+        "KEFIR",
+        "MILK_WHOLE",
         "SKIM_MILK",
         "YOGURT_PLAIN_LOW_FAT"
       ]
@@ -2009,9 +5175,26 @@
       "group_code": "RAW_VEGETABLES",
       "food_class": "NON_STARCH_VEGETABLE",
       "active_item_codes": [
+        "BROCCOLI_RAW",
+        "CABBAGE_RAW",
         "CARROT_RAW",
+        "CAULIFLOWER_RAW",
         "CUCUMBER_WITH_PEEL_RAW",
-        "TOMATO_RED_RAW"
+        "GREEN_BEANS_RAW",
+        "LETTUCE_GREEN_LEAF_RAW",
+        "MUSHROOMS_WHITE_RAW",
+        "PEAS_GREEN_RAW",
+        "SPINACH_RAW",
+        "TOMATO_RED_RAW",
+        "ZUCCHINI_RAW"
+      ]
+    },
+    {
+      "group_code": "RED_MEAT",
+      "food_class": "ANIMAL_PROTEIN",
+      "active_item_codes": [
+        "GOAT_COOKED",
+        "LAMB_LEG_ROASTED_LEAN"
       ]
     },
     {
@@ -2019,8 +5202,20 @@
       "food_class": "FRUIT",
       "active_item_codes": [
         "APPLE_RAW_WITH_SKIN",
+        "APRICOT_RAW",
         "BANANA_RAW",
-        "ORANGE_RAW"
+        "CHERRY_RAW",
+        "FIG_RAW",
+        "GRAPES_RED_RAW",
+        "KIWI_RAW",
+        "MANGO_RAW",
+        "MELON_CANTALOUPE_RAW",
+        "ORANGE_RAW",
+        "PEACH_RAW",
+        "PEAR_RAW",
+        "PINEAPPLE_RAW",
+        "PLUM_RAW",
+        "POMEGRANATE_RAW"
       ]
     }
   ],

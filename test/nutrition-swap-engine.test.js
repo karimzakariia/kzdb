@@ -1167,96 +1167,72 @@ test("real pipeline reaches Swap Engine with the Core Global catalog", () => {
 
 test("real closed meals expose only the approved safe Core swaps", () => {
   const result = buildNutritionSwapEngine(buildRealPipelineInputs());
-  // Meal variety (Package 5): the main meal's rice is now 50 g, not 200 g —
-  // the solver rebalances the capped meal with potato 250 g as a second
-  // starch, so the rice carries only 14 g of its carbs and its pasta swap
-  // shrinks with it (50 g, not 150 g). The swap itself — pasta, and only
-  // pasta — is unchanged, as are the no-swap assertions below.
-  const riceAlternative = findItem(result,
-    "RICE_WHITE_LONG_GRAIN_COOKED", 1).alternatives[0];
-  assert.deepEqual(findItem(result,
-    "RICE_WHITE_LONG_GRAIN_COOKED", 1).alternatives.map((alternative) => [
-      alternative.food_code,
-      alternative.grams,
-      alternative.objective_score,
-    ]), [["PASTA_SPAGHETTI_COOKED", 50, 0.76]]);
-  // P1-B6: totals and residuals recalibrated for the relative-tolerance
-  // objective (the swap itself — pasta at 150 g, and only pasta — is
-  // unchanged, as are the no-swap assertions below). The 175 g -> 150 g
-  // shift is the protein reconciliation: the main meal now carries 53 g
-  // protein / 79 g carbs instead of 43 g / 89 g, so the same pasta swap
-  // lands on a smaller portion.
-  // P1-B7: totals shifted by 0.01-0.02 from the 2-decimal rounding fix
-  // (oats/carrot base values rounded; the swap itself is unchanged).
-  // Protein reconciliation: the main-meal target is now 53 g protein /
-  // 79 g carbs, so the pasta-swapped meal totals move with it.
-  // Q28: the main-meal protein target is now 56 g (its calorie share),
-  // so the totals and residuals move again by the same 3 g.
-  // Meal variety (Package 5): the totals move again because the meal the
-  // swap is projected onto changed — rice 50 g + potato 250 g instead of
-  // rice 200 g — so the pasta-swapped meal carries more potato fiber and
-  // less rice carbohydrate than before.
-  assert.deepEqual(riceAlternative.projected_meal_totals, {
-    calories_kcal: 751.58,
-    protein_g: 58.49,
-    fat_g: 21.93,
-    carbohydrate_g: 79.41,
-    fiber_g: 9.35,
-  });
-  // P1-B7: residuals shifted with the totals (same 2-decimal rounding
-  // fix; targets unchanged, so each residual moves by its total's delta).
-  // Protein reconciliation: residuals are now measured against the
-  // 53 g protein / 79 g carbs main-meal target (56 g under Q28).
-  assert.deepEqual(riceAlternative.projected_meal_residual, {
-    calories_kcal: 22.58,
-    protein_g: 2.49,
-    fat_g: 0.93,
-    carbohydrate_g: 0.41,
-    fiber_g: 0.35,
-  });
-  // The fixed breakfast (egg, oats, salad) exposes no swaps.
-  assert.deepEqual(findItem(result, "TOMATO_RED_RAW").alternatives, []);
-  assert.deepEqual(findItem(result, "CUCUMBER_WITH_PEEL_RAW").alternatives, []);
+  // B23-17 growth tranche: the solver fixture's main meal changed by design.
+  // Lettuce (175 g) + pistachios (35 g, a portion-solver addition) now fix
+  // the main meal's fiber, so potato leaves the plate and rice returns to
+  // its full 200 g. At 200 g no starch swap keeps all five nutrients in
+  // tolerance (pasta +54 kcal, bulgur -94 kcal, couscous -36 kcal), so the
+  // engine correctly offers NO rice swap — NO_SAFE_SWAP_AVAILABLE — instead
+  // of the old 50 g pasta swap. The engine's gating, working.
+  const rice = findItem(result, "RICE_WHITE_LONG_GRAIN_COOKED", 1);
+  assert.equal(rice.grams, 200);
+  assert.deepEqual(rice.alternatives, []);
+  assert.deepEqual(issueCodes(rice), ["NO_SAFE_SWAP_AVAILABLE"]);
+  // B23-17: the fixed breakfast (egg, oats, salad) now exposes vegetable
+  // swaps — the new vegetables are legitimate salad substitutes.
+  assert.deepEqual(findItem(result, "TOMATO_RED_RAW").alternatives.map((alternative) => [
+    alternative.food_code,
+    alternative.grams,
+    alternative.objective_score,
+  ]), [
+    ["ZUCCHINI_RAW", 50, 1.64],
+    ["MUSHROOMS_WHITE_RAW", 50, 1.82],
+    ["LETTUCE_GREEN_LEAF_RAW", 50, 1.84],
+  ]);
+  assert.deepEqual(findItem(result, "CUCUMBER_WITH_PEEL_RAW").alternatives.map((alternative) => [
+    alternative.food_code,
+    alternative.grams,
+    alternative.objective_score,
+  ]), [
+    ["ZUCCHINI_RAW", 75, 2.65],
+    ["MUSHROOMS_WHITE_RAW", 50, 2.78],
+    ["LETTUCE_GREEN_LEAF_RAW", 50, 2.96],
+  ]);
 
-  // P1-B7 growth (Q26, proteins first): the main-meal chicken now gains
-  // exactly the two new LEAN fish alternatives. Both stay within every
-  // relative tolerance (all five nutrients true, residuals under ~11 kcal),
-  // so this is the intended variety effect, not a regression: tuna is
-  // still refused (239 g would exceed its 200 g portion cap) and salmon
-  // and chicken thighs are still refused (their fat would breach the
-  // meal's energy/fat tolerance) — the engine's own gating, working.
-  // Protein reconciliation: the fish portions grow 130 g -> 170 g because
-  // the main-meal protein target grew 43 g -> 53 g. Q28: they grow again
-  // 170 g -> 180 g because the target is now 56 g (its calorie share).
-  // Meal variety (Package 5): they grow again 180 g -> 190 g because the
-  // main meal's chicken is now 160 g (the rebalanced meal carries more
-  // protein from the potato-rice split), so the fish that replaces it
-  // grows with it.
+  // B23-17 growth: the main-meal chicken now gains four LEAN fish/shrimp
+  // alternatives (sea bass and shrimp join king mackerel and tilapia). All
+  // stay within every relative tolerance, so this is the intended variety
+  // effect, not a regression: tuna is still refused (its portion would
+  // exceed its cap) and salmon and lamb/goat are still refused (their fat
+  // would breach the meal's energy/fat tolerance) — the engine's own
+  // gating, working. Portions shrink 190 g -> 160-180 g because the main
+  // meal's chicken is now 130 g (the rebalanced meal carries less protein
+  // without the potato-rice split).
   assert.deepEqual(findItem(result,
     "CHICKEN_BREAST_ROASTED_SKINLESS", 1).alternatives, [
     {
-      food_code: "KING_MACKEREL_COOKED",
-      grams: 190,
+      food_code: "SEA_BASS_COOKED",
+      grams: 170,
       nutrition: {
-        calories_kcal: 254.6,
-        protein_g: 49.4,
-        fat_g: 4.86,
+        calories_kcal: 210.8,
+        protein_g: 40.12,
+        fat_g: 4.35,
         carbohydrate_g: 0,
         fiber_g: 0,
       },
       projected_meal_totals: {
-        calories_kcal: 728.68,
-        protein_g: 56.73,
-        fat_g: 20.76,
-        carbohydrate_g: 78.14,
-        fiber_g: 8.65,
+        calories_kcal: 726.79,
+        protein_g: 55.66,
+        fat_g: 21.29,
+        carbohydrate_g: 78.59,
+        fiber_g: 9.11,
       },
       projected_meal_residual: {
-        calories_kcal: -0.32,
-        protein_g: 0.72,
-        fat_g: -0.24,
-        carbohydrate_g: -0.86,
-        fiber_g: -0.35,
+        calories_kcal: -2.22,
+        protein_g: -0.34,
+        fat_g: 0.29,
+        carbohydrate_g: -0.42,
+        fiber_g: 0.11,
       },
       projected_within_tolerance: {
         calories_kcal: true,
@@ -1265,31 +1241,64 @@ test("real closed meals expose only the approved safe Core swaps", () => {
         carbohydrate_g: true,
         fiber_g: true,
       },
-      objective_score: 0.07,
+      objective_score: 0.02,
+    },
+    {
+      food_code: "KING_MACKEREL_COOKED",
+      grams: 160,
+      nutrition: {
+        calories_kcal: 214.4,
+        protein_g: 41.6,
+        fat_g: 4.1,
+        carbohydrate_g: 0,
+        fiber_g: 0,
+      },
+      projected_meal_totals: {
+        calories_kcal: 730.39,
+        protein_g: 57.14,
+        fat_g: 21.04,
+        carbohydrate_g: 78.59,
+        fiber_g: 9.11,
+      },
+      projected_meal_residual: {
+        calories_kcal: 1.38,
+        protein_g: 1.14,
+        fat_g: 0.04,
+        carbohydrate_g: -0.42,
+        fiber_g: 0.11,
+      },
+      projected_within_tolerance: {
+        calories_kcal: true,
+        protein_g: true,
+        fat_g: true,
+        carbohydrate_g: true,
+        fiber_g: true,
+      },
+      objective_score: 0.08,
     },
     {
       food_code: "TILAPIA_COOKED",
-      grams: 190,
+      grams: 160,
       nutrition: {
-        calories_kcal: 243.2,
-        protein_g: 49.69,
-        fat_g: 5.04,
+        calories_kcal: 204.8,
+        protein_g: 41.84,
+        fat_g: 4.24,
         carbohydrate_g: 0,
         fiber_g: 0,
       },
       projected_meal_totals: {
-        calories_kcal: 717.28,
-        protein_g: 57.01,
-        fat_g: 20.93,
-        carbohydrate_g: 78.14,
-        fiber_g: 8.65,
+        calories_kcal: 720.79,
+        protein_g: 57.38,
+        fat_g: 21.18,
+        carbohydrate_g: 78.59,
+        fiber_g: 9.11,
       },
       projected_meal_residual: {
-        calories_kcal: -11.72,
-        protein_g: 1.01,
-        fat_g: -0.07,
-        carbohydrate_g: -0.86,
-        fiber_g: -0.35,
+        calories_kcal: -8.21,
+        protein_g: 1.38,
+        fat_g: 0.18,
+        carbohydrate_g: -0.42,
+        fiber_g: 0.11,
       },
       projected_within_tolerance: {
         calories_kcal: true,
@@ -1298,43 +1307,64 @@ test("real closed meals expose only the approved safe Core swaps", () => {
         carbohydrate_g: true,
         fiber_g: true,
       },
-      objective_score: 0.17,
+      objective_score: 0.15,
+    },
+    {
+      food_code: "SHRIMP_COOKED",
+      grams: 180,
+      nutrition: {
+        calories_kcal: 178.2,
+        protein_g: 43.2,
+        fat_g: 0.5,
+        carbohydrate_g: 0.36,
+        fiber_g: 0,
+      },
+      projected_meal_totals: {
+        calories_kcal: 694.19,
+        protein_g: 58.74,
+        fat_g: 17.44,
+        carbohydrate_g: 78.95,
+        fiber_g: 9.11,
+      },
+      projected_meal_residual: {
+        calories_kcal: -34.81,
+        protein_g: 2.74,
+        fat_g: -3.56,
+        carbohydrate_g: -0.06,
+        fiber_g: 0.11,
+      },
+      projected_within_tolerance: {
+        calories_kcal: true,
+        protein_g: true,
+        fat_g: true,
+        carbohydrate_g: true,
+        fiber_g: true,
+      },
+      objective_score: 2.54,
     },
   ]);
-  // P1-B6: the main meal no longer carried cucumber — under the relative-
-  // tolerance objective the optimizer fit the old target with carrot and
-  // tomato alone. Protein reconciliation changed the main-meal target
-  // (53 g protein / 79 g carbs, now 56 g under Q28), so the optimizer fits
-  // cucumber back in (125 g) — it offers no safe swap (NO_SAFE_SWAP_AVAILABLE).
-  // Meal variety (Package 5): the rebalanced main meal carries cucumber
-  // at 50 g (the potato-rice split takes the plate), still with no safe swap.
-  assert.equal(findItem(result, "CUCUMBER_WITH_PEEL_RAW", 1).grams, 50);
-  assert.deepEqual(
-    findItem(result, "CUCUMBER_WITH_PEEL_RAW", 1).alternatives,
-    [],
-  );
-  assert.deepEqual(findItem(result, "OLIVE_OIL", 1).alternatives.map(
+  // B23-17: the main meal no longer carries cucumber or olive oil (lettuce
+  // and pistachios take the plate), so the oil assertion moves to the meal
+  // that still carries it: the breakfast olive oil still swaps to sunflower
+  // oil at the same 5 g.
+  assert.deepEqual(findItem(result, "OLIVE_OIL", 0).alternatives.map(
     (alternative) => [alternative.food_code, alternative.grams]), [
-    ["SUNFLOWER_OIL", 15],
+    ["SUNFLOWER_OIL", 5],
   ]);
-  // P1-B6: the evening potato NO LONGER offers its pasta swap. The swap
-  // itself is unchanged, but under relative tolerances its projected fiber
-  // (6.7 g vs the 9 g target, a 2.30 g shortfall) now sits just outside the
-  // 25% fiber tolerance (2.25 g) — a 0.05 g miss — so acceptance correctly
-  // refuses it. This is a visible Q25 consequence, flagged to the owner:
-  // if the swap should survive, that is a follow-up decision about swap
-  // acceptance, not a reason to reintroduce absolute floors here.
-  // Meal variety (Package 5): the evening potato offers its pasta swap
-  // AGAIN. The supplement closed the evening meal's fiber gap (10.15 g
-  // against the 9 g target), so the pasta-swapped projection now carries
-  // 8.8 g of fiber — a 0.2 g shortfall, inside the 25% tolerance — and
-  // acceptance correctly takes it. The swap is pasta, and only pasta.
+  // B23-17: the evening potato now offers four starch swaps — brown rice,
+  // couscous and vermicelli join pasta. All four stay within every relative
+  // tolerance, so this is the intended variety effect, not a regression.
   assert.deepEqual(findItem(result,
     "POTATO_BOILED_WITHOUT_SKIN", 2).alternatives.map((alternative) => [
       alternative.food_code,
       alternative.grams,
       alternative.objective_score,
-    ]), [["PASTA_SPAGHETTI_COOKED", 175, 3.37]]);
+    ]), [
+    ["BROWN_RICE_COOKED", 200, 1.27],
+    ["COUSCOUS_COOKED", 225, 1.33],
+    ["VERMICELLI_COOKED", 150, 2.66],
+    ["PASTA_SPAGHETTI_COOKED", 150, 2.68],
+  ]);
 });
 
 // The real evening meal used to be unclosed (egg whites with dry oats,

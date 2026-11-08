@@ -289,13 +289,17 @@ test('Levothyroxine breakfast dairy lock: snapshot carries the lock and food sel
   );
   // Every dairy candidate for the breakfast anchor is now rejected, with the
   // medical reason recorded — the lock is visible in the output, not silent.
+  // B23-17 growth tranche: the five new dairy foods are legitimately
+  // breakfast dairy candidates (cheddar, feta, karish, kefir, whole milk),
+  // so the lock now rejects nine, not four — and it rejects all nine. The
+  // lock itself is unchanged and still works.
   const lockedRejectedDairy = lockedBreakfast.slots
     .flatMap((s) => s.rejected_foods || [])
     .filter((f) => foodClassByCode.get(f.food_code) === 'DAIRY_PROTEIN');
   assert.deepEqual(
     lockedRejectedDairy.map((f) => f.food_code).sort(),
-    ['COTTAGE_CHEESE_LOW_FAT_2_PERCENT', 'GREEK_YOGURT_PLAIN_NONFAT', 'SKIM_MILK', 'YOGURT_PLAIN_LOW_FAT'],
-    'All four breakfast dairy candidates must be rejected when locked',
+    ['CHEDDAR_CHEESE', 'COTTAGE_CHEESE_LOW_FAT_2_PERCENT', 'FETA_CHEESE', 'GREEK_YOGURT_PLAIN_NONFAT', 'KARISH_CHEESE', 'KEFIR', 'MILK_WHOLE', 'SKIM_MILK', 'YOGURT_PLAIN_LOW_FAT'],
+    'All nine breakfast dairy candidates must be rejected when locked',
   );
   assert.ok(
     lockedRejectedDairy.every((f) => (f.reason_codes || []).includes('MEDICAL_EXCLUDED')),

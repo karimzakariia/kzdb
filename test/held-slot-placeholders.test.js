@@ -141,7 +141,13 @@ test("C06 (home, no equipment): B10-1 fills the last held slots with bodyweight 
   assert.ok(raises.every((ex) => typeof ex.target_sets === "number" && ex.target_sets > 0), "the raise substitute must carry a real dose");
   assert.ok(rows.every((ex) => typeof ex.target_sets === "number" && ex.target_sets > 0), "the row substitute must carry a real dose");
   assert.equal(program.training_program.final_preflight.status, "PASSED", "C06 final preflight must pass with no holds");
-  assert.equal(program.nutrition_program.status, "REVIEW_REQUIRED", "C06 plan must still be REVIEW_REQUIRED at nutrition level");
+  // B23-17 growth tranche: the C06 snack now hits its fiber target by design
+  // (Greek yogurt + whole milk + banana + white toast, all four meals in
+  // tolerance, zero review flags), so the nutrition level is READY, not
+  // REVIEW_REQUIRED. The guard itself is unchanged — the snack's fiber
+  // out-of-tolerance was the only thing holding it, and the new foods let
+  // the solver close it honestly.
+  assert.equal(program.nutrition_program.status, "READY", "C06 plan must be READY at nutrition level after B23-17");
   assert.equal(program.intake_decision.plan_status, "READY_FOR_DRAFT", "C06 decision must be READY now that no slot is held");
   assert.ok(!(program.intake_decision.review_flags || []).some((f) => (f.code || f.type) === "EQUIPMENT_SLOT_HELD_FOR_REVIEW"), "C06 decision must carry no equipment-held flag");
 });
