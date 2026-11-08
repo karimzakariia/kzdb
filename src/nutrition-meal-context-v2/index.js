@@ -10,6 +10,7 @@ export {
   enforceClinicalSafety,
   splitOversizedPortions,
   trimMealsToTarget,
+  capBreakfastProteinAndRedistribute,
   diversifyDailyProteins,
   titleFromServedItems,
   diversifyFatSources,

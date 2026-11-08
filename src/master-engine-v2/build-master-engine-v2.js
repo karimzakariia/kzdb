@@ -164,7 +164,7 @@ import { buildMobilityEngine } from "../mobility-engine/index.js";
 import { buildSessionMobilityProtocol } from "../mobility-warmup-engine-v2/index.js";
 import { buildNutritionEngine } from "../nutrition-engine/index.js";
 import { rebalanceMacrosToTarget } from "../nutrition-engine/build-nutrition-engine.js";
-import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile } from "../nutrition-meal-context-v2/index.js";
+import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, capBreakfastProteinAndRedistribute, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile } from "../nutrition-meal-context-v2/index.js";
 import { evaluateCulinaryPreflight } from "../nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
@@ -2080,10 +2080,16 @@ export function buildMasterEngineV2(inputs) {
       effectiveIntake?.disliked_foods,
     ),
   );
-  const culinaryPreflight = evaluateCulinaryPreflight(h8CulinaryMeals, {
+  // B23-31: breakfast takes only its planned protein — cap it at target and
+  // move the excess to the other meals, before the preflight audits the
+  // plate. Normally a no-op (the trim already holds breakfast within ±1 g);
+  // the cap exists so a future overshoot is capped and moved, never silently
+  // served. refreshActualMacros follows so the preflight audits the capped plate.
+  const cappedCulinaryMeals = refreshActualMacros(capBreakfastProteinAndRedistribute(h8CulinaryMeals));
+  const culinaryPreflight = evaluateCulinaryPreflight(cappedCulinaryMeals, {
     isSafe: (code) => isFoodClinicallySafe(code, culinaryAllergenContext),
   });
-  const culinaryRecipeMeals = h8CulinaryMeals.map((meal) => {
+  const culinaryRecipeMeals = cappedCulinaryMeals.map((meal) => {
     const result = culinaryPreflight.meals.find((m) => m.meal_number === meal.meal_number) || {};
     return {
       ...meal,

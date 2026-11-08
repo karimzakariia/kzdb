@@ -5638,6 +5638,146 @@ export function trimMealsToTarget(meals = []) {
   });
 }
 
+// B23-31: breakfast protein cap (preventive guard). Breakfast takes only its
+// planned protein amount; the excess moves to the other meals. On every
+// measured plate the trim already holds breakfast within ±1 g of target, so
+// this is normally a no-op — it exists so a future overshoot (a template
+// change, a new protein donor, a small-target client) is capped and moved
+// instead of silently served. It runs on the final plate (after the H8
+// passes), before the preflight audits it.
+// Counted foods are never scaled: a counted egg white is 1 white = 33 g,
+// so scaling it would lie about the count. A chicken donor never drops
+// below the 50 g real-portion minimum (B23-32). What cannot be placed is
+// noted on the breakfast meal in Arabic, never silent, never forced.
+const COUNTED_PROTEIN_FOODS = new Set(["EGG_WHOLE_HARD_BOILED", "EGG_WHITE_COOKED"]);
+
+const isBreakfastMeal = (meal) => {
+  if (!meal || !Array.isArray(meal?.items)) return false;
+  if (meal.meal_number === 1) return true;
+  return /فطار|إفطار|افطار|breakfast/i.test(`${meal.meal_name_ar || ""} ${meal.name_ar || ""}`);
+};
+
+export function capBreakfastProteinAndRedistribute(meals = []) {
+  if (!Array.isArray(meals)) return [];
+  const breakfastIndex = meals.findIndex(isBreakfastMeal);
+  if (breakfastIndex < 0) return meals;
+  const breakfast = meals[breakfastIndex];
+  if (!Array.isArray(breakfast.items) || !breakfast.target_macros || breakfast.fixed_portions === true) return meals;
+  const proteinTarget = Number(breakfast.target_macros.protein_g);
+  if (!(proteinTarget > 0)) return meals;
+  const totalProtein = (list) => list.reduce((sum, item) => sum + (Number(item.protein_g) || 0), 0);
+  const over = Math.round(totalProtein(breakfast.items) - proteinTarget);
+  if (over < TRIM_ROUNDING_G) return meals;
+
+  // Donors: uncounted PROTEIN items only, scaled down proportionally.
+  // Floor-constrained donors (chicken, 50 g minimum) go first so a cap on
+  // them is absorbed by the remaining donors instead of leaving breakfast
+  // over target; the last donor absorbs the rounding.
+  const items = breakfast.items.slice();
+  const donors = items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item?.category === "PROTEIN" && !COUNTED_PROTEIN_FOODS.has(item.food_code)
+      && (Number(item.protein_g) || 0) > 0 && (Number(item.portion_g) || 0) > 0)
+    .sort((a, b) => {
+      const floorA = a.item.food_code === "CHICKEN_BREAST" ? 1 : 0;
+      const floorB = b.item.food_code === "CHICKEN_BREAST" ? 1 : 0;
+      if (floorA !== floorB) return floorB - floorA;
+      return (Number(b.item.protein_g) || 0) - (Number(a.item.protein_g) || 0);
+    });
+  let removed = 0;
+  let remaining = over;
+  for (let d = 0; d < donors.length && remaining > 0; d += 1) {
+    const { item, index } = donors[d];
+    const have = Number(item.protein_g) || 0;
+    const portion = Number(item.portion_g) || 0;
+    const pool = donors.slice(d).reduce((sum, { item: rest }) => sum + (Number(rest.protein_g) || 0), 0);
+    let take = Math.min(remaining, Math.round((remaining * have) / (pool || 1)));
+    // B23-32: a chicken anchor is a real portion — never scale it below
+    // the 50 g minimum. The take is capped the same way the trim caps it.
+    if (item.food_code === "CHICKEN_BREAST") {
+      const maxTake = portion > CHICKEN_BREAST_MIN_G
+        ? have * (1 - CHICKEN_BREAST_MIN_G / portion)
+        : 0;
+      take = Math.min(take, Math.floor(maxTake));
+    }
+    if (take < 1) continue;
+    const factor = (have - take) / have;
+    items[index] = trimScaleItem(item, factor);
+    removed += take;
+    remaining -= take;
+  }
+
+  // Receivers: the other meals' PROTEIN items, leanest first (mirror the
+  // trim re-add: same portion caps, same carb/fat headroom, counted foods
+  // never scaled). A receiver takes at most enough to reach its own target
+  // plus the rounding slack, so the redistribution never pushes another
+  // meal over its target.
+  let toPlace = removed;
+  const out = meals.slice();
+  if (toPlace > 0) {
+    for (let m = 0; m < out.length && toPlace > 0; m += 1) {
+      if (m === breakfastIndex) continue;
+      const meal = out[m];
+      if (!Array.isArray(meal?.items) || !meal?.target_macros || meal.fixed_portions === true) continue;
+      const mealProteinTarget = Number(meal.target_macros.protein_g);
+      const mealCarbTarget = Number(meal.target_macros.carb_g);
+      const mealFatTarget = Number(meal.target_macros.fat_g);
+      if (!(mealProteinTarget > 0)) continue;
+      let mealItems = meal.items.slice();
+      let mealChanged = false;
+      const totals = (list, macro) => list.reduce((sum, item) => sum + (Number(item[macro]) || 0), 0);
+      const receiverDonors = mealItems
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => item?.category === "PROTEIN" && !COUNTED_PROTEIN_FOODS.has(item.food_code)
+          && (Number(item.protein_g) || 0) > 0 && (Number(item.portion_g) || 0) > 0)
+        .sort((a, b) => {
+          const fatPerProteinA = (Number(a.item.fat_g) || 0) / (Number(a.item.protein_g) || 1);
+          const fatPerProteinB = (Number(b.item.fat_g) || 0) / (Number(b.item.protein_g) || 1);
+          if (fatPerProteinA !== fatPerProteinB) return fatPerProteinA - fatPerProteinB;
+          return (Number(b.item.protein_g) || 0) - (Number(a.item.protein_g) || 0);
+        });
+      for (const { item, index } of receiverDonors) {
+        if (toPlace <= 0) break;
+        const have = Number(item.protein_g) || 0;
+        const portion = Number(item.portion_g) || 0;
+        let add = Math.min(toPlace, have * (TRIM_MAX_SCALE_UP - 1));
+        const cap = PROTEIN_PORTION_CAPS_G[item.food_code];
+        if (cap && portion > 0 && have > 0) {
+          add = Math.min(add, Math.max(0, (cap - portion) * (have / portion)));
+        }
+        const carbPerProtein = have > 0 ? (Number(item.carb_g) || 0) / have : 0;
+        if (carbPerProtein > 0 && mealCarbTarget > 0) {
+          const carbHeadroom = Math.max(0, mealCarbTarget + TRIM_ROUNDING_G - 1 - totals(mealItems, "carb_g"));
+          add = Math.min(add, Math.floor(carbHeadroom / carbPerProtein));
+        }
+        const fatPerProtein = have > 0 ? (Number(item.fat_g) || 0) / have : 0;
+        if (fatPerProtein > 0 && mealFatTarget > 0) {
+          const fatHeadroom = Math.max(0, mealFatTarget + TRIM_ROUNDING_G - 1 - totals(mealItems, "fat_g"));
+          add = Math.min(add, Math.floor(fatHeadroom / fatPerProtein));
+        }
+        // Never push the receiver past its own target + rounding slack.
+        add = Math.min(add, Math.max(0, mealProteinTarget + TRIM_ROUNDING_G - 1 - totals(mealItems, "protein_g")));
+        if (add < 1) continue;
+        const factor = (have + add) / have;
+        mealItems[index] = trimScaleItem(item, factor);
+        mealChanged = true;
+        toPlace -= add;
+      }
+      if (mealChanged) out[m] = { ...meal, items: mealItems };
+    }
+  }
+
+  const placed = removed - toPlace;
+  const cappedBreakfast = { ...breakfast, items };
+  if (over - placed > 0) {
+    const existing = Array.isArray(breakfast.trim_notes_ar) ? breakfast.trim_notes_ar.slice() : [];
+    existing.push(`البروتين زايد ${over} جم عن هدف الفطار؛ اتنقل ${placed} جم للوجبات التانية و${over - placed} جم لسه مش متظبطة؛ راجع الطبق.`);
+    cappedBreakfast.trim_notes_ar = existing;
+  }
+  out[breakfastIndex] = cappedBreakfast;
+  return out;
+}
+
 const itemKcal = (item) => Number(item?.calories_kcal)
   || (Number(item?.protein_g) || 0) * 4 + (Number(item?.carb_g) || 0) * 4 + (Number(item?.fat_g) || 0) * 9;
 
