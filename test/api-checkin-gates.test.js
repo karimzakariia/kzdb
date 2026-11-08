@@ -214,7 +214,7 @@ test("H6 B-API-4: the pending queue lists only PENDING_REVIEW rows, never AUTO_A
   }
 });
 
-test("H6 B-API-7: a flagged plan needs an explicit review confirmation before it publishes", async (t) => {
+test("H6 B-API-7 (B23-09): a medication-only flag no longer needs a review confirmation before it publishes", async (t) => {
   await cleanup(GATE_CODE);
   await cleanup(COACH_CODE);
   const user = await User.create({ client_code: GATE_CODE, phone_number: "01099000911", full_name: "Gate Test", role: "CLIENT" });
@@ -227,12 +227,13 @@ test("H6 B-API-7: a flagged plan needs an explicit review confirmation before it
       return r.out;
     };
 
-    await t.test("editor publish without confirmation -> 409 with the medication flag named", async () => {
+    // B23-09 narrowed the publish gate to clinical flags only: a
+    // medication flag is COACH-level, so the plan publishes with one
+    // click and the flag no longer names a confirmation reason.
+    await t.test("editor publish without confirmation -> 200 with a medication flag only", async () => {
       const out = await publish();
-      assert.equal(out.status, 409, JSON.stringify(out.body));
-      assert.equal(out.body.code, "MEDICAL_REVIEW_CONFIRMATION_REQUIRED");
-      assert.ok(out.body.reasons.includes("MEDICATION_REPORTED_NO_AUTOMATIC_INTERPRETATION"), JSON.stringify(out.body.reasons));
-      assert.equal(await Program.count({ where: { user_id: user.id, status: "ACTIVE" } }), 0);
+      assert.equal(out.status, 200, JSON.stringify(out.body));
+      assert.equal(await Program.count({ where: { user_id: user.id, status: "ACTIVE" } }), 1);
     });
 
     await t.test("editor publish with confirmation -> 200", async () => {
@@ -240,17 +241,13 @@ test("H6 B-API-7: a flagged plan needs an explicit review confirmation before it
       assert.equal(out.status, 200, JSON.stringify(out.body));
     });
 
-    await t.test("approve-and-publish without confirmation -> 409, with confirmation -> 200", async () => {
+    await t.test("approve-and-publish without confirmation -> 200 with a medication flag only", async () => {
       await Program.destroy({ where: { user_id: user.id } });
       const submission = await IntakeSubmission.findOne({ where: { user_id: user.id } });
       await Program.create({ user_id: user.id, program_data: {}, status: "DRAFT" });
       const r1 = mockRes();
       await approveAndPublishIntake({ params: { submission_id: submission.id }, body: {} }, r1.res);
-      assert.equal(r1.out.status, 409, JSON.stringify(r1.out.body));
-      assert.equal(r1.out.body.code, "MEDICAL_REVIEW_CONFIRMATION_REQUIRED");
-      const r2 = mockRes();
-      await approveAndPublishIntake({ params: { submission_id: submission.id }, body: { medical_review_confirmed: true } }, r2.res);
-      assert.equal(r2.out.status, 200, JSON.stringify(r2.out.body));
+      assert.equal(r1.out.status, 200, JSON.stringify(r1.out.body));
     });
   } finally {
     await cleanup(GATE_CODE);

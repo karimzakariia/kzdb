@@ -142,6 +142,11 @@ const AUTO_PUBLISH_MAX_CHECKIN_AGE_DAYS = 21;
  * it: omitting it means the lockout was not checked. A locked result blocks publishing even when
  * the lookup itself failed (getActiveClinicalLockout returns locked:true on error), because an
  * unchecked lockout must wait for the coach, never publish.
+ *
+ * blocked is the B23-09 publish-gate result for the client (resolvePublishMedicalReview):
+ * a BLOCKED intake decision (a missing guardian consent, an unknown pregnancy status, an
+ * unconfirmed safety screening) never auto-publishes — the next cycle is saved as a draft
+ * with the reason stated, and the coach completes the intake first.
  */
 export function evaluateAutoPublish({
   summary = {},
@@ -150,10 +155,14 @@ export function evaluateAutoPublish({
   deload_active = false,
   subscription_active = true,
   clinical_lockout = null,
+  blocked = false,
   now = new Date(),
 } = {}) {
   const reasons = [];
 
+  if (blocked) {
+    reasons.push("الاستمارة مرفوضة ويجب استكمالها أولاً، فلا تُنشر دورة جديدة.");
+  }
   if (clinical_lockout === true || clinical_lockout?.locked === true) {
     const directive = clinical_lockout.directive_ar || "إيقاف النشاط التدريبي فوراً والرجوع للطبيب المعالج.";
     const week = clinical_lockout.week_number ? ` (متابعة الأسبوع ${clinical_lockout.week_number})` : "";
