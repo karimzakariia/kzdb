@@ -12,8 +12,9 @@
 //     master engine runs (src/master-engine-v2/build-master-engine-v2.js,
 //     the "Universal Nutrition Targets & Culinary Meal Generator" section):
 //     buildCulinaryRecipeMeals -> diabetic carb choice -> split oversized
-//     portions -> diversify fat sources -> trim -> clinical safety -> trim
-//     -> refreshActualMacros -> protein fallback -> culinary preflight,
+//     portions -> diversify fat sources -> legume plate (B23-01: before
+//     the trims, so they scale the stew plate) -> trim -> clinical safety
+//     -> trim -> refreshActualMacros -> protein fallback -> culinary preflight,
 //     plus the served-vs-target plate-capacity note.
 // The values are the same numbers the master engine used to ship: the
 // layer-shift probe (~/workspace/h4-layer-shift-probe.mjs) compared all
@@ -27,6 +28,7 @@ import {
   carbPortionLimit,
   isDiabeticIntake,
   diversifyFatSources,
+  ensureLegumeForNoAnimalProtein,
   buildAllergenContext,
   trimMealsToTarget,
   refreshActualMacros,
@@ -47,7 +49,7 @@ export function servedMealsFor(rawIntake, evaluationContext) {
   const raw = structuredClone(rawIntake);
   const isDiabetic = isDiabeticIntake(canonical, raw);
   const allergenContext = buildAllergenContext(canonical, raw);
-  const built = refreshActualMacros(trimMealsToTarget(enforceClinicalSafety(trimMealsToTarget(diversifyFatSources(
+  const built = refreshActualMacros(trimMealsToTarget(enforceClinicalSafety(trimMealsToTarget(ensureLegumeForNoAnimalProtein(diversifyFatSources(
     splitOversizedPortions(enforceDiabeticCarbChoice(
       buildCulinaryRecipeMeals(targets, canonical, raw),
       isDiabetic,
@@ -56,7 +58,7 @@ export function servedMealsFor(rawIntake, evaluationContext) {
     {
       kidneyProteinCapped: targets.clinical_guardrails?.kidney_protein_capped === true,
     },
-  )), allergenContext)));
+  ), allergenContext)), allergenContext)));
   const fallback = refreshActualMacros(applyCulinaryProteinFallback(built, allergenContext));
   const preflight = evaluateCulinaryPreflight(fallback, {
     isSafe: (code) => isFoodClinicallySafe(code, allergenContext),

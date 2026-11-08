@@ -674,10 +674,10 @@ test("fiber follows adult sex and age bands without reducing carbohydrate", () =
     [Sex.FEMALE, 51, 21],
     [Sex.FEMALE, 80, 21],
   ];
-  // H8: protein is capped at 1.6 g/kg from age 65, so an 80-year-old's
-  // carbohydrate target is HIGHER than a younger client's (the capped
-  // protein frees calories for carbohydrate). Fiber still follows the age
-  // bands, and carbohydrate is identical across the ages below the cap.
+  // B23-08: protein is NO LONGER capped at 1.6 g/kg from age 65, so an
+  // 80-year-old's carbohydrate target is now IDENTICAL to a younger
+  // client's (same rate, same reference weight — only the age differs).
+  // Fiber still follows the age bands.
   let youngCarbohydrateTarget = null;
 
   for (const [sex, ageYears, expectedFiber] of cases) {
@@ -690,8 +690,8 @@ test("fiber follows adult sex and age bands without reducing carbohydrate", () =
       youngCarbohydrateTarget ??= targets.carbohydrate.target_g;
       assert.equal(targets.carbohydrate.target_g, youngCarbohydrateTarget);
     } else {
-      assert.ok(targets.carbohydrate.target_g > youngCarbohydrateTarget,
-        `age ${ageYears}: capped protein must free calories for carbohydrate (young ${youngCarbohydrateTarget} g, got ${targets.carbohydrate.target_g} g)`);
+      assert.equal(targets.carbohydrate.target_g, youngCarbohydrateTarget,
+        `age ${ageYears}: with the cap removed, carbohydrate must equal the younger client's (young ${youngCarbohydrateTarget} g, got ${targets.carbohydrate.target_g} g)`);
     }
   }
 });

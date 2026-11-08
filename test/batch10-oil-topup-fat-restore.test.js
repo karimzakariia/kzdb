@@ -302,6 +302,13 @@ test("B10-3 end-to-end: C13 is untouched (fat already over target, control case)
   // her vegetarian breakfast serves more protein (111.5 -> 114.0 g) and
   // less fat — the move is TOWARD target on both fat and kcal, so the pin
   // moves to the measured union values (pin-move rule).
-  assert.ok(Math.abs(served.f - 66.4) < 0.5, `C13 served fat must stay 66.4: ${served.f}`);
-  assert.ok(Math.abs(served.kcal - 2607) <= 1, `C13 day kcal must stay 2607: ${served.kcal}`);
+  // B23-01 (pin move by design): the legume plate now runs BEFORE the
+  // trims, so her lunch stew is bigger (178 -> 256 g) and the served
+  // plate moves again — fat 66.4 -> 65.2 (target 63), kcal 2607 -> 2592
+  // (target 2594), protein 114.0 -> 118.8 (target 122). The move is
+  // TOWARD target on protein, fat, and kcal, so the pin moves to the
+  // measured values (pin-move rule). The top-up still leaves her alone:
+  // fat stays over target, so no restore fires.
+  assert.ok(Math.abs(served.f - 65.2) < 0.5, `C13 served fat must stay 65.2: ${served.f}`);
+  assert.ok(Math.abs(served.kcal - 2592) <= 1, `C13 day kcal must stay 2592: ${served.kcal}`);
 });

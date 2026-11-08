@@ -23,6 +23,8 @@
 //     formula_calories_at_adaptation_kcal: number | null,
 //     calorie_offset_kcal: number,            // last non-break adapted target minus its formula target
 //     coach_step_target: number | null,       // coach-set daily step target (CB7)
+//     accumulated_fatigue_score: number | null,  // latest measured check-in fatigue (0-10, B5-1)
+//     accumulated_fatigue_score_measured_at: string | null,  // ISO date the score was measured (B23-11: expires after 7 days)
 //   }
 //
 // Rules:
@@ -42,6 +44,36 @@
 export const DIET_BREAK_WEEKS = 1;
 export const DIET_BREAK_MIN_STREAK = 6;
 export const DIET_BREAK_COOLDOWN_WEEKS = 6;
+
+// B23-11: a measured fatigue score expires after 7 days (Karim, decided).
+// Exactly 7 days old is VALID; older is EXPIRED. A missing/invalid
+// timestamp with a score is EXPIRED (fail-closed: a dateless score cannot
+// prove freshness). A future-dated timestamp is VALID (clock skew, not
+// expired). Expired means "treated as absent" — it only ever removes a
+// deload trigger, never forces one.
+export const FATIGUE_SCORE_MAX_AGE_DAYS = 7;
+
+/** True when a fatigue score measured at `measuredAt` is too old to act on at `now`. */
+export function isFatigueScoreExpired(measuredAt, now = new Date()) {
+  const measured = measuredAt instanceof Date ? measuredAt : new Date(measuredAt);
+  if (!Number.isFinite(measured.getTime())) return true;
+  const nowDate = now instanceof Date ? now : new Date(now);
+  if (!Number.isFinite(nowDate.getTime())) return true;
+  return nowDate.getTime() - measured.getTime() > FATIGUE_SCORE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * The stored fatigue score, or null when there is none or it expired.
+ * `state` is the whitelisted read from readAdaptationState (score +
+ * measured-at timestamp); `now` is the date the score is consumed on
+ * (the regen run date, or the adaptation run date).
+ */
+export function resolveStoredFatigueScore(state, { now = new Date() } = {}) {
+  const score = Number(state?.accumulated_fatigue_score);
+  if (!Number.isFinite(score) || score <= 0) return null;
+  if (isFatigueScoreExpired(state?.accumulated_fatigue_score_measured_at, now)) return null;
+  return score;
+}
 
 export const DIET_BREAK_ELIGIBLE_GOALS = Object.freeze([
   "FAT_LOSS",
@@ -100,6 +132,16 @@ export function readAdaptationState(program = {}) {
     // the other fields; a 0 behaves exactly as absent in the mesocycle,
     // since 0 >= 7 is false, so nothing is lost.)
     accumulated_fatigue_score: finiteOrNull(state.accumulated_fatigue_score),
+    // B23-11: when that score was measured (ISO string, validated). A
+    // legacy state carries no timestamp and reads as null — and a dateless
+    // score is treated as expired wherever it is consumed (fail-closed),
+    // so a regeneration weeks later never deloads on a stale measurement.
+    accumulated_fatigue_score_measured_at: (() => {
+      const raw = state.accumulated_fatigue_score_measured_at;
+      if (raw == null || raw === "") return null;
+      const parsed = new Date(raw);
+      return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : null;
+    })(),
   };
 }
 

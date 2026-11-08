@@ -667,9 +667,10 @@ export function evaluateElderlySafety(input, context) {
       ),
     );
   }
-  // H8: at 65+ the protein rate is capped at 1.6 g/kg (kidney function is
-  // unknown for these clients), so the decision must carry a visible
-  // kidney-check flag — a cap the coach cannot see is a silent cap.
+  // B23-08: at 65+ kidney function is unknown, so the decision must carry
+  // a visible kidney-check flag. Protein is prescribed at the standard
+  // rate and flagged for the check — never capped by the system
+  // (owner decision Q13).
   if (ageYears >= 65) {
     result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "ELDERLY_PROTEIN_KIDNEY_CHECK"));
     result.reviewFlags.push(
@@ -677,7 +678,7 @@ export function evaluateElderlySafety(input, context) {
         "ELDERLY_PROTEIN_KIDNEY_CHECK",
         Scope.GLOBAL,
         ReviewLevel.COACH,
-        "Protein is capped at 1.6 g/kg because kidney function is unknown at this age; confirm the kidneys before raising protein.",
+        "Kidney function is unknown at this age; confirm the kidneys with the coach — protein is prescribed at the standard rate and flagged for a kidney check, not capped.",
         "personal.dateOfBirth",
       ),
     );
@@ -685,7 +686,7 @@ export function evaluateElderlySafety(input, context) {
       reason(
         "ELDERLY_PROTEIN_KIDNEY_CHECK",
         Scope.GLOBAL,
-        "The elderly protein cap needs a kidney check before a coach raises protein.",
+        "Protein at 65+ needs a kidney check (kidney function unknown); the rate is no longer capped by the system.",
       ),
     );
   }

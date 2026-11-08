@@ -644,6 +644,9 @@ export async function submitCheckin(req, res) {
             joint_pain_location: jointLocation,
             pain_score: painScore,
             accumulated_fatigue_score: fatigueScore,
+            // B23-11: the date this score was measured — the new check-in's
+            // own date, so the 7-day expiry reads it as fresh.
+            fatigue_measured_at: checkin.createdAt || new Date().toISOString(),
             weeks_of_accumulated_training: cycle.current_week,
             isFemale: Boolean(userObj && String(userObj.gender).toLowerCase() === "female"),
             experience:
@@ -1365,6 +1368,10 @@ export async function approveCheckin(req, res) {
             joint_pain_location: jointLocation,
             pain_score: painScore,
             accumulated_fatigue_score: fatigueScore,
+            // B23-11: the date this score was measured — the stored
+            // check-in's createdAt. A late approval must NOT refresh a
+            // stale score: the expiry is read against this date.
+            fatigue_measured_at: checkin.createdAt,
             weeks_of_accumulated_training: cycle.current_week,
             experience:
               progData.training_program?.experience ||
@@ -1814,6 +1821,9 @@ export async function previewAdaptation(req, res) {
           joint_pain_location: firstPain.location || firstPain.joint || bio.joint_pain_location || bio.joint_location || analysisOutput.joint_pain_location,
           pain_score: firstPain.score || firstPain.severity || bio.pain_score || analysisOutput.pain_score,
           accumulated_fatigue_score: bio.fatigue_score || bio.fatigue || analysisOutput.fatigue_score,
+          // B23-11: the date this score was measured — the stored
+          // check-in's createdAt, same as the approve path.
+          fatigue_measured_at: checkin.createdAt,
           weeks_of_accumulated_training: cycle.current_week,
           experience:
             progData.training_program?.experience ||
