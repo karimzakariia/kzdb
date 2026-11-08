@@ -1481,40 +1481,75 @@ export async function resolveIntakeMedicalReview(userId) {
 }
 
 export const MEDICAL_REVIEW_CONFIRMATION_REQUIRED = "MEDICAL_REVIEW_CONFIRMATION_REQUIRED";
+export const PLAN_BLOCKED = "PLAN_BLOCKED";
+
+/** The intake-decision codes that block a plan outright (safety-rules.js). */
+const BLOCKED_REASON_CODES = [
+  "MINOR_WITHOUT_GUARDIAN_CONSENT",
+  "DANGEROUS_SYMPTOM_SCREENING_UNKNOWN",
+  "PREGNANCY_STATUS_UNKNOWN",
+];
 
 /**
- * H6 (B-API-7): whether publishing requires an explicit review
- * confirmation. Unlike resolveIntakeMedicalReview (MEDICAL-level flags
- * only, shared with triage, auto-publish and target calculation), the
- * publish gate fires for ANY flagged intake decision
- * (COACH_REVIEW_REQUIRED or MEDICAL_REVIEW_REQUIRED): a plan carrying
- * a medication flag, an unconfirmed allergy, or any other review flag
- * must not publish with one click — the coach confirms the review
- * first, with the flag codes in `reasons` so the prompt names what
- * needs reviewing. READY_FOR_DRAFT plans publish normally, and
- * BLOCKED decisions keep their existing path (a missing guardian
- * consent or unknown answer is a data problem, not a review to
- * confirm). `has_medical_flag` lets the gate message tell the coach
- * when a treating doctor must be consulted.
+ * The blocked reasons for a BLOCKED intake decision: the BLOCKING-level
+ * flag codes, plus any of the known BLOCKED candidate codes found in the
+ * decision reasons or the missing-data list. A pregnancy-unknown BLOCKED
+ * decision carries no flag at all, so the status alone is what blocks
+ * it — the candidate codes are how its reason still surfaces.
+ */
+function collectBlockedReasons(decision) {
+  const found = new Set(
+    (decision.review_flags || [])
+      .filter((f) => f.level === "BLOCKING")
+      .map((f) => f.code),
+  );
+  const reasonCodes = (decision.decision_reasons || []).map((r) => r.code);
+  const missingCodes = (decision.missing_or_uncertain_data || []).map((r) => r.code);
+  for (const code of BLOCKED_REASON_CODES) {
+    if (reasonCodes.includes(code) || missingCodes.includes(code)) found.add(code);
+  }
+  return [...found];
+}
+
+/**
+ * B23-09: whether publishing requires an explicit review confirmation.
+ * The gate is narrowed to clinical flags only: it fires when the intake
+ * decision is MEDICAL_REVIEW_REQUIRED or carries at least one
+ * MEDICAL-level flag. A COACH-level flag alone (a medication flag, an
+ * unconfirmed allergy) no longer needs the confirmation click — the
+ * coach still sees it in the plan, but it is not a medical review.
+ * The MEDICAL_REVIEW_REQUIRED status clause is kept fail-closed even
+ * when no MEDICAL-level flag is present, so a medical status never
+ * slips through on a flag-shape change. `reasons` carries MEDICAL flag
+ * codes only. `blocked` is true when the intake decision is BLOCKED (a
+ * missing guardian consent, an unknown pregnancy status, an
+ * unconfirmed safety screening): a BLOCKED plan is never publishable,
+ * with or without a confirmation — the callers refuse it outright with
+ * 409 PLAN_BLOCKED. `has_medical_flag` lets the gate message tell the
+ * coach when a treating doctor must be consulted.
  */
 export async function resolvePublishMedicalReview(userId) {
   try {
     const answers = await loadLatestIntakeAnswers(userId);
-    if (!answers) return { required: false, reasons: [], has_medical_flag: false };
+    if (!answers) return { required: false, reasons: [], has_medical_flag: false, blocked: false, blocked_reasons: [] };
     const decision = evaluateIntake(
       adaptIntakePayloadToCanonicalEngine(structuredClone(answers)),
       { assessmentDate: new Date().toISOString().split("T")[0] },
     );
-    const required = decision.plan_status === "COACH_REVIEW_REQUIRED" || decision.plan_status === "MEDICAL_REVIEW_REQUIRED";
     const flags = decision.review_flags || [];
+    const medicalFlags = flags.filter((f) => f.level === "MEDICAL");
+    const required = decision.plan_status === "MEDICAL_REVIEW_REQUIRED" || medicalFlags.length > 0;
+    const blocked = decision.plan_status === "BLOCKED";
     return {
       required,
-      reasons: required ? flags.map((f) => f.code) : [],
-      has_medical_flag: required ? flags.some((f) => f.level === "MEDICAL") : false,
+      reasons: required ? medicalFlags.map((f) => f.code) : [],
+      has_medical_flag: medicalFlags.length > 0,
+      blocked,
+      blocked_reasons: blocked ? collectBlockedReasons(decision) : [],
     };
   } catch {
     // An unreadable intake must not silently allow publishing a flagged plan.
-    return { required: true, reasons: ["INTAKE_UNREADABLE"], has_medical_flag: false };
+    return { required: true, reasons: ["INTAKE_UNREADABLE"], has_medical_flag: false, blocked: false, blocked_reasons: [] };
   }
 }
 
@@ -1606,11 +1641,17 @@ export const prepareNextCycle = async (req, res) => {
     // it is awaited without a fail-open fallback: an unchecked lockout must
     // wait for the coach. runDueCycles and the daily scheduler both go
     // through this handler, so this one check covers every publish path.
-    const [progression, checkins, medicalReview, clinicalLockout] = await Promise.all([
+    // B23-09: the same handler also reads the publish gate, so a BLOCKED
+    // intake decision forces the next cycle to DRAFT (evaluateAutoPublish
+    // `blocked`). A failed publish-gate lookup is not a silent pass
+    // either: resolveIntakeMedicalReview fails closed (required:true on
+    // error) and blocks auto-publish through medical_review_required.
+    const [progression, checkins, medicalReview, clinicalLockout, publishReview] = await Promise.all([
       loadProgressionState(user.id),
       CheckinSubmission.findAll({ where: { user_id: user.id }, order: [["id", "DESC"]], limit: 4, attributes: ["analysis_output", "createdAt"] }),
       resolveIntakeMedicalReview(user.id).catch(() => ({ required: false })),
       getActiveClinicalLockout(user.id),
+      resolvePublishMedicalReview(user.id).catch(() => ({ blocked: false })),
     ]);
 
     const { program_data, summary } = buildNextCycle({
@@ -1627,6 +1668,7 @@ export const prepareNextCycle = async (req, res) => {
       subscription_active: user.subscription_status !== "DEACTIVATED"
         && (!user.subscription_end_date || new Date(user.subscription_end_date).getTime() >= Date.now()),
       clinical_lockout: clinicalLockout,
+      blocked: publishReview?.blocked === true,
     });
 
     // Gap #7: the create goes through the shared save helper — an
@@ -2535,15 +2577,22 @@ export const updateCustomProgram = async (req, res) => {
       }
     }
 
-    // Medical review gate (H6 B-API-7): a plan for a client whose
-    // intake carries ANY review flag is only published after the coach
-    // explicitly confirms the review (medical_review_confirmed: true in
-    // the request). resolvePublishMedicalReview — not the MEDICAL-only
-    // resolver — is used here, so a medication flag or unconfirmed
-    // allergy gates publishing exactly like a medical flag.
+    // B23-09: the publish gate is narrowed to clinical flags only, and
+    // a BLOCKED intake decision is never publishable — not even with a
+    // confirmation. A COACH-level flag (a medication flag, an unconfirmed
+    // allergy) no longer gates publishing; only a MEDICAL-level flag or
+    // a MEDICAL_REVIEW_REQUIRED status does, and that still needs the
+    // coach's explicit confirmation (medical_review_confirmed: true).
     let medicalReviewConfirmation = null;
     if (shouldPublish) {
       const medicalReview = await resolvePublishMedicalReview(user.id);
+      if (medicalReview.blocked) {
+        return res.status(409).json({
+          code: PLAN_BLOCKED,
+          error: "الاستمارة مرفوضة ويجب استكمالها أولاً، فلا يمكن نشر الخطة.",
+          reasons: medicalReview.blocked_reasons,
+        });
+      }
       if (medicalReview.required && req.body.medical_review_confirmed !== true) {
         return res.status(409).json({
           code: MEDICAL_REVIEW_CONFIRMATION_REQUIRED,

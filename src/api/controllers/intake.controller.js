@@ -7,7 +7,7 @@ import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engin
 import { resolveDailySteps, stepsActivityFactor } from "../../steps-source/resolve-daily-steps.js";
 import { IntakeValidationError } from "../../intake-decision-engine/validation/intake-validation-error.js";
 import { buildMasterEngineV2 } from "../../../src/master-engine-v2/index.js";
-import { resolvePublishMedicalReview, MEDICAL_REVIEW_CONFIRMATION_REQUIRED, resolveCountryFromPhone, archiveSupersededActivePrograms, createProgramRow } from "./program.controller.js";
+import { resolvePublishMedicalReview, MEDICAL_REVIEW_CONFIRMATION_REQUIRED, PLAN_BLOCKED, resolveCountryFromPhone, archiveSupersededActivePrograms, createProgramRow } from "./program.controller.js";
 import { User, Program, IntakeSubmission } from "../models/index.js";
 import { startCycleOnPublish } from "../services/trainingCycleService.js";
 import { encryptMedicalData, decryptMedicalData } from "../../utils/crypto.js";
@@ -706,11 +706,18 @@ export const approveAndPublishIntake = async (req, res) => {
       return res.status(404).json({ error: "لم يتم توليد مسودة خطة لهذا المتدرب بعد" });
     }
 
-    // H6 (B-API-7): the publish gate fires for ANY flagged intake
-    // decision, not only MEDICAL-level ones — a medication flag or
-    // unconfirmed allergy needs the same explicit confirmation as a
-    // medical flag before the plan goes live.
+    // B23-09: the publish gate is narrowed to clinical flags only — a
+    // COACH-level flag (a medication flag, an unconfirmed allergy) no
+    // longer needs the confirmation click. A BLOCKED intake decision is
+    // never publishable, with or without a confirmation.
     const medicalReview = await resolvePublishMedicalReview(submission.user_id);
+    if (medicalReview.blocked) {
+      return res.status(409).json({
+        code: PLAN_BLOCKED,
+        error: "الاستمارة مرفوضة ويجب استكمالها أولاً، فلا يمكن نشر الخطة.",
+        reasons: medicalReview.blocked_reasons,
+      });
+    }
     if (medicalReview.required && req.body?.medical_review_confirmed !== true) {
       return res.status(409).json({
         code: MEDICAL_REVIEW_CONFIRMATION_REQUIRED,
