@@ -18,6 +18,7 @@ import {
   advanceDeficitWeeksSinceBreak,
   endDietBreakState,
   isDietBreakGoalEligible,
+  isFatigueScoreExpired,
   isNewDietBreakEligible,
   normalizeGoal,
   readAdaptationState,
@@ -706,16 +707,13 @@ export function buildAdaptedPlan(inputs) {
       adaptedCarbs = maxCarbG;
       if (guardrails.kidney_protein_capped !== true) {
         const referenceKg = Number(guardrails.energy_reference_weight_kg) || currentWeightKg;
-        // B2-2 (X08): the top-up rate is the H8 elderly cap (1.6 g/kg at
-        // 65+, kidney function unknown) when the generation path recorded
-        // it in the guardrails — never the uncapped 2.2 rate. Without
-        // this, a 72-year-old's break week rose to 178-179 g and the
-        // return week restored the capped 130 g: a 49 g cut at the same
-        // weight. A laboratory cap still blocks the top-up entirely above.
-        const proteinRate = Math.min(
-          CLINICAL_GUIDELINES.NUTRITION_BALANCE.MAX_PROTEIN_PER_KG,
-          Number(guardrails.elderly_protein_cap_per_kg) || CLINICAL_GUIDELINES.NUTRITION_BALANCE.MAX_PROTEIN_PER_KG,
-        );
+        // B23-08: the H8 elderly auto-cap (1.6 g/kg at 65+) is removed, so
+        // the top-up rate is the standard uncapped rate (2.2 g/kg in
+        // deficit). A 72-year-old's break week now tops protein to 178 g
+        // and the return week restores the same 178 g — no 49 g cut at
+        // the same weight. A laboratory cap still blocks the top-up
+        // entirely above (guardrails.kidney_protein_capped).
+        const proteinRate = CLINICAL_GUIDELINES.NUTRITION_BALANCE.MAX_PROTEIN_PER_KG;
         const maxProteinG = Number.isFinite(referenceKg) && referenceKg > 30
           ? Math.round(referenceKg * proteinRate)
           : adaptedProtein;
@@ -832,6 +830,23 @@ export function buildAdaptedPlan(inputs) {
   let isDeloadRecommended = false;
   let forwardLookingApplied = null;
 
+  // B23-11: the incoming fatigue score expires after 7 days when a
+  // measured date is supplied (options.fatigue_measured_at, from the
+  // check-in's own date — the approve/preview path, where the check-in
+  // may be days old). An expired score is treated as absent: the deload
+  // trigger below, the beginner-consolidation branch, trainee_fatigue,
+  // and the store below all see "no score". It only ever removes a
+  // deload trigger, never forces one. With no measured date supplied the
+  // score is used as today (direct callers, and the submit path's fresh
+  // check-in); the stored-state path is where a dateless score is
+  // fail-closed instead.
+  const incomingFatigueScore = Number(options.accumulated_fatigue_score || checkinAnalysis.fatigue_score);
+  const incomingFatigueExpired = Number.isFinite(incomingFatigueScore)
+    && incomingFatigueScore > 0
+    && options.fatigue_measured_at != null
+    && isFatigueScoreExpired(options.fatigue_measured_at);
+  const effectiveFatigueScore = incomingFatigueExpired ? NaN : incomingFatigueScore;
+
   if (adaptedTrainingWeek) {
     // 1. Differentiated Deload & Autoregulation
     const clientExp = String(
@@ -855,7 +870,7 @@ export function buildAdaptedPlan(inputs) {
     const isClientBeginner = !isClientAdvanced && !isClientIntermediate;
 
     const accumulatedWeeks = Number(options.weeks_of_accumulated_training || currentWeekNumber || 1);
-    const fatigueScore = Number(options.accumulated_fatigue_score || checkinAnalysis.fatigue_score || (status === CheckinAnalysisStatus.HIGH_FATIGUE_WARNING ? 8 : 4));
+    const fatigueScore = Number(effectiveFatigueScore || (status === CheckinAnalysisStatus.HIGH_FATIGUE_WARNING ? 8 : 4));
 
     const hasInsufficientLogData = options.has_insufficient_training_data === true ||
       checkinAnalysis.has_insufficient_training_data === true ||
@@ -875,7 +890,7 @@ export function buildAdaptedPlan(inputs) {
     } else if (options.force_deload === true || options.planned_deload === true || checkinAnalysis.deload_approved === true) {
       isDeloadTriggered = true;
     } else if (
-      Number(options.accumulated_fatigue_score || checkinAnalysis.fatigue_score) >= 7 ||
+      Number(effectiveFatigueScore) >= 7 ||
       (accumulatedWeeks >= 4 && (fatigueScore >= 7 || status === CheckinAnalysisStatus.HIGH_FATIGUE_WARNING))
     ) {
       isDeloadTriggered = true;
@@ -1143,19 +1158,27 @@ export function buildAdaptedPlan(inputs) {
   // B5-1 (#18 Option A): store the latest REAL check-in fatigue score in
   // the adaptation state, so a later regeneration can deload on it. Only a
   // measured score is stored — never the follow-up-path default (4) from
-  // the deload decision above, which is a fallback, not a measurement. No
-  // max age: the score is by construction the latest check-in's fatigue,
-  // and the only staleness failure mode is a conservative deload (safe) or
-  // a missed deload (status quo, same as today); no timestamp field exists
-  // to enforce an age and any threshold number would be invented. Regen
-  // only: a first plan has no adaptation state, so week 5 stays heuristic
-  // by design. Fatigue only: no recoveryScore / performanceTrend /
-  // dataQuality value exists in the check-in path to store.
+  // the deload decision above, which is a fallback, not a measurement.
+  // B23-11: the score is stored WITH the date it was measured, and it
+  // expires after 7 days (Karim, decided). The measured date comes from
+  // options.fatigue_measured_at, supplied by the controller from the
+  // check-in's own createdAt; the fallback is the adaptation run date —
+  // but ONLY as a fallback, because stamping "now" on an approve/preview
+  // re-run would wrongly refresh a stale score. A stale score is never
+  // stored at all: storing it would refresh it. Regen only: a first plan
+  // has no adaptation state, so week 5 stays heuristic by design. Fatigue
+  // only: no recoveryScore / performanceTrend / dataQuality value exists
+  // in the check-in path to store.
   const measuredFatigueScore = Number(options.accumulated_fatigue_score || checkinAnalysis.fatigue_score);
-  if (Number.isFinite(measuredFatigueScore) && measuredFatigueScore > 0) {
+  if (Number.isFinite(measuredFatigueScore) && measuredFatigueScore > 0 && !incomingFatigueExpired) {
+    const measuredAt = options.fatigue_measured_at != null
+      && Number.isFinite(new Date(options.fatigue_measured_at).getTime())
+      ? new Date(options.fatigue_measured_at).toISOString()
+      : new Date().toISOString();
     nextAdaptationState = {
       ...nextAdaptationState,
       accumulated_fatigue_score: measuredFatigueScore,
+      accumulated_fatigue_score_measured_at: measuredAt,
     };
   }
   // H1 (CB1): a compliant deficit week after a break counts toward the

@@ -181,13 +181,34 @@ test("H8 X14: underweight goal redirect is a decision flag, and week 1 has no ba
   assert.ok(!week1Codes.includes("BARBELL_BACK_SQUAT"), `week 1 must not put a barbell on a 40 kg beginner: ${week1Codes.join(", ")}`);
 });
 
-test("H8 elderly: protein rate capped at 1.6 g/kg, carbs at least 30%, guard visible in the decision", () => {
+test("H8 elderly: no protein cap (B23-08), carbs pinned per profile, kidney-check flag visible in the decision", () => {
+  // B23-08 (pin move by design): the 1.6 g/kg elderly auto-cap is
+  // REMOVED — an elderly client in deficit now gets the standard 2.2
+  // g/kg rate, exactly like a younger client. What stays: the
+  // ELDERLY_HIGH_BMI guard, the kidney-check flag, and coach review
+  // (an elderly plan is never READY).
+  //
+  // ⚠️ MEASURED CONSEQUENCE the coordinator must put to Karim: with the
+  // cap gone, the smallest elderly clients at the calorie floor can no
+  // longer reach 30% carbs — the old uniform "carbs >= 30%" assertion
+  // CANNOT stay for them, and this test pins the measured values instead.
+  // The arithmetic is locked: L09 at the 1200 kcal floor serves P154
+  // (616 kcal) + fat at its 0.6 g/kg floor F42 (378 kcal) = 994 kcal,
+  // leaving 206 kcal = 52 g carbs (17.3%). The 30% carb floor can only
+  // move fat calories to carbs, and fat is already at its own floor, so
+  // it cannot move anything (carb_floor_30_applied: false). Reaching 30%
+  // would need cutting protein (the removed cap), cutting fat below its
+  // clinical minimum, or raising calories above the floor — each a new
+  // decision, none of them taken here. All four plans stay
+  // COACH_REVIEW_REQUIRED, so a coach sees the plate before it ships.
+  // L09 17.3% is the near-ketogenic outcome the cap used to prevent.
+  const expectedCarbsG = { L09: 52, L11: 81, L12: 167, L21: 77 };
   for (const id of ["L09", "L11", "L12", "L21"]) {
     const program = build(id);
     const t = program.nutrition_program.targets;
-    assert.ok(t.protein_per_kg <= 1.6, `${id}: protein ${t.protein_per_kg} g/kg at 65+ with unknown kidneys`);
-    const carbShare = (t.carbohydrate_g * 4) / t.target_calories;
-    assert.ok(carbShare >= 0.3, `${id}: carbs ${(carbShare * 100).toFixed(0)}% of calories — an elderly deficit must not collapse to near-ketogenic`);
+    assert.equal(t.protein_per_kg, 2.2, `${id}: protein must use the standard deficit rate 2.2 g/kg (cap removed), got ${t.protein_per_kg}`);
+    assert.equal(t.carbohydrate_g, expectedCarbsG[id],
+      `${id}: carbs pinned at the measured B23-08 value ${expectedCarbsG[id]} g (got ${t.carbohydrate_g} g) — any further collapse must be caught, not drift`);
     assert.ok(decisionFlagCodes(program).includes("ELDERLY_HIGH_BMI"), `${id}: elderly guard must be visible in the decision, got: ${JSON.stringify(decisionFlagCodes(program))}`);
     assert.ok(decisionFlagCodes(program).includes("ELDERLY_PROTEIN_KIDNEY_CHECK"), `${id}: elderly protein/kidney check must be flagged`);
     assert.equal(program.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", `${id}: an elderly plan is not READY`);

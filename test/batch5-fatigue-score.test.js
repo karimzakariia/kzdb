@@ -101,7 +101,15 @@ test("B5-1: readAdaptationState preserves a stored fatigue score and drops garba
 test("B5-1: a regen with a stored fatigue score >= 7 takes the week-5 deload path (beginner)", () => {
   const first = buildBeginnerProgram(null);
   assert.equal(week5Phase(first), "CONSOLIDATION");
-  const regen = buildBeginnerProgram({ accumulated_fatigue_score: 8 });
+  // B23-11 (pin move by design): a stored score needs a measured date —
+  // a dateless score is treated as expired (fail-closed), so this regen
+  // carries a fresh one (measured 2026-07-13, one day before the harness
+  // evaluation date 2026-07-14). With no date the regen stays
+  // CONSOLIDATION; see tests/b23-11-fatigue-max-age.test.js.
+  const regen = buildBeginnerProgram({
+    accumulated_fatigue_score: 8,
+    accumulated_fatigue_score_measured_at: "2026-07-13T08:00:00.000Z",
+  });
   assert.equal(week5Phase(regen), "DELOAD");
 });
 

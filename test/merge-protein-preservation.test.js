@@ -14,12 +14,15 @@
  * same weight. Protein is inviolable at a merge.
  *
  * X08 w6/w7 (male, 72y, 112 kg, type 2 diabetes + hypertension, 16:8):
- * the diabetic macro-rebalancing block tops protein up to 2.2 g/kg of
- * reference weight (178-179 g) during the break week, ignoring the H8
- * elderly cap (1.6 g/kg at 65+, kidney function unknown) that the
- * generation path records in clinical_guardrails
- * (elderly_protein_cap_per_kg: 1.6). The return week restores the
- * capped pre-break 130 g: a 49 g cut at the same weight.
+ * B23-08 (pin move by design): the H8 elderly auto-cap (1.6 g/kg at
+ * 65+) is REMOVED, so the generation path now prescribes the standard
+ * 2.2 g/kg rate (178 g at the 81.1 kg reference weight) and the diabetic
+ * top-up uses the same rate — the break week tops to 178 g and the
+ * return week restores 178 g: no 49 g cut at the same weight. The
+ * kidney-check flag stays (protein flagged, never capped — owner Q13).
+ * Before B23-08 the top-up ignored the cap the generation path recorded
+ * (elderly_protein_cap_per_kg: 1.6) and the return restored the capped
+ * 130 g: a 49 g cut at the same weight.
  *
  * L23 w3 (female, 27y, fat-loss): the merge's per-category ratio
  * scaling cannot hit the macro targets because items carry all three
@@ -220,41 +223,41 @@ test("B2-2: C04 week 16 — diet-break return must not restore a stale pre-break
   assert.equal(programTargets(merged).kcal, 2558, "merged calories stay at the pre-break deficit");
 });
 
-test("B2-2: X08 weeks 6-7 — diabetic top-up must respect the elderly 1.6 cap, and the return must not drop protein", () => {
-  // The w6 cycle regeneration at 107.8 kg: 1931 / P130 / C207 / F65,
-  // with the H8 elderly cap recorded in the guardrails.
+test("B2-2: X08 weeks 6-7 — diabetic top-up uses the standard rate (no elderly cap), and the return must not drop protein", () => {
+  // B23-08 (pin move by design): the w6 cycle regeneration at 107.8 kg
+  // is now 1929 / P178 / C158 / F65 — the standard 2.2 g/kg rate at the
+  // 81.1 kg reference weight (was 1931 / P130 / C207 / F65 under the
+  // removed 1.6 cap). No elderly cap is recorded in the guardrails.
   const regen = buildMasterEngineV2({
     intake: buildIntake(X08, 107.8),
     evaluationContext,
     nutritionFoodCatalog,
   });
-  assert.equal(programTargets(regen).protein, 130, "regen at 107.8 kg must carry the capped 130 g protein");
+  assert.equal(programTargets(regen).protein, 178, "regen at 107.8 kg must carry the uncapped 178 g protein");
   const guardrails =
     regen.nutrition_program?.targets?.clinical_guardrails || regen.clinical_guardrails || {};
   assert.equal(guardrails.hypoglycemia_guard_active, true, "diabetic guard must be active");
-  assert.equal(guardrails.elderly_protein_cap_per_kg, 1.6, "H8 elderly cap must be recorded at 1.6 g/kg");
+  assert.equal(guardrails.elderly_protein_capped, false, "B23-08: no elderly cap is recorded");
+  assert.equal(guardrails.elderly_protein_cap_per_kg, null, "B23-08: no elderly cap value is recorded");
 
   // Break week at the observed maintenance (2962 kcal): the diabetic
-  // block used to top protein up to 2.2 g/kg (178-179 g). At 72 with
-  // unknown kidney function it must stay at the 1.6 cap (130 g). Note
-  // the calories: with carbs capped at 45% (333 g) and protein at
-  // 130 g, 2962 kcal no longer fits under the 35% fat ceiling — the
-  // block's own design cuts the unfittable 73 kcal (2889 kcal) and
-  // routes the plan to coach review, instead of breaking the protein
-  // cap to reach maintenance. A break 73 kcal under maintenance is the
-  // safe direction; an uncapped 179 g protein for a 72-year-old is not.
+  // block tops protein to the standard 2.2 rate (178 g) and carbs to the
+  // 45% cap (333 g); fat lands at 101 g, under the 35% ceiling — so the
+  // full 2962 kcal fits now (before B23-08 the capped 130 g protein left
+  // 2962 kcal unfittable and the block cut 73 kcal to 2889). The kidney
+  // check flag stays, but the rate is no longer capped.
   const breakAdapted = buildAdaptedPlan({
     currentMasterProgram: JSON.parse(JSON.stringify(regen)),
     checkinAnalysis: { analysis_status: "ON_TRACK", adaptive_tdee: { ready: true, observed_tdee_kcal: 2962 } },
     options: { currentWeekNumber: 6, force_diet_break: true, consecutive_high_compliance_weeks: 6 },
   });
   assert.equal(
-    breakAdapted.adapted_nutrition.protein_g, 130,
-    `break-week protein must respect the 1.6 elderly cap (130 g), not the uncapped 2.2 rate (got ${breakAdapted.adapted_nutrition.protein_g} g)`,
+    breakAdapted.adapted_nutrition.protein_g, 178,
+    `break-week protein must use the standard 2.2 rate (178 g), not the removed 1.6 cap (got ${breakAdapted.adapted_nutrition.protein_g} g)`,
   );
-  assert.equal(breakAdapted.adapted_nutrition.target_calories_kcal, 2889, "break week is fitted to 2889 kcal (2962 does not fit under the diabetic caps)");
+  assert.equal(breakAdapted.adapted_nutrition.target_calories_kcal, 2962, "break week fits the full 2962 kcal maintenance (no cut needed)");
   const breakMerged = mergeAdaptedPlanIntoProgram(JSON.parse(JSON.stringify(regen)), breakAdapted);
-  assert.equal(programTargets(breakMerged).protein, 130, "merged break-week protein stays 130 g");
+  assert.equal(programTargets(breakMerged).protein, 178, "merged break-week protein stays 178 g");
 
   // Return week: the merge stored the ACTIVE break state, so the return
   // restores the pre-break deficit — and protein must not drop from the

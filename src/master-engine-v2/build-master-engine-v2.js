@@ -171,7 +171,7 @@ import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/a
 import { applyDislikedNames } from "../intake-decision-engine/adapters/disliked-foods.js";
 import { MASTER_ENGINE_V2_VERSION } from "./domain/enums.js";
 import { resolveDailySteps, resolveTdeeActivityFactor } from "../steps-source/resolve-daily-steps.js";
-import { readAdaptationState } from "../adaptation-engine/diet-break-state.js";
+import { readAdaptationState, resolveStoredFatigueScore } from "../adaptation-engine/diet-break-state.js";
 import { normalizeGoal, resolveBodyFat, resolvePrimaryGoal, isMaintenanceGoal } from "../goal-resolution/resolve-primary-goal.js";
 import { CLINICAL_GUIDELINES } from "../config/clinical-guidelines.js";
 import { analyzeBloodworkBiomarkers } from "../execution-engines/biomarker-engine.js";
@@ -610,19 +610,17 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     }
   }
 
-  // H8: at 65+ the protein rate is capped at 1.6 g/kg while kidney function
-  // is unknown. The 2.2 g/kg deficit rate left an 85-year-old at 154 g
-  // protein and 52 g carbs a day — near-ketogenic at the 1200 kcal floor.
-  // A bloodwork cap still wins when it is lower. The cap is recorded in
-  // clinical_guardrails and flagged in the decision
-  // (ELDERLY_PROTEIN_KIDNEY_CHECK); it is a population rate change, never
-  // a silent cut.
-  let elderlyProteinCapped = false;
-  if (Number.isFinite(age) && age >= 65 && proteinPerKg > 1.6) {
-    proteinPerKg = 1.6;
-    elderlyProteinCapped = true;
-    calorieAdjustmentDesc += " (تم تحديد البروتين عند 1.6 جم/كجم لأن وظائف الكلى غير معروفة في السن ده — راجع الكلى قبل ما ترفع البروتين)";
-  }
+  // B23-08: the 1.6 g/kg elderly auto-cap is REMOVED (Karim, decided).
+  // Protein is flagged for a kidney check, never capped by the system
+  // (owner decision Q13): the cap left an 85-year-old at 154 g protein
+  // and 52 g carbs a day — near-ketogenic at the 1200 kcal floor. The
+  // rate stays the standard one for the goal (2.2 deficit / 2.0 gain /
+  // 1.8 maintenance). A bloodwork cap (above) still wins when it is
+  // lower — that is a measured cap, not a population one. The kidney
+  // check flag (ELDERLY_PROTEIN_KIDNEY_CHECK) stays in the decision.
+  // The guardrails keys below keep their names (saved plans carry them)
+  // and now report false/null on new plans.
+  const elderlyProteinCapped = false;
 
   // H8: hypertension gets a sodium limit in the plan, not just in the
   // guidance text. 2300 mg/day (AHA 2021) lands in the biomarker
@@ -1369,7 +1367,11 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     total_carbs_g: carbG,
     fat_g: fatG,
     total_fat_g: fatG,
-    fiber_g: Math.max(isMale ? 35 : 25, biomarkerAnalysis?.dietary_modifications?.min_fiber_g || 0),
+    // B23-30: the female floor is 28, not 25 — the biomarker default sets
+    // min_fiber_g = 28 unconditionally (35 on elevated HbA1c/glucose), so
+    // the served value was already max(25, 28) = 28 and the 25 was an
+    // unreachable dead floor. Aligned; no served number changes.
+    fiber_g: Math.max(isMale ? 35 : 28, biomarkerAnalysis?.dietary_modifications?.min_fiber_g || 0),
     water_liters: Math.max(Number((referenceWeight * 0.040).toFixed(1)), biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0),
     hydration: {
       formula: "(Weight * 0.040) + 0.5L per workout hour",
@@ -1412,9 +1414,9 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       // The key keeps its name: a plan already saved carries it, and the merge that preserves a
       // capped protein reads it. What changed is where the cap comes from - the bloodwork only.
       kidney_protein_capped: Boolean(kidneyProteinCapped),
-      // H8: the elderly protein cap (1.6 g/kg at 65+, kidney function
-      // unknown) and the 30% carbohydrate floor, recorded like the kidney
-      // cap — a coach reads them from the plan, never guesses.
+      // B23-08: no elderly auto-cap exists any more (the 1.6 g/kg cap was
+      // removed); the keys stay so saved plans keep reading, and report
+      // false/null. The 30% carbohydrate floor still applies.
       elderly_protein_capped: Boolean(elderlyProteinCapped),
       elderly_protein_cap_per_kg: elderlyProteinCapped ? 1.6 : null,
       carb_floor_30_applied: Boolean(carbFloor30Applied),
@@ -1621,13 +1623,21 @@ export function buildMasterEngineV2(inputs) {
     adaptation_state: options.adaptation_state ?? options.previous_program?.adaptation_state ?? null,
   });
 
+  // B23-11: the stored fatigue score expires after 7 days. The regen run
+  // date is the evaluation context date (the same date the plan is
+  // assessed on); an expired or dateless score resolves to null and the
+  // mesocycle falls through to its experience heuristic.
+  const regenFatigueScore = resolveStoredFatigueScore(regenAdaptationState, {
+    now: evaluationContext?.assessmentDate || evaluationContext?.system_time || new Date().toISOString(),
+  });
+
   // 2. Training Engine V2 (Multi-Week Meso-Cycle Periodization)
   const training_mesocycle = buildTrainingMesoCycle(intake_decision, {
     weeksCount: options.weeksCount || 5,
     muscleBias: options.muscleBias || resolveFocusMuscleBias(effectiveIntake, canonicalIntake),
     rawIntake: canonicalIntake,
     experience: canonicalIntake.training?.experience,
-    fatigueScore: regenAdaptationState.accumulated_fatigue_score ?? options.fatigueScore ?? options.accumulated_fatigue_score,
+    fatigueScore: regenFatigueScore ?? options.fatigueScore ?? options.accumulated_fatigue_score,
   });
 
   // Enrich each session with tailored Dynamic Warm-Up & Static Cool-Down protocols
@@ -1988,7 +1998,15 @@ export function buildMasterEngineV2(inputs) {
   // only scales items, never removes them, so the final trim cannot undo a
   // safety replacement; and with its protein re-add direction it cannot
   // break protein either.
-  const builtCulinaryMeals = refreshActualMacros(trimMealsToTarget(enforceClinicalSafety(trimMealsToTarget(diversifyFatSources(
+  // B23-01: the legume plate runs here, BEFORE the first trim — not in
+  // the H8 block after the trims. The trim's fat pass used to cut the
+  // lunch omelette (-7 g protein) and the protein re-add could only
+  // restore ~1-2 g (the fat-headroom cap binds); the legume pass running
+  // after the trims then swapped the already-trimmed omelette and its
+  // rice carb-payback cost another ~3.5 g, so C13 served 114 g against
+  // a 122 g target. With the swap first, both trims scale the stew
+  // plate instead of the omelette.
+  const builtCulinaryMeals = refreshActualMacros(trimMealsToTarget(enforceClinicalSafety(trimMealsToTarget(ensureLegumeForNoAnimalProtein(diversifyFatSources(
     splitOversizedPortions(enforceDiabeticCarbChoice(
       buildCulinaryRecipeMeals(universalTargets, canonicalIntake, effectiveIntake),
       isDiabeticClient,
@@ -1997,7 +2015,7 @@ export function buildMasterEngineV2(inputs) {
     {
       kidneyProteinCapped: universalTargets.clinical_guardrails?.kidney_protein_capped === true,
     },
-  )), culinaryAllergenContext)));
+  ), culinaryAllergenContext)), culinaryAllergenContext)));
   // P0-A7: the served plate is checked before it reaches anyone. A meal with
   // no protein food gets one safe fallback protein (never a refused food);
   // then the culinary preflight audits every final meal — targets, portions,
@@ -2009,13 +2027,13 @@ export function buildMasterEngineV2(inputs) {
   // H8: portion passes on the FINAL plate (after the trims and the protein
   // fallback, before the preflight audits it). Order matters: the
   // cholesterol yolk cap first (it may replace an omelette with a vetted
-  // swap), then the legume plate for a client with no animal protein (the
-  // selection stage picks legume patterns, but the recipe-built plate never
-  // saw them), then the protein split (an oversized tuna/cottage/omelette is
+  // swap), then the protein split (an oversized tuna/cottage/omelette is
   // split into two real portions, not cut), then the omelette rename (the
   // trim scales portions without renaming them), then token cleanup, then
   // the day reconciliation (each meal's few-kcal trim residual adds up to
-  // +16..+64 a day). The passes only move food already on the plate.
+  // +16..+64 a day). B23-01: the legume plate no longer runs here — it
+  // runs before the first trim in the chain above, so the trims scale the
+  // stew plate. The passes only move food already on the plate.
   const hasHighCholesterol = (canonicalIntake?.medical?.conditions || []).some(
     (c) => String(c?.conditionCode || "").toUpperCase() === "HIGH_CHOLESTEROL",
   );
@@ -2047,10 +2065,7 @@ export function buildMasterEngineV2(inputs) {
               dropTokenPortions(
                 renameOmelettesToActualEggs(
                   splitOversizedProteinPortions(
-                    ensureLegumeForNoAnimalProtein(
-                      capWholeEggsForCholesterol(fallbackCulinaryMeals, hasHighCholesterol),
-                      culinaryAllergenContext,
-                    ),
+                    capWholeEggsForCholesterol(fallbackCulinaryMeals, hasHighCholesterol),
                   ),
                 ),
               ),
