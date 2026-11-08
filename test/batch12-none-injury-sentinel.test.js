@@ -19,9 +19,11 @@ import { EquipmentCode, EquipmentLoadCapacity } from "../src/intake-decision-eng
 //
 // The probe uses a 4-day full-room gym decision (UPPER_LOWER split, 145
 // exercises over 5 weeks) with a flat-form direct-caller rawIntake that
-// carries NO equipment key (availableEquipment null), the exact shape
-// B11-2 probe B used: clean = 40 barbell / 30 compound upgrades /
-// 0 dumbbell fallbacks; the sentinel used to give 20 / 10 / 25.
+// declares the full room explicitly. B17-2 (#21 RH-11): an undeclared list
+// no longer inherits the full room (it is bodyweight only now), so the
+// fixture must declare the room it assumes — the pins below are unchanged:
+// clean = 40 barbell / 30 compound upgrades / 0 dumbbell fallbacks; the
+// sentinel used to give 20 / 10 / 25.
 
 const FULL_ROOM = ["DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "BODYWEIGHT"]
   .map((code) => ({
@@ -39,9 +41,9 @@ const ctx = Object.freeze({ system_time: "2026-09-20T08:00:00.000Z", assessmentD
 const decision = evaluateIntake(adaptIntakePayloadToCanonicalEngine(canonical4), ctx);
 
 // Flat-form raw intake, as a direct caller passes it: gym, intermediate,
-// 4 days/week, NO equipment key (so availableEquipment is null).
+// 4 days/week, full room declared explicitly (B17-2 #21 RH-11).
 const baseRaw = {
-  training: { location: "GYM", experience: "INTERMEDIATE", preferredDaysPerWeek: 4 },
+  training: { location: "GYM", experience: "INTERMEDIATE", preferredDaysPerWeek: 4, equipment: FULL_ROOM },
   available_days_per_week: 4,
 };
 

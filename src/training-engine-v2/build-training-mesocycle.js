@@ -510,16 +510,6 @@ const HOME_UNSUPPORTED_EXERCISES = new Set([
   "NORDIC_HAMSTRING_CURL",
   "GLUTE_BIASED_45_HYPEREXTENSION",
 ]);
-// H8: the equipment pool for a direct caller who declared nothing. The
-// declared-equipment rule stays (a declared list is enforced); this set
-// only stands in where no list exists, matching the old leave-as-is
-// behaviour for undeclared clients.
-const FULL_ROOM_EQUIPMENT = new Set([
-  "BODYWEIGHT",
-  ...EXERCISE_CATALOG_V2.exercises.flatMap((e) =>
-    (e.equipment_requirements || []).map((r) => String(r.equipment_code).toUpperCase()),
-  ),
-]);
 // When a substitution would repeat an exercise already in the session, use this instead.
 const DUPLICATE_ALTERNATIVES = Object.freeze({
   DUMBBELL_LATERAL_RAISE: "ROTATOR_CUFF_EXTERNAL_ROTATION",
@@ -574,11 +564,10 @@ function resolveRirFloor(exerciseCode, slotCode, isAdvanced, isIntermediate) {
  * dedup, re-dosing) — the upstream structural preflight cannot see exercises
  * the mesocycle itself introduced, so it is not reused here. The forbidden
  * sets are exactly the ones the guards above enforce, so a survivor is a
- * guard miss, not a new medical judgment. Equipment is checked against a
- * declared set wherever one was declared (null = undeclared, unverifiable,
- * skipped — never assumed), mirroring the in-build equipment guard, which
- * now runs for gym clients too (Q5: a declared machines-only gym is not the
- * full room). A failing plan is never fixed up here: violations are reported
+ * guard miss, not a new medical judgment. Equipment is checked against the
+ * available set (bodyweight only where nothing was declared — B17-2 #21
+ * RH-11), mirroring the in-build equipment guard, which now runs for gym
+ * clients too (Q5: a declared machines-only gym is not the full room). A failing plan is never fixed up here: violations are reported
  * and the caller withholds the plan via the existing review mechanism.
  *
  * @param {Array} weeks final mesocycle weeks ({ sessions: [{ exercises: [{ exercise_code }] }] })
@@ -759,12 +748,19 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
   // enforced: a gym client who declared no equipment owns nothing we can assume, so
   // the set is bodyweight only and every other slot is swapped or held for the coach
   // (fail closed, never a full room by assumption). No list at all (direct callers,
-  // legacy) keeps the old leave-as-is behaviour.
+  // legacy) is treated exactly like a declared empty list: bodyweight only. The old
+  // leave-as-is behaviour let an undeclared gym client inherit the full room
+  // (B17-2 #21 RH-11) — the adapter's own full-room default for flat-form gym
+  // clients is untouched, so the live path still fills the list there.
   const equipmentDeclared = Array.isArray(rawIntake?.training?.equipment);
   const declaredEquipment = equipmentDeclared
     ? rawIntake.training.equipment.map((item) => String(item?.equipmentCode || item).toUpperCase())
     : [];
-  const availableEquipment = equipmentDeclared ? new Set([...declaredEquipment, "BODYWEIGHT"]) : null;
+  // B17-2 #21 (RH-11): undeclared is bodyweight only, never null. A null set
+  // skipped every equipment guard below (the guard, the fit re-check and the
+  // final check all key off a Set), so an undeclared gym client was served
+  // the full barbell templates verbatim.
+  const availableEquipment = new Set([...declaredEquipment, "BODYWEIGHT"]);
   const hasDeclaredEquipment = availableEquipment instanceof Set;
   const isHome =
     rawIntake.training?.location === "HOME" ||
@@ -895,15 +891,11 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     }
   }
 
-  // H8: the equipment pool a regression may draw from. Declared equipment
-  // wins; an undeclared home client is assumed to own bodyweight only, and
-  // an undeclared gym client the full room — matching the old leave-as-is
-  // behaviour for direct callers that declare nothing.
-  const regressionEquipment = hasDeclaredEquipment
-    ? availableEquipment
-    : isHome
-      ? new Set(["BODYWEIGHT"])
-      : FULL_ROOM_EQUIPMENT;
+  // H8: the equipment pool a regression may draw from. It is the available
+  // set — and an undeclared client owns bodyweight only (B17-2 #21 RH-11),
+  // home or gym alike, so a regression never reintroduces loaded equipment
+  // the client never said they own.
+  const regressionEquipment = availableEquipment;
 
   // Clinical Guard: Hypertension & Cardiovascular Conditions (ACSM/AHA Guidelines)
   const medical = rawIntake.medical || {};
@@ -1373,10 +1365,9 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
             // own no load at all. A bench dip is the same hazard (it loads
             // the front of the shoulder), so it takes the same branch.
             if (isHome) {
-              // regressionEquipment, not availableEquipment: an undeclared
-              // home client owns bodyweight only (availableEquipment is null
-              // there and exerciseFitsEquipment(null) is always true), so
-              // the kickback must not be served to a client who never said
+              // regressionEquipment, not availableEquipment: both are the
+              // bodyweight-only set for an undeclared client, so the
+              // kickback must not be served to a client who never said
               // they own dumbbells.
               if (exerciseFitsEquipment("DUMBBELL_TRICEPS_KICKBACK", regressionEquipment)) {
                 finalCode = "DUMBBELL_TRICEPS_KICKBACK";

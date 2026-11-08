@@ -9,6 +9,15 @@ import {
 } from "../src/training-engine-v2/index.js";
 import { completeIntake } from "./fixtures/complete-intake.js";
 
+// B17-2 (#21 RH-11): a direct caller that declares no equipment is served
+// bodyweight only now, so the RIR/deload subtests below — which need the
+// full-room gym plan they were written for — declare the full room
+// explicitly in the raw intake instead of relying on the old null path.
+const FULL_ROOM_EQUIPMENT = ["DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "BODYWEIGHT"];
+const fullRoomRawIntake = (experience) => ({
+  training: { location: "GYM", experience, equipment: FULL_ROOM_EQUIPMENT },
+});
+
 test("Training Engine V2 Meso-Cycle Suite", async (t) => {
   const validIntake = completeIntake();
   const evaluationContext = { assessmentDate: "2026-08-16" };
@@ -40,7 +49,7 @@ test("Training Engine V2 Meso-Cycle Suite", async (t) => {
   });
 
   await t.test("beginners never train to failure: week and exercise RIR stay >= 2 outside the deload", () => {
-    const meso = buildTrainingMesoCycle(decision, { experience: "BEGINNER" });
+    const meso = buildTrainingMesoCycle(decision, { experience: "BEGINNER", rawIntake: fullRoomRawIntake("BEGINNER") });
     assert.deepEqual(meso.weeks.map((w) => w.target_rir), [3, 2, 2, 2, 2]);
     for (const week of meso.weeks) {
       for (const session of week.sessions) {
@@ -52,7 +61,7 @@ test("Training Engine V2 Meso-Cycle Suite", async (t) => {
   });
 
   await t.test("heavy primary compounds keep RIR >= 1 even for advanced lifters in the peak week", () => {
-    const meso = buildTrainingMesoCycle(decision, { experience: "ADVANCED" });
+    const meso = buildTrainingMesoCycle(decision, { experience: "ADVANCED", rawIntake: fullRoomRawIntake("ADVANCED") });
     const peak = meso.weeks[3];
     const heavy = peak.sessions.flatMap((s) => s.exercises).filter((e) => /^BARBELL_/.test(e.exercise_code));
     assert.ok(heavy.length > 0);
@@ -63,7 +72,7 @@ test("Training Engine V2 Meso-Cycle Suite", async (t) => {
     // P1-B9: experience is passed explicitly — the old no-experience fallback dosed
     // unknown clients as INTERMEDIATE (audit S23); it now correctly falls back to
     // BEGINNER, whose week 5 defaults to consolidation, not deload.
-    const meso = buildTrainingMesoCycle(decision, { experience: validIntake.training.experience });
+    const meso = buildTrainingMesoCycle(decision, { experience: validIntake.training.experience, rawIntake: fullRoomRawIntake(validIntake.training.experience) });
     const deloadWeek = meso.weeks[4];
 
     for (const session of deloadWeek.sessions) {
