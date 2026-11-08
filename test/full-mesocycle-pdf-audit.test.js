@@ -80,7 +80,14 @@ test('Milestone 11: Full Mesocycle Clinical PDF Audit Suite', async (suite) => {
     // P1-B9: experience is passed explicitly — the old no-experience fallback dosed
     // unknown clients as INTERMEDIATE (audit S23); it now correctly falls back to
     // BEGINNER, whose week 5 defaults to consolidation, not deload.
-    const mesocycle = buildTrainingMesoCycle(decision, { weeksCount: 5, experience: validIntake.training.experience });
+    const mesocycle = buildTrainingMesoCycle(decision, {
+      weeksCount: 5,
+      experience: validIntake.training.experience,
+      // B17-2 (#21 RH-11): an undeclared list is bodyweight only now, and a
+      // held slot carries no target_rir — declare the full room this test
+      // was written for instead of relying on the old null path.
+      rawIntake: { training: { location: "GYM", experience: validIntake.training.experience, equipment: ["DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "BODYWEIGHT"] } },
+    });
 
     assert.equal(mesocycle.weeks.length, 5);
     assert.equal(mesocycle.weeks[0].week_number, 1);

@@ -300,7 +300,13 @@ test('P3-6. Cycle Continuity: 5-week cycle status is ACTIVE then ENDED at day 35
 
 test('P3-7. Published Program Structure: Retains valid schema with sessions, exercises, sets, and RIR', () => {
   const decision = createMockIntakeDecision({ experience: 'INTERMEDIATE', preferredDays: 3 });
-  const mesocycle = buildTrainingMesoCycle(decision, { weeksCount: 5 });
+  // B17-2 (#21 RH-11): an undeclared list is bodyweight only now, and a held
+  // slot carries no sets/RIR — declare the full room this test was written
+  // for instead of relying on the old null path.
+  const mesocycle = buildTrainingMesoCycle(decision, {
+    weeksCount: 5,
+    rawIntake: { training: { location: 'GYM', experience: 'INTERMEDIATE', equipment: ['DUMBBELLS', 'BARBELL_AND_PLATES', 'CABLE_STATION', 'SELECTORIZED_MACHINES', 'BODYWEIGHT'] } },
+  });
 
   assert.equal(mesocycle.weeks.length, 5);
   for (const week of mesocycle.weeks) {
