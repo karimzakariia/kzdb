@@ -833,10 +833,16 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     ...(Array.isArray(rawIntake.injuries_map?.selected_areas) ? rawIntake.injuries_map.selected_areas : []),
     ...(Array.isArray(rawIntake.medical?.injuries) ? rawIntake.medical.injuries : []),
     ...(Array.isArray(intakeDecision.profile?.injuries) ? intakeDecision.profile.injuries : []),
+  // B12-2: the flat form sends "none" as the selected_areas sentinel for
+  // "no injuries". Without this filter it becomes a phantom "NONE" injury
+  // that sets hasInjuries and silently disables the gym compound upgrades
+  // below for direct callers. The intake adapter already filters it on the
+  // live path; this aligns the mesocycle builder with the adapter, the
+  // master engine listOf, and the program controller filters.
   ].map((item) => {
-    if (typeof item === "string") return item.toUpperCase();
-    return String(item?.area || item?.code || item?.location || "").toUpperCase();
-  });
+    if (typeof item === "string") return item.trim().toUpperCase();
+    return String(item?.area || item?.code || item?.location || "").trim().toUpperCase();
+  }).filter((code) => code !== "NONE" && code !== "");
 
   const checkInjury = (areaKeywords, movementKeywords = []) => {
     const matchesConstraint = constraints.some((c) => {
