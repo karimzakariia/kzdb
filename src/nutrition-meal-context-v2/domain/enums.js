@@ -11,4 +11,7 @@ export const ErgonomicPortionCaps = Object.freeze({
   EGG_WHITE_MAX_G: 150,
   WHOLE_EGG_MAX_G: 150, // ~3 eggs
   CHICKEN_BREAST_MAX_G: 200,
+  // B23-32: the smallest real chicken piece on a plate (cooked). A template
+  // anchor below this is a sliver nobody weighs — floor it, never serve it.
+  CHICKEN_BREAST_MIN_G: 50,
 });

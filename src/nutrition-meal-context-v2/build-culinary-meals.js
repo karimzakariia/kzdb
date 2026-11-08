@@ -6,6 +6,7 @@ import { dislikedFoodCodes, applyDislikedNames, expandFoodExclusionCodes } from 
 import { isEquivalentSwap, sharesSwapFamily, isNoSwapFood, NO_SWAP_NOTE_AR } from "../../frontend/src/utils/swapExchangeRules.js";
 import { canonicalMacros } from "../nutrition-food-catalog/canonical-food-table.js";
 import { isLevothyroxineMedicationList } from "../execution-engines/drug-interaction-firewall.js";
+import { ErgonomicPortionCaps } from "./domain/enums.js";
 
 /**
  * Advanced Contextual Culinary Meal Archetype, Dynamic Fat Offset & Extreme Edge-Case Engine
@@ -3844,7 +3845,10 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
         });
 
         // Protein Source: Chicken Breast / Tilapia Fillet / Eggs Omelette (NO BEEF LIVER DAILY)
-        const remP = Math.max(15, targetP - 2 - riceP);
+        // B23-32: the true remainder (no 15 g floor) is what the floored
+        // piece must fit — see the anchor gate at the chicken branch below.
+        const trueRemP = targetP - 2 - riceP;
+        const remP = Math.max(15, trueRemP);
         let protF = 0;
 
         if (isLowBudget && !isFishExcluded && !isGout) {
@@ -3866,7 +3870,26 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
           });
         } else if (!isPoultryExcluded) {
           // Chicken Breast (31% P, 3% F)
-          const chickenGrams = Math.round(remP / 0.31);
+          // B23-32: floor the anchor at 50 g (cooked) and label the protein
+          // from the portion actually served (grams x 0.31), like breakfast
+          // (B10-2) — a remainder-driven label would understate the protein
+          // of the floored portion.
+          // Gate: a 50 g piece carries 16 g protein. When the meal's true
+          // remainder is smaller than that by more than the trim's rounding
+          // slack (3 g), the piece does not fit this meal — the trim cannot
+          // absorb the overshoot (its only protein donor is the chicken
+          // itself, floored), so the meal would run over target. Leave the
+          // anchor unfloored then: the trim -> token-drop -> rescue chain
+          // right-sizes the meal with a different protein, exactly as on
+          // the base head (X14 dinner: true remainder 8 g, rescue beef).
+          // The rule is about chicken pieces served — a meal that carries
+          // no chicken at all does not violate it.
+          const rawGrams = Math.round(remP / 0.31);
+          const flooredGrams = Math.max(CHICKEN_BREAST_MIN_G, rawGrams);
+          const chickenGrams = (Math.round(flooredGrams * 0.31) - trueRemP > TRIM_ROUNDING_G)
+            ? rawGrams
+            : flooredGrams;
+          const chkP = Math.round(chickenGrams * 0.31);
           protF = Math.round(chickenGrams * 0.03);
           items.push({
             food_code: "CHICKEN_BREAST",
@@ -3875,7 +3898,7 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
             category: "PROTEIN",
             portion_g: chickenGrams,
             household_measurement: `${chickenGrams} جم وزن مطبوخ (حجم كف اليد ونصف)`,
-            protein_g: remP,
+            protein_g: chkP,
             carb_g: 0,
             fat_g: protF,
             calories_kcal: Math.round(chickenGrams * 1.65),
@@ -4057,7 +4080,10 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
         }
 
         // Protein Source: Chicken Breast / Cottage Cheese (capped 150g) + Tuna
-        const remP = Math.max(15, targetP - 2 - carbP);
+        // B23-32: the true remainder (no 15 g floor) is what the floored
+        // piece must fit — see the anchor gate at the chicken branch below.
+        const trueRemP = targetP - 2 - carbP;
+        const remP = Math.max(15, trueRemP);
         let protF = 0;
 
         if (isLowBudget && !isDairyExcluded && !isFishExcluded && !isGout && remP >= 45) {
@@ -4098,7 +4124,21 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
           protF = cheeseF + tunaF;
 
         } else if (!isPoultryExcluded) {
-          const chickenGrams = Math.round(remP / 0.31);
+          // B23-32: floor the anchor at 50 g (cooked) and label the protein
+          // from the portion actually served (grams x 0.31), like lunch
+          // and breakfast (B10-2).
+          // Gate (same as lunch): a 50 g piece carries 16 g protein; when
+          // the meal's true remainder is smaller than that by more than the
+          // trim's rounding slack (3 g), the piece does not fit this meal
+          // and the anchor stays unfloored, so the trim -> token-drop ->
+          // rescue chain right-sizes it as on the base head (X14 dinner:
+          // true remainder 8 g, rescue beef).
+          const rawGrams = Math.round(remP / 0.31);
+          const flooredGrams = Math.max(CHICKEN_BREAST_MIN_G, rawGrams);
+          const chickenGrams = (Math.round(flooredGrams * 0.31) - trueRemP > TRIM_ROUNDING_G)
+            ? rawGrams
+            : flooredGrams;
+          const chkP = Math.round(chickenGrams * 0.31);
           protF = Math.round(chickenGrams * 0.03);
           items.push({
             food_code: "CHICKEN_BREAST",
@@ -4107,7 +4147,7 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
             category: "PROTEIN",
             portion_g: chickenGrams,
             household_measurement: `${chickenGrams} جم وزن مطبوخ (حجم كف اليد)`,
-            protein_g: remP,
+            protein_g: chkP,
             carb_g: 0,
             fat_g: protF,
             calories_kcal: Math.round(chickenGrams * 1.65),
@@ -4346,7 +4386,9 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
             secondFood = secondCode ? FOOD_SWAP_DATABASE[secondCode] : null;
           }
         } else {
-          chickenGrams = Math.round(remP / (chickenEntry.protein_per_100g / 100));
+          // B23-32: floor the snack anchor at 50 g (cooked), like lunch and
+          // dinner — a 32 g chicken snack is the same sliver nobody weighs.
+          chickenGrams = Math.max(CHICKEN_BREAST_MIN_G, Math.round(remP / (chickenEntry.protein_per_100g / 100)));
           chickenFat = Math.round((chickenGrams * chickenEntry.fat_per_100g) / 100);
         }
 
@@ -4366,6 +4408,39 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
           carb_g: Math.round((nutGrams * nutFood.carb_per_100g) / 100),
           fat_g: Math.round((nutGrams * nutFood.fat_per_100g) / 100),
         } : { protein_g: 0, carb_g: 0, fat_g: 0 };
+
+        // B23-32 rebalance: the floored chicken carries up to ~6 g more
+        // protein than the remainder it was sized from (50 g x 0.31 = 16 g
+        // against a 10 g remainder). Take that extra protein out of the
+        // nuts — the snack's other protein-bearing item, the same source
+        // the sweet-potato resize below already cuts — and recompute their
+        // macros before the potato is sized from them. The oil top-up at
+        // the end restores the fat the cut nuts no longer carry. When there
+        // are no nuts to cut (kidney-capped), the excess is left for the
+        // trim + day reconciliation, which absorb a few grams.
+        // Threshold: only rebalance when the overshoot exceeds the trim's
+        // rounding slack (3 g). Nuts are ~21% protein, so cutting 1 g of
+        // protein costs ~5 g of nuts (~30 kcal, ~3 g fat) — and a 3 g fat
+        // gap is too small for the oil top-up to restore reliably (its oil
+        // is dropped downstream as a token). C06's snack proved it: a 1 g
+        // overshoot cut the nuts 6 g -> 1 g, the snack fell 422 -> 394 kcal
+        // and its kcal check flipped PASS -> REVIEW. A 1-3 g overshoot is
+        // rounding the trim absorbs; the nuts are only cut for a real one.
+        if (isDairyExcluded && chickenGrams > 0 && nutGrams > 0 && nutFood) {
+          const chickenProtein = Math.round(chickenGrams * (chickenEntry.protein_per_100g / 100));
+          const extraProtein = chickenProtein - remP;
+          if (extraProtein > TRIM_ROUNDING_G) {
+            const nutCutG = Math.min(nutGrams, Math.round(extraProtein / (nutFood.protein_per_100g / 100)));
+            if (nutCutG > 0) {
+              nutGrams -= nutCutG;
+              nutMacros = {
+                protein_g: Math.round((nutGrams * nutFood.protein_per_100g) / 100),
+                carb_g: Math.round((nutGrams * nutFood.carb_per_100g) / 100),
+                fat_g: Math.round((nutGrams * nutFood.fat_per_100g) / 100),
+              };
+            }
+          }
+        }
 
         // Second protein food, sized from the final nuts: what the yogurt
         // and the nuts actually carry, not the first-pass estimate.
@@ -4620,7 +4695,9 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
             category: "PROTEIN",
             portion_g: chickenGrams,
             household_measurement: `${chickenGrams} جم مطبوخ`,
-            protein_g: remP,
+            // B23-32: portion-driven label (grams x density), like lunch,
+            // dinner and breakfast — the floored 50 g carries 16 g, not remP.
+            protein_g: Math.round(chickenGrams * (chickenEntry.protein_per_100g / 100)),
             carb_g: 0,
             fat_g: chickenFat,
             calories_kcal: Math.round((chickenGrams * chickenEntry.kcal_per_100g) / 100),
@@ -5346,6 +5423,12 @@ const TRIM_MAX_SCALE_UP = 2;
 // cap is 165 g because a 3-egg breakfast is exactly 165 g (3 x 55 g) —
 // capping it at 100 g split every normal 2-3 egg breakfast into a second
 // egg dish. The cottage cap is 150 g, the generator's own hard cap.
+// B23-32: the smallest real chicken piece on a plate (cooked, from
+// ErgonomicPortionCaps). A computed anchor below this is floored, never
+// served; the trim below enforces the same floor. Case B post-bariatric
+// mini-meals are exempt (their 20 g bites are a clinical soft-food portion).
+const CHICKEN_BREAST_MIN_G = ErgonomicPortionCaps.CHICKEN_BREAST_MIN_G;
+
 export const PROTEIN_PORTION_CAPS_G = Object.freeze({
   CANNED_TUNA: 120,
   COTTAGE_CHEESE: 150,
@@ -5398,7 +5481,19 @@ export function trimMealsToTarget(meals = []) {
         if (excess <= 0) break;
         const have = Number(item[macro]) || 0;
         const cap = Math.floor(originalMacros[index][macro] / TRIM_MAX_DONOR_CUT) - taken[macro][index];
-        const take = Math.min(excess, cap);
+        let take = Math.min(excess, cap);
+        // B23-32: a chicken anchor is a real portion — never trim it below
+        // the 50 g minimum (cooked). Cap the take so the scaled portion
+        // stays at or above the minimum; a chicken item already at or below
+        // it is not a trim donor at all. The scale is proportional, so the
+        // largest take that keeps the portion is have * (1 - min/portion).
+        if (item.food_code === "CHICKEN_BREAST") {
+          const portion = Number(item.portion_g) || 0;
+          const maxTake = portion > CHICKEN_BREAST_MIN_G
+            ? have * (1 - CHICKEN_BREAST_MIN_G / portion)
+            : 0;
+          take = Math.min(take, Math.floor(maxTake));
+        }
         if (take < 1) continue;
         const factor = (have - take) / have;
         const scaled = trimScaleItem(item, factor);
