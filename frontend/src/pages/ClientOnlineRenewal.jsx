@@ -9,6 +9,7 @@ import {
   User
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
+import { RENEWAL_PRICING_MATRIX, RENEWAL_DEFAULT_PRICE_EGP } from '../config/renewalPricing';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
 
@@ -31,14 +32,15 @@ export default function ClientOnlineRenewal() {
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
 
-  // Default Pricing per package
+  // Renewal prices come from the single shared table (B16-1); the entries
+  // below only translate the page's month keys to the table's preset keys.
   const pricingMap = {
-    4: { MAX: 6000, ELITE: 4500, label: '4 شهور (الباقة الأساسية الكاملة)', days: 120 },
-    2: { MAX: 3500, ELITE: 2800, label: 'شهرين (نصف باقة)', days: 60 },
-    1: { MAX: 2000, ELITE: 1600, label: 'شهر واحد (تجديد شهري)', days: 30 },
+    4: RENEWAL_PRICING_MATRIX['4_MONTHS'],
+    2: RENEWAL_PRICING_MATRIX['2_MONTHS'],
+    1: RENEWAL_PRICING_MATRIX['1_MONTH'],
   };
 
-  const currentPrice = pricingMap[selectedDuration]?.[selectedTier] || 6000;
+  const currentPrice = pricingMap[selectedDuration]?.[selectedTier] || RENEWAL_DEFAULT_PRICE_EGP;
 
   // Auto-fetch client info if code provided
   useEffect(() => {

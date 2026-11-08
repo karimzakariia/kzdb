@@ -8,7 +8,12 @@ import {
   Check
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
+import { RENEWAL_PRICING_MATRIX } from '../../config/renewalPricing';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
+
+// Renewal prices live in the single shared table (B16-1); re-exported here
+// so any existing importer of this module keeps working.
+export { RENEWAL_PRICING_MATRIX };
 
 // مقصود: ثابت أو دالة مشتركة بجوار المكوّن. تحذير Fast Refresh في بيئة التطوير فقط ولا أثر له على الإنتاج.
 // eslint-disable-next-line react/only-export-components
@@ -30,14 +35,6 @@ export const PAYMENT_METHODS = [
   { id: 'CASH', label: 'كاش نقدي' },
   { id: 'OTHER', label: 'طريقة أخرى' },
 ];
-
-// مقصود: ثابت أو دالة مشتركة بجوار المكوّن. تحذير Fast Refresh في بيئة التطوير فقط ولا أثر له على الإنتاج.
-// eslint-disable-next-line react/only-export-components
-export const RENEWAL_PRICING_MATRIX = {
-  '4_MONTHS': { MAX: 6000, ELITE: 4500 },
-  '2_MONTHS': { MAX: 3500, ELITE: 2800 },
-  '1_MONTH': { MAX: 2000, ELITE: 1600 },
-};
 
 function formatArabicDate(isoDateStr) {
   if (!isoDateStr) return '';
@@ -69,7 +66,7 @@ export default function FlexibleRenewalModal({
   const [targetTier, setTargetTier] = useState(currentTier); // MAX | ELITE
   const [customDays, setCustomDays] = useState(120);
   const [startMode, setStartMode] = useState('AFTER_REMAINING'); // AFTER_REMAINING | FROM_TODAY
-  const [amountEgp, setAmountEgp] = useState(6000);
+  const [amountEgp, setAmountEgp] = useState(RENEWAL_PRICING_MATRIX['4_MONTHS'].MAX);
   const [currency, setCurrency] = useState('EGP'); // EGP | SAR | AED | KWD | USD
   const [paymentMethod, setPaymentMethod] = useState('INSTAPAY'); // INSTAPAY | VCASH | BANK | CASH | ONLINE | OTHER
   const [paymentType, _setPaymentType] = useState('FULL'); // FULL | DEPOSIT
@@ -100,7 +97,7 @@ export default function FlexibleRenewalModal({
       setStartMode(cDays > 0 ? 'AFTER_REMAINING' : 'FROM_TODAY');
       const initialTier = String(client.package || client.subscription_package || client.package_tier || '').toUpperCase().includes('MAX') ? 'MAX' : 'ELITE';
       setTargetTier(initialTier);
-      const initialPrice = RENEWAL_PRICING_MATRIX['4_MONTHS']?.[initialTier] || client.price || (initialTier === 'MAX' ? 6000 : 4500);
+      const initialPrice = RENEWAL_PRICING_MATRIX['4_MONTHS']?.[initialTier] || client.price || (initialTier === 'MAX' ? RENEWAL_PRICING_MATRIX['4_MONTHS'].MAX : RENEWAL_PRICING_MATRIX['4_MONTHS'].ELITE);
       setAmountEgp(initialPrice);
     }
   }, [client]);

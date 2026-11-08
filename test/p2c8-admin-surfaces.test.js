@@ -70,7 +70,12 @@ test('P2-C8: evidence pins — intake form hardcoded, join shows no packages, re
   assert.ok(!intakeForm.includes('admin-settings/intake-schema'), 'intake form must not fetch admin schema');
   assert.ok(intakeForm.includes('DEFAULT_MASTER_INTAKE'), 'intake form stays hardcoded');
   assert.ok(!join.includes('admin-settings/packages'), 'join page must not fetch packages');
-  assert.ok(renewal.includes('6000'), 'renewal prices stay hardcoded');
+  // B16-1: renewal prices moved from an inline literal in this page into
+  // the single shared hardcoded table (frontend/src/config/renewalPricing.js).
+  // The pin's intent is unchanged — prices stay fixed in code, never fetched
+  // from admin settings — only the evidence location moved with the dedup.
+  assert.ok(renewal.includes("from '../config/renewalPricing'"), 'renewal prices come from the shared hardcoded table');
+  assert.ok(!renewal.includes('admin-settings'), 'renewal must not fetch prices from admin settings');
   assert.ok(/router\.get\('\/system', requireAuth, requireAdmin/.test(routes), 'system sync stays admin-gated');
 });
 
