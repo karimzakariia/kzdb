@@ -439,10 +439,26 @@ test("S1 item 17: the swap path refuses dairy at breakfast for a levothyroxine c
   );
 });
 
-test("S1 item 17 (filed gap): with no meal context the lock cannot apply, so dairy is allowed", () => {
+// B23-29: the filed gap is CLOSED by decision — a locked client swapping to
+// dairy with no known meal is now refused (fail closed): the meal might be
+// breakfast, and dairy at breakfast must stay 4 hours from the dose. The old
+// "dairy is allowed" pin was the gap itself, not a guard to keep.
+test("S1 item 17 (filed gap, closed by B23-29): with no meal context a locked client's dairy swap is refused", () => {
   assert.equal(
     isSwapFoodSafe("GREEK_YOGURT", SWAP_CONTEXT_LOCKED, null, null),
+    false,
+    "unknown meal: the lock fails closed — dairy is refused until the meal is known",
+  );
+  // The fail-closed rule is dairy-only and lock-only: non-dairy with no
+  // known meal, and dairy with no lock, are both still allowed.
+  assert.equal(
+    isSwapFoodSafe("CHICKEN_BREAST_COOKED", SWAP_CONTEXT_LOCKED, null, null),
     true,
-    "unknown meal: the lock has nothing to attach to (filed — the app must send meal_context)",
+    "unknown meal: non-dairy is untouched by the fail-closed rule",
+  );
+  assert.equal(
+    isSwapFoodSafe("GREEK_YOGURT", { ...SWAP_CONTEXT_LOCKED, isLevothyroxineBreakfastDairyLocked: false }, null, null),
+    true,
+    "unknown meal: dairy stays allowed when the lock is off",
   );
 });

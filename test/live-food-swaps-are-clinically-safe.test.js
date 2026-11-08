@@ -5,6 +5,8 @@ import { getSwapCandidatesHandler, calculateSwapHandler } from "../src/api/contr
 import { User, IntakeSubmission } from "../src/api/models/index.js";
 import sequelize from "../src/api/config/database.js";
 import { isNoSwapFood } from "../frontend/src/utils/swapExchangeRules.js";
+import { isSwapFoodSafe, REGISTRY_TO_PLAN_FOOD } from "../src/api/services/liveFoodSwapSafety.js";
+import { buildAllergenContext } from "../src/nutrition-meal-context-v2/build-culinary-meals.js";
 
 /**
  * The mobile app asks the server for food swaps (swap-candidates, then swap-food). Those endpoints
@@ -116,4 +118,26 @@ test("every food a plan can hold gets swaps, except vegetables and foods with no
     if (codes.length === 0) missing.push(code);
   }
   assert.deepEqual(missing, []);
+});
+
+// B23-16: the oat/fava net in the server swap stage. The refusal alone
+// proves nothing — an unknown code is also refused — so the mapping itself
+// is pinned, plus the no-over-blocking direction.
+test("B23-16: the fava and oat server codes map to their safety subjects by rule", () => {
+  assert.equal(REGISTRY_TO_PLAN_FOOD.FAVA_BEANS, "FOUL_MUDAMMAS");
+  assert.equal(REGISTRY_TO_PLAN_FOOD.ROLLED_OATS_RAW, "ROLLED_OATS");
+});
+
+test("B23-16: fava beans are refused for a favism client, offered to everyone else", () => {
+  const favism = buildAllergenContext({ nutrition: {}, medical: { conditions: [{ conditionCode: "FAVISM_G6PD" }] } });
+  assert.equal(favism.isFavism, true, "the test context must actually carry favism");
+  assert.equal(isSwapFoodSafe("FAVA_BEANS", favism, 150), false);
+  assert.equal(isSwapFoodSafe("FAVA_BEANS", {}, 150), true);
+});
+
+test("B23-16: rolled oats are refused for a celiac client, offered to everyone else", () => {
+  const celiac = buildAllergenContext({ nutrition: {}, medical: { allergies: ["GLUTEN_CELIAC"] } });
+  assert.equal(celiac.isGlutenExcluded, true, "the test context must actually exclude gluten");
+  assert.equal(isSwapFoodSafe("ROLLED_OATS_RAW", celiac, 50), false);
+  assert.equal(isSwapFoodSafe("ROLLED_OATS_RAW", {}, 50), true);
 });

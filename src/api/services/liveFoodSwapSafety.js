@@ -8,6 +8,7 @@
 import {
   buildAllergenContext,
   isFoodClinicallySafe,
+  FOOD_SWAP_DATABASE,
   DIABETIC_POTATO_PORTION_G,
 } from "../../nutrition-meal-context-v2/build-culinary-meals.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engine/adapters/intake-adapter.js";
@@ -78,6 +79,12 @@ export function isSwapFoodSafe(registryCode, context = {}, targetGrams = null, m
     return !(context.isNutsExcluded || context.isFavism || context.isLegumesExcluded);
   }
   const planFood = REGISTRY_TO_PLAN_FOOD[code] || code;
+  // B23-29 fail-closed: a levothyroxine-locked client swapping to dairy
+  // with no known meal is refused — the meal might be breakfast, and dairy
+  // at breakfast must stay 4 hours from the dose. isFoodClinicallySafe
+  // keeps its null-meal behaviour (old callers untouched); only the server
+  // swap layer fails closed.
+  if (mealCategory == null && context.isLevothyroxineBreakfastDairyLocked && FOOD_SWAP_DATABASE[planFood]?.is_dairy) return false;
   if (!isFoodClinicallySafe(planFood, context, mealCategory)) return false;
   // Potatoes stay for a diabetic, in a moderate portion only.
   if (context.isDiabetic && isPotato(planFood) && Number(targetGrams) > DIABETIC_POTATO_PORTION_G) return false;

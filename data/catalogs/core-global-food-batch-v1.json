@@ -732,8 +732,10 @@
       },
       "culinary_code": null,
       "plan_registry_twin": null,
-      "value_for_registry_codes": [],
-      "plan_food_code": null
+      "value_for_registry_codes": [
+        "FAVA_BEANS"
+      ],
+      "plan_food_code": "FOUL_MUDAMMAS"
     },
     {
       "food_code": "RICE_WHITE_LONG_GRAIN_COOKED",
@@ -941,7 +943,8 @@
       "culinary_code": "ROLLED_OATS",
       "plan_registry_twin": "OATS_ROLLED_RAW",
       "value_for_registry_codes": [
-        "OATS_ROLLED_RAW"
+        "OATS_ROLLED_RAW",
+        "ROLLED_OATS_RAW"
       ],
       "plan_food_code": "ROLLED_OATS"
     },

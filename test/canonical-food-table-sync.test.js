@@ -130,6 +130,15 @@ const OLD_SAFETY_MAP = {
   ALMONDS_RAW: "RAW_ALMONDS",
 };
 
+// B23-16: the two safety links the server swap stage needs by rule —
+// FAVA_BEANS judged as the foul dish, ROLLED_OATS_RAW judged as rolled
+// oats. They are deliberate non-identity entries, not drift: without them
+// both codes were refused only by accident (unknown code), never by rule.
+const B23_16_SAFETY_LINKS = {
+  FAVA_BEANS: "FOUL_MUDAMMAS",
+  ROLLED_OATS_RAW: "ROLLED_OATS",
+};
+
 // The old PLAN_FOOD_TO_REGISTRY literal, transcribed once (exact entries + approximations).
 const OLD_PLAN_MAP = {
   EGGS_OMELETTE: "WHOLE_EGG",
@@ -236,11 +245,12 @@ test("live-swap values equal canonical values, including registry and culinary c
 
 test("derived safety and plan maps reproduce the old hand maps exactly", () => {
   const safety = canonicalSafetyMap();
-  for (const [code, planFood] of Object.entries(OLD_SAFETY_MAP)) {
+  const expectedSafety = { ...OLD_SAFETY_MAP, ...B23_16_SAFETY_LINKS };
+  for (const [code, planFood] of Object.entries(expectedSafety)) {
     assert.equal(safety[code], planFood, code);
   }
   for (const [code, planFood] of Object.entries(safety)) {
-    if (!(code in OLD_SAFETY_MAP)) assert.equal(planFood, code, "non-identity extra " + code);
+    if (!(code in expectedSafety)) assert.equal(planFood, code, "non-identity extra " + code);
   }
   assert.deepEqual({ ...PLAN_FOOD_TO_REGISTRY }, OLD_PLAN_MAP);
   assert.equal(REGISTRY_TO_PLAN_FOOD.WHOLE_EGG, "EGGS_OMELETTE");

@@ -1058,10 +1058,17 @@ async function mealCategoryFromClientPlan(userId, registryCode, grams) {
 
 /** The swap registry's meal category for a meal named by the app, or null when none is named. */
 function mealCategoryFromContext(mealContext) {
-  const context = String(mealContext || "").toUpperCase();
-  if (!context) return null;
-  if (context === "BREAKFAST") return "BREAKFAST";
-  if (context === "SNACK") return "SNACK";
+  const raw = String(mealContext || "").trim();
+  if (!raw) return null;
+  const context = raw.toUpperCase();
+  // B23-29: pattern codes (BREAKFAST_SAVORY, BREAKFAST_DAIRY_FRUIT,
+  // BREAKFAST_LEGUME, SNACK_*) and the Arabic breakfast/snack names count
+  // as their meal — the old exact match sent them all to MAIN_MEAL and
+  // the breakfast lock never fired for them.
+  if (context === "BREAKFAST" || context.startsWith("BREAKFAST_")) return "BREAKFAST";
+  if (context === "SNACK" || context.startsWith("SNACK_")) return "SNACK";
+  if (/فطار|إفطار|افطار/.test(raw)) return "BREAKFAST";
+  if (/سناك/.test(raw)) return "SNACK";
   return "MAIN_MEAL";
 }
 
@@ -1206,9 +1213,22 @@ export const calculateSwapHandler = async (req, res) => {
     // P2-C3: the numbers use the food the client actually has (see valueCodeFor).
     // fromCode stays normalized for engine validation and the post-swap meal match.
     const valueCode = valueCodeFor(source_food_code || current_food_code, fromCode);
-    // No meal named: any meal the target food suits (the candidate list was built the same way).
-    const category = meal_category || mealCategoryFromContext(meal_context)
-      || getSmartFoodRegistryItem(toCode)?.meal_categories?.[0] || "MAIN_MEAL";
+    // B23-29: the SOURCE meal from the client's plan wins over what the
+    // request names — the request may name the wrong meal, and the lock must
+    // follow the meal the food actually sits in. The swap is for swapTarget
+    // (a coach swaps for the client_code given), so the plan lookup uses
+    // that client. When no meal is known the safety category stays null so
+    // the server swap layer fails closed for a locked client swapping to
+    // dairy; the engine still gets a concrete category the target suits
+    // (the same fallback the candidates handler uses).
+    const planUserId = swapTarget?.id || req.user?.id;
+    const planCategory = planUserId ? await mealCategoryFromClientPlan(planUserId, fromCode, fromGrams) : null;
+    const namedCategory = meal_category || mealCategoryFromContext(meal_context);
+    const safetyCategory = planCategory || namedCategory || null;
+    const targetRegistryItem = getSmartFoodRegistryItem(toCode);
+    const category = safetyCategory && targetRegistryItem?.meal_categories?.includes(safetyCategory)
+      ? safetyCategory
+      : (targetRegistryItem?.meal_categories?.[0] || "MAIN_MEAL");
 
     // A target the client's restrictions forbid is refused even when sent directly.
     // The context is resolved before computing so the swap engine itself
@@ -1219,7 +1239,7 @@ export const calculateSwapHandler = async (req, res) => {
       current_portion_g: fromGrams,
       target_food_code: toCode,
       meal_category: category,
-      isTargetSafe: (code, grams) => isSwapFoodSafe(code, clinicalContext, grams, category),
+      isTargetSafe: (code, grams) => isSwapFoodSafe(code, clinicalContext, grams, safetyCategory),
     });
     // Portion from the same food data the value check and the plan use (as in swap-candidates),
     // judged on the food the client actually has (P2-C3 valueCode), not its twin.
@@ -1238,7 +1258,7 @@ export const calculateSwapHandler = async (req, res) => {
         }
       : computed;
 
-    if (!isSwapFoodSafe(toCode, clinicalContext, result.target_food.portion_g, category)) {
+    if (!isSwapFoodSafe(toCode, clinicalContext, result.target_food.portion_g, safetyCategory)) {
       return res.status(409).json({ error: "البديل ده مش مناسب لحالتك الصحية أو الحساسية المسجلة", code: "SWAP_NOT_CLINICALLY_SAFE" });
     }
     if (!isLiveSwapEquivalent(valueCode, fromGrams, toCode, result.target_food.portion_g)) {
