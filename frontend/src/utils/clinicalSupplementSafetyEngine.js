@@ -34,7 +34,7 @@ export const SUPPLEMENT_REGISTRY = {
     category: 'STIMULANT',
     contraindicated_conditions: [
       'HYPERTENSION', 'HEART_DISEASE', 'ARRHYTHMIA', 'CORONARY_ARTERY_DISEASE', 
-      'ANXIETY_DISORDER', 'DEPRESSION_ANXIETY', 'PREGNANCY', 'ضغط دم مرتفع', 'قلب', 'حمل'
+      'ANXIETY_DISORDER', 'PANIC_ATTACKS', 'DEPRESSION_ANXIETY', 'PREGNANCY', 'ضغط دم مرتفع', 'قلب', 'حمل'
     ],
     contraindicated_biomarkers: [
       { key: 'systolic_bp', min: 140, reason_ar: 'ضغط الدم الانقباضي أعلى من 140 mmHg' },
