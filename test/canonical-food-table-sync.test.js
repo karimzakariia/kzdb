@@ -56,6 +56,56 @@ const SELECTION_TUPLES = {
   KING_MACKEREL_COOKED: [134, 26.0, 2.56, 0, 0],
   CHICKEN_THIGH_COOKED: [179, 24.84, 8.24, 0, 0],
   SKIM_MILK: [34, 3.37, 0.08, 4.96, 0],
+  // B23-17 growth: 48 single foods, verified 2026-11-08 (USDA FDC,
+  // except karish = Egyptian FCT and kefir = Ciqual — see the source test).
+  SHRIMP_COOKED: [99, 24, 0.28, 0.2, 0],
+  SARDINES_ATLANTIC_CANNED_OIL_DRAINED: [208, 24.6, 11.4, 0, 0],
+  LAMB_LEG_ROASTED_LEAN: [204, 28.35, 9.17, 0, 0],
+  BEEF_LIVER_PAN_FRIED: [175, 26.5, 4.68, 5.16, 0],
+  GOAT_COOKED: [143, 27.1, 3.03, 0, 0],
+  SEA_BASS_COOKED: [124, 23.6, 2.56, 0, 0],
+  WHITE_KIDNEY_BEANS_COOKED: [139, 9.73, 0.35, 25.09, 6.3],
+  RED_KIDNEY_BEANS_COOKED: [127, 8.67, 0.5, 22.8, 7.4],
+  TOFU_RAW: [76, 8.08, 4.78, 1.87, 0.3],
+  BROWN_RICE_COOKED: [123, 2.74, 0.97, 25.58, 1.6],
+  BULGUR_COOKED: [83, 3.08, 0.24, 18.6, 4.5],
+  CORN_YELLOW_COOKED: [96, 3.41, 1.5, 21, 2.4],
+  COUSCOUS_COOKED: [112, 3.79, 0.16, 23.2, 1.4],
+  VERMICELLI_COOKED: [158, 5.8, 0.93, 30.86, 1.8],
+  TOAST_WHITE: [290, 9, 4, 54.5, 2.9],
+  LETTUCE_GREEN_LEAF_RAW: [15, 1.36, 0.15, 2.87, 1.3],
+  SPINACH_RAW: [23, 2.86, 0.39, 3.63, 2.2],
+  BROCCOLI_RAW: [34, 2.82, 0.37, 6.64, 2.6],
+  CAULIFLOWER_RAW: [25, 1.92, 0.28, 4.97, 2],
+  ZUCCHINI_RAW: [17, 1.21, 0.32, 3.11, 1],
+  GREEN_BEANS_RAW: [31, 1.83, 0.22, 6.97, 2.7],
+  PEAS_GREEN_RAW: [81, 5.42, 0.4, 14.4, 5.7],
+  MUSHROOMS_WHITE_RAW: [22, 3.09, 0.34, 3.26, 1],
+  CABBAGE_RAW: [25, 1.28, 0.1, 5.8, 2.5],
+  MANGO_RAW: [60, 0.82, 0.38, 15, 1.6],
+  GRAPES_RED_RAW: [69, 0.72, 0.16, 18.1, 0.9],
+  FIG_RAW: [74, 0.75, 0.3, 19.2, 2.9],
+  POMEGRANATE_RAW: [83, 1.67, 1.17, 18.7, 4],
+  PEACH_RAW: [39, 0.91, 0.25, 9.54, 1.5],
+  PLUM_RAW: [46, 0.7, 0.28, 11.4, 1.4],
+  PEAR_RAW: [57, 0.36, 0.14, 15.2, 3.1],
+  KIWI_RAW: [61, 1.14, 0.52, 14.7, 3],
+  PINEAPPLE_RAW: [50, 0.54, 0.12, 13.1, 1.4],
+  CHERRY_RAW: [63, 1.06, 0.2, 16, 2.1],
+  APRICOT_RAW: [48, 1.4, 0.39, 11.1, 2],
+  MELON_CANTALOUPE_RAW: [34, 0.84, 0.19, 8.16, 0.9],
+  KARISH_CHEESE: [136.39, 19.99, 3.87, 5.4, 0],
+  FETA_CHEESE: [265, 14.2, 21.5, 3.88, 0],
+  CHEDDAR_CHEESE: [408, 23.3, 34, 2.44, 0],
+  MILK_WHOLE: [61, 3.15, 3.25, 4.8, 0],
+  KEFIR: [61, 3.2, 3.4, 4.5, 0],
+  WALNUTS_RAW: [654, 15.2, 65.2, 13.7, 6.7],
+  CASHEWS_RAW: [553, 18.2, 43.8, 30.2, 3.3],
+  PISTACHIOS_RAW: [560, 20.2, 45.3, 27.2, 10.6],
+  HAZELNUTS_RAW: [628, 15, 60.8, 16.7, 9.7],
+  PEANUTS_RAW: [567, 25.8, 49.2, 16.1, 8.5],
+  FLAXSEEDS: [534, 18.3, 42.2, 28.9, 27.3],
+  OLIVES_RIPE_CANNED: [116, 0.84, 10.9, 6.04, 1.6],
 };
 
 // The old REGISTRY_TO_PLAN_FOOD literal, transcribed once for the regression net.
@@ -114,11 +164,11 @@ const OLD_PLAN_MAP = {
   LOW_FAT_MOZZARELLA: "HALLOUMI_LIGHT",
 };
 
-test("canonical table: 29 selection rows keep their exact P1-B7 values", () => {
+test("canonical table: 77 selection rows keep their exact verified values", () => {
   const table = loadCanonicalTable();
-  assert.equal(table.items.length, 29);
-  assert.equal(table.items_count, 29);
-  assert.equal(table.active_items_count, 29);
+  assert.equal(table.items.length, 77);
+  assert.equal(table.items_count, 77);
+  assert.equal(table.active_items_count, 77);
   assert.equal(table.reference_items.length, 47);
   for (const row of table.items) {
     const [kcal, protein, fat, carbs, fiber] = SELECTION_TUPLES[row.food_code];

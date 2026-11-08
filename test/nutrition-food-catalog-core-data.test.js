@@ -58,18 +58,69 @@ const EXPECTED_FOOD_CODES = Object.freeze([
   "KING_MACKEREL_COOKED",
   "CHICKEN_THIGH_COOKED",
   "SKIM_MILK",
+  // B23-17 growth tranche: 48 single foods, verified 2026-11-08 (USDA FDC,
+  // except karish = Egyptian FCT and kefir = Ciqual — see the source test).
+  "SHRIMP_COOKED",
+  "SARDINES_ATLANTIC_CANNED_OIL_DRAINED",
+  "LAMB_LEG_ROASTED_LEAN",
+  "BEEF_LIVER_PAN_FRIED",
+  "GOAT_COOKED",
+  "SEA_BASS_COOKED",
+  "WHITE_KIDNEY_BEANS_COOKED",
+  "RED_KIDNEY_BEANS_COOKED",
+  "TOFU_RAW",
+  "BROWN_RICE_COOKED",
+  "BULGUR_COOKED",
+  "CORN_YELLOW_COOKED",
+  "COUSCOUS_COOKED",
+  "VERMICELLI_COOKED",
+  "TOAST_WHITE",
+  "LETTUCE_GREEN_LEAF_RAW",
+  "SPINACH_RAW",
+  "BROCCOLI_RAW",
+  "CAULIFLOWER_RAW",
+  "ZUCCHINI_RAW",
+  "GREEN_BEANS_RAW",
+  "PEAS_GREEN_RAW",
+  "MUSHROOMS_WHITE_RAW",
+  "CABBAGE_RAW",
+  "MANGO_RAW",
+  "GRAPES_RED_RAW",
+  "FIG_RAW",
+  "POMEGRANATE_RAW",
+  "PEACH_RAW",
+  "PLUM_RAW",
+  "PEAR_RAW",
+  "KIWI_RAW",
+  "PINEAPPLE_RAW",
+  "CHERRY_RAW",
+  "APRICOT_RAW",
+  "MELON_CANTALOUPE_RAW",
+  "KARISH_CHEESE",
+  "FETA_CHEESE",
+  "CHEDDAR_CHEESE",
+  "MILK_WHOLE",
+  "KEFIR",
+  "WALNUTS_RAW",
+  "CASHEWS_RAW",
+  "PISTACHIOS_RAW",
+  "HAZELNUTS_RAW",
+  "PEANUTS_RAW",
+  "FLAXSEEDS",
+  "OLIVES_RIPE_CANNED",
 ]);
 
 const EXPECTED_CLASS_COUNTS = Object.freeze({
-  // P1-B7: +4 animal proteins, +1 dairy protein.
-  ANIMAL_PROTEIN: 7,
+  // B23-17: +6 animal proteins, +5 dairy proteins, +3 legumes, +6 starches,
+  // +12 fruits, +9 vegetables, +7 added fats (nuts/seeds/olives).
+  ANIMAL_PROTEIN: 13,
   EGG: 2,
-  DAIRY_PROTEIN: 4,
-  LEGUME: 3,
-  STARCH: 5,
-  FRUIT: 3,
-  NON_STARCH_VEGETABLE: 3,
-  ADDED_FAT: 2,
+  DAIRY_PROTEIN: 9,
+  LEGUME: 6,
+  STARCH: 11,
+  FRUIT: 15,
+  NON_STARCH_VEGETABLE: 12,
+  ADDED_FAT: 9,
 });
 
 const EXPECTED_MARKETS = Object.freeze(["EG", "SA", "KW", "BH", "QA", "AE"]);
@@ -149,7 +200,6 @@ const EXPECTED_NUTRITION = Object.freeze({
   FAVA_BEANS_MATURE_COOKED: [110, 7.6, 0.4, 19.65, 5.4],
   RICE_WHITE_LONG_GRAIN_COOKED: [130, 2.69, 0.28, 28.17, 0.4],
   POTATO_BOILED_WITHOUT_SKIN: [86, 1.71, 0.1, 20.01, 1.8],
-  // P1-B7: rounded to <= 2 decimals (was 378.866123 / 13.49645 / 68.65755).
   OATS_ROLLED_DRY: [378.87, 13.5, 5.89, 68.66, 10.42],
   BREAD_WHOLE_WHEAT: [252, 12.45, 3.5, 42.71, 6],
   PASTA_SPAGHETTI_COOKED: [157, 5.76, 0.92, 30.7, 1.8],
@@ -158,16 +208,64 @@ const EXPECTED_NUTRITION = Object.freeze({
   ORANGE_RAW: [47, 0.94, 0.12, 11.75, 2.4],
   TOMATO_RED_RAW: [18, 0.88, 0.2, 3.89, 1.2],
   CUCUMBER_WITH_PEEL_RAW: [15, 0.65, 0.11, 3.63, 0.5],
-  // P1-B7: rounded to <= 2 decimals (was 44.978589 / 0.94125 / 0.3506 / 10.26755 / 3.095).
   CARROT_RAW: [44.98, 0.94, 0.35, 10.27, 3.1],
   OLIVE_OIL: [884, 0, 100, 0, 0],
   SUNFLOWER_OIL: [884, 0, 100, 0, 0],
   // P1-B7 growth: [kcal, protein, fat, carbs, fiber] per 100g, USDA SR Legacy.
   SALMON_ATLANTIC_COOKED: [206, 22.1, 12.35, 0, 0],
   TILAPIA_COOKED: [128, 26.15, 2.65, 0, 0],
-  KING_MACKEREL_COOKED: [134, 26.0, 2.56, 0, 0],
+  KING_MACKEREL_COOKED: [134, 26, 2.56, 0, 0],
   CHICKEN_THIGH_COOKED: [179, 24.84, 8.24, 0, 0],
   SKIM_MILK: [34, 3.37, 0.08, 4.96, 0],
+  // B23-17 growth: [kcal, protein, fat, carbs, fiber] per 100g, verified 2026-11-08.
+  SHRIMP_COOKED: [99, 24, 0.28, 0.2, 0],
+  SARDINES_ATLANTIC_CANNED_OIL_DRAINED: [208, 24.6, 11.4, 0, 0],
+  LAMB_LEG_ROASTED_LEAN: [204, 28.35, 9.17, 0, 0],
+  BEEF_LIVER_PAN_FRIED: [175, 26.5, 4.68, 5.16, 0],
+  GOAT_COOKED: [143, 27.1, 3.03, 0, 0],
+  SEA_BASS_COOKED: [124, 23.6, 2.56, 0, 0],
+  WHITE_KIDNEY_BEANS_COOKED: [139, 9.73, 0.35, 25.09, 6.3],
+  RED_KIDNEY_BEANS_COOKED: [127, 8.67, 0.5, 22.8, 7.4],
+  TOFU_RAW: [76, 8.08, 4.78, 1.87, 0.3],
+  BROWN_RICE_COOKED: [123, 2.74, 0.97, 25.58, 1.6],
+  BULGUR_COOKED: [83, 3.08, 0.24, 18.6, 4.5],
+  CORN_YELLOW_COOKED: [96, 3.41, 1.5, 21, 2.4],
+  COUSCOUS_COOKED: [112, 3.79, 0.16, 23.2, 1.4],
+  VERMICELLI_COOKED: [158, 5.8, 0.93, 30.86, 1.8],
+  TOAST_WHITE: [290, 9, 4, 54.5, 2.9],
+  LETTUCE_GREEN_LEAF_RAW: [15, 1.36, 0.15, 2.87, 1.3],
+  SPINACH_RAW: [23, 2.86, 0.39, 3.63, 2.2],
+  BROCCOLI_RAW: [34, 2.82, 0.37, 6.64, 2.6],
+  CAULIFLOWER_RAW: [25, 1.92, 0.28, 4.97, 2],
+  ZUCCHINI_RAW: [17, 1.21, 0.32, 3.11, 1],
+  GREEN_BEANS_RAW: [31, 1.83, 0.22, 6.97, 2.7],
+  PEAS_GREEN_RAW: [81, 5.42, 0.4, 14.4, 5.7],
+  MUSHROOMS_WHITE_RAW: [22, 3.09, 0.34, 3.26, 1],
+  CABBAGE_RAW: [25, 1.28, 0.1, 5.8, 2.5],
+  MANGO_RAW: [60, 0.82, 0.38, 15, 1.6],
+  GRAPES_RED_RAW: [69, 0.72, 0.16, 18.1, 0.9],
+  FIG_RAW: [74, 0.75, 0.3, 19.2, 2.9],
+  POMEGRANATE_RAW: [83, 1.67, 1.17, 18.7, 4],
+  PEACH_RAW: [39, 0.91, 0.25, 9.54, 1.5],
+  PLUM_RAW: [46, 0.7, 0.28, 11.4, 1.4],
+  PEAR_RAW: [57, 0.36, 0.14, 15.2, 3.1],
+  KIWI_RAW: [61, 1.14, 0.52, 14.7, 3],
+  PINEAPPLE_RAW: [50, 0.54, 0.12, 13.1, 1.4],
+  CHERRY_RAW: [63, 1.06, 0.2, 16, 2.1],
+  APRICOT_RAW: [48, 1.4, 0.39, 11.1, 2],
+  MELON_CANTALOUPE_RAW: [34, 0.84, 0.19, 8.16, 0.9],
+  KARISH_CHEESE: [136.39, 19.99, 3.87, 5.4, 0],
+  FETA_CHEESE: [265, 14.2, 21.5, 3.88, 0],
+  CHEDDAR_CHEESE: [408, 23.3, 34, 2.44, 0],
+  MILK_WHOLE: [61, 3.15, 3.25, 4.8, 0],
+  KEFIR: [61, 3.2, 3.4, 4.5, 0],
+  WALNUTS_RAW: [654, 15.2, 65.2, 13.7, 6.7],
+  CASHEWS_RAW: [553, 18.2, 43.8, 30.2, 3.3],
+  PISTACHIOS_RAW: [560, 20.2, 45.3, 27.2, 10.6],
+  HAZELNUTS_RAW: [628, 15, 60.8, 16.7, 9.7],
+  PEANUTS_RAW: [567, 25.8, 49.2, 16.1, 8.5],
+  FLAXSEEDS: [534, 18.3, 42.2, 28.9, 27.3],
+  OLIVES_RIPE_CANNED: [116, 0.84, 10.9, 6.04, 1.6],
 });
 
 const EXPECTED_PORTIONS = Object.freeze({
@@ -201,6 +299,55 @@ const EXPECTED_PORTIONS = Object.freeze({
   KING_MACKEREL_COOKED: [50, 250, 10, 150],
   CHICKEN_THIGH_COOKED: [50, 250, 10, 150],
   SKIM_MILK: [100, 400, 25, 200],
+  // B23-17 growth: cooked proteins/legumes/starches mirror their class precedents.
+  SHRIMP_COOKED: [50, 250, 10, 150],
+  SARDINES_ATLANTIC_CANNED_OIL_DRAINED: [50, 200, 10, 100],
+  LAMB_LEG_ROASTED_LEAN: [50, 250, 10, 150],
+  BEEF_LIVER_PAN_FRIED: [50, 250, 10, 150],
+  GOAT_COOKED: [50, 250, 10, 150],
+  SEA_BASS_COOKED: [50, 250, 10, 150],
+  WHITE_KIDNEY_BEANS_COOKED: [50, 350, 25, 150],
+  RED_KIDNEY_BEANS_COOKED: [50, 350, 25, 150],
+  TOFU_RAW: [50, 350, 25, 150],
+  BROWN_RICE_COOKED: [50, 400, 25, 200],
+  BULGUR_COOKED: [50, 400, 25, 200],
+  CORN_YELLOW_COOKED: [50, 300, 25, 150],
+  COUSCOUS_COOKED: [50, 400, 25, 200],
+  VERMICELLI_COOKED: [50, 400, 25, 200],
+  TOAST_WHITE: [25, 200, 25, 50],
+  LETTUCE_GREEN_LEAF_RAW: [50, 400, 25, 150],
+  SPINACH_RAW: [50, 400, 25, 150],
+  BROCCOLI_RAW: [50, 400, 25, 150],
+  CAULIFLOWER_RAW: [50, 400, 25, 150],
+  ZUCCHINI_RAW: [50, 400, 25, 150],
+  GREEN_BEANS_RAW: [50, 400, 25, 150],
+  PEAS_GREEN_RAW: [50, 400, 25, 150],
+  MUSHROOMS_WHITE_RAW: [50, 400, 25, 150],
+  CABBAGE_RAW: [50, 400, 25, 150],
+  MANGO_RAW: [50, 300, 10, 150],
+  GRAPES_RED_RAW: [50, 300, 10, 150],
+  FIG_RAW: [50, 300, 10, 150],
+  POMEGRANATE_RAW: [50, 300, 10, 150],
+  PEACH_RAW: [50, 300, 10, 150],
+  PLUM_RAW: [50, 300, 10, 150],
+  PEAR_RAW: [50, 300, 10, 150],
+  KIWI_RAW: [50, 300, 10, 150],
+  PINEAPPLE_RAW: [50, 300, 10, 150],
+  CHERRY_RAW: [50, 300, 10, 150],
+  APRICOT_RAW: [50, 300, 10, 150],
+  MELON_CANTALOUPE_RAW: [50, 300, 10, 150],
+  KARISH_CHEESE: [50, 300, 25, 150],
+  FETA_CHEESE: [50, 300, 25, 150],
+  CHEDDAR_CHEESE: [50, 300, 25, 150],
+  MILK_WHOLE: [100, 400, 25, 200],
+  KEFIR: [100, 400, 25, 200],
+  WALNUTS_RAW: [5, 40, 5, 10],
+  CASHEWS_RAW: [5, 40, 5, 10],
+  PISTACHIOS_RAW: [5, 40, 5, 10],
+  HAZELNUTS_RAW: [5, 40, 5, 10],
+  PEANUTS_RAW: [5, 40, 5, 10],
+  FLAXSEEDS: [5, 40, 5, 10],
+  OLIVES_RIPE_CANNED: [10, 100, 10, 30],
 });
 
 const EXPECTED_SOURCES = Object.freeze({
@@ -234,50 +381,167 @@ const EXPECTED_SOURCES = Object.freeze({
   KING_MACKEREL_COOKED: [174236, "SR_LEGACY", "Fish, mackerel, king, cooked, dry heat", 1008, 1079],
   CHICKEN_THIGH_COOKED: [172388, "SR_LEGACY", "Chicken, broilers or fryers, thigh, meat only, cooked, roasted", 1008, 1079],
   SKIM_MILK: [171269, "SR_LEGACY", "Milk, nonfat, fluid, with added vitamin A and vitamin D (fat free or skim)", 1008, 1079],
+  // B23-17 growth: verified 2026-11-08. Karish and kefir are NOT here —
+  // they carry non-FDC references (see NON_FDC_SOURCES below).
+  SHRIMP_COOKED: [175180, "SR_LEGACY", "Crustaceans, shrimp, cooked", 1008, 1079],
+  SARDINES_ATLANTIC_CANNED_OIL_DRAINED: [175139, "SR_LEGACY", "Fish, sardine, Atlantic, canned in oil, drained solids with bone", 1008, 1079],
+  LAMB_LEG_ROASTED_LEAN: [174318, "SR_LEGACY", "Lamb, leg, sirloin half, separable lean only, trimmed to 1/4\" fat, choice, cooked, roasted", 1008, 1079],
+  BEEF_LIVER_PAN_FRIED: [168627, "SR_LEGACY", "Beef, variety meats and by-products, liver, cooked, pan-fried", 1008, 1079],
+  GOAT_COOKED: [175304, "SR_LEGACY", "Game meat, goat, cooked, roasted", 1008, 1079],
+  SEA_BASS_COOKED: [173694, "SR_LEGACY", "Fish, sea bass, mixed species, cooked, dry heat", 1008, 1079],
+  WHITE_KIDNEY_BEANS_COOKED: [175203, "SR_LEGACY", "Beans, white, mature seeds, cooked, boiled, without salt", 1008, 1079],
+  RED_KIDNEY_BEANS_COOKED: [175194, "SR_LEGACY", "Beans, kidney, red, mature seeds, cooked, boiled, without salt", 1008, 1079],
+  TOFU_RAW: [172476, "SR_LEGACY", "Tofu, raw, regular, prepared with calcium sulfate", 1008, 1079],
+  BROWN_RICE_COOKED: [169704, "SR_LEGACY", "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)", 1008, 1079],
+  BULGUR_COOKED: [170287, "SR_LEGACY", "Bulgur, cooked", 1008, 1079],
+  CORN_YELLOW_COOKED: [169999, "SR_LEGACY", "Corn, sweet, yellow, cooked, boiled, drained, without salt", 1008, 1079],
+  COUSCOUS_COOKED: [169700, "SR_LEGACY", "Couscous, cooked", 1008, 1079],
+  VERMICELLI_COOKED: [169737, "SR_LEGACY", "Pasta, cooked, enriched, without added salt", 1008, 1079],
+  TOAST_WHITE: [174925, "SR_LEGACY", "Bread, white, commercially prepared, toasted", 1008, 1079],
+  LETTUCE_GREEN_LEAF_RAW: [169249, "SR_LEGACY", "Lettuce, green leaf, raw", 1008, 1079],
+  SPINACH_RAW: [168462, "SR_LEGACY", "Spinach, raw", 1008, 1079],
+  BROCCOLI_RAW: [170379, "SR_LEGACY", "Broccoli, raw", 1008, 1079],
+  CAULIFLOWER_RAW: [169986, "SR_LEGACY", "Cauliflower, raw", 1008, 1079],
+  ZUCCHINI_RAW: [169291, "SR_LEGACY", "Squash, summer, zucchini, includes skin, raw", 1008, 1079],
+  GREEN_BEANS_RAW: [169961, "SR_LEGACY", "Beans, snap, green, raw", 1008, 1079],
+  PEAS_GREEN_RAW: [170419, "SR_LEGACY", "Peas, green, raw", 1008, 1079],
+  MUSHROOMS_WHITE_RAW: [169251, "SR_LEGACY", "Mushrooms, white, raw", 1008, 1079],
+  CABBAGE_RAW: [169975, "SR_LEGACY", "Cabbage, raw", 1008, 1079],
+  MANGO_RAW: [169910, "SR_LEGACY", "Mangos, raw", 1008, 1079],
+  GRAPES_RED_RAW: [174683, "SR_LEGACY", "Grapes, red or green (European type, such as Thompson seedless), raw", 1008, 1079],
+  FIG_RAW: [173021, "SR_LEGACY", "Figs, raw", 1008, 1079],
+  POMEGRANATE_RAW: [169134, "SR_LEGACY", "Pomegranates, raw", 1008, 1079],
+  PEACH_RAW: [169928, "SR_LEGACY", "Peaches, yellow, raw", 1008, 1079],
+  PLUM_RAW: [169949, "SR_LEGACY", "Plums, raw", 1008, 1079],
+  PEAR_RAW: [169118, "SR_LEGACY", "Pears, raw", 1008, 1079],
+  KIWI_RAW: [168153, "SR_LEGACY", "Kiwifruit, green, raw", 1008, 1079],
+  PINEAPPLE_RAW: [169124, "SR_LEGACY", "Pineapple, raw, all varieties", 1008, 1079],
+  CHERRY_RAW: [171719, "SR_LEGACY", "Cherries, sweet, raw", 1008, 1079],
+  APRICOT_RAW: [171697, "SR_LEGACY", "Apricots, raw", 1008, 1079],
+  MELON_CANTALOUPE_RAW: [169092, "SR_LEGACY", "Melons, cantaloupe, raw", 1008, 1079],
+  FETA_CHEESE: [173420, "SR_LEGACY", "Cheese, feta", 1008, 1079],
+  CHEDDAR_CHEESE: [328637, "FOUNDATION_FOOD", "Cheese, cheddar", 2048, 2033],
+  MILK_WHOLE: [171265, "SR_LEGACY", "Milk, whole, 3.25% milkfat, with added vitamin D", 1008, 1079],
+  WALNUTS_RAW: [170187, "SR_LEGACY", "Nuts, walnuts, english", 1008, 1079],
+  CASHEWS_RAW: [170162, "SR_LEGACY", "Nuts, cashew nuts, raw", 1008, 1079],
+  PISTACHIOS_RAW: [170184, "SR_LEGACY", "Nuts, pistachio nuts, raw", 1008, 1079],
+  HAZELNUTS_RAW: [170581, "SR_LEGACY", "Nuts, hazelnuts or filberts", 1008, 1079],
+  PEANUTS_RAW: [172430, "SR_LEGACY", "Peanuts, all types, raw", 1008, 1079],
+  FLAXSEEDS: [169414, "SR_LEGACY", "Seeds, flaxseed", 1008, 1079],
+  OLIVES_RIPE_CANNED: [169094, "SR_LEGACY", "Olives, ripe, canned (small-extra large)", 1008, 1079],
 });
 
+// B23-17 documented non-FDC sources (coordinator Q4): the catalog's only two
+// items whose source is not a USDA FDC record. Karish has no USDA entry;
+// generic kefir exists in no USDA dataset (only branded LIFEWAY low-fat).
+const NON_FDC_SOURCES = Object.freeze({
+  KARISH_CHEESE: "EGYPTIAN_FCT:Kareish cheese | TABLE:1 | Ghada et al. 2004, Egypt J Hosp Med 17(1):44-57 (NNI, 200 market samples)",
+  KEFIR: "CIQUAL:Kefir, plain | ANSES Ciqual food composition table (generic plain kefir; no generic USDA record exists)",
+});
+
+// B23-17: the two items above, by code — every FDC-pattern assertion in this
+// file skips them (they have no FDC id, data type, or nutrient ids).
+const NON_FDC_SOURCE_CODES = new Set(Object.keys(NON_FDC_SOURCES));
+
+
 const EXPECTED_TAGS = Object.freeze({
-  CHICKEN_BREAST_ROASTED_SKINLESS: [["CHICKEN", "POULTRY"], [], []],
-  TUNA_LIGHT_CANNED_WATER_DRAINED: [["TUNA", "FISH"], ["FISH"], []],
-  BEEF_GROUND_90_LEAN_COOKED: [["BEEF", "RED_MEAT"], [], []],
-  EGG_WHOLE_HARD_BOILED: [["EGG", "WHOLE_EGG"], ["EGG"], []],
-  EGG_WHITE_COOKED: [["EGG", "EGG_WHITE"], ["EGG"], []],
-  YOGURT_PLAIN_LOW_FAT: [["YOGURT", "DAIRY"], ["MILK"], ["LACTOSE"]],
-  GREEK_YOGURT_PLAIN_NONFAT: [["GREEK_YOGURT", "DAIRY"], ["MILK"], ["LACTOSE"]],
-  COTTAGE_CHEESE_LOW_FAT_2_PERCENT: [["COTTAGE_CHEESE", "DAIRY"], ["MILK"], ["LACTOSE"]],
-  LENTILS_MATURE_COOKED: [["LENTILS", "LEGUME"], [], []],
-  CHICKPEAS_MATURE_COOKED: [["CHICKPEAS", "LEGUME"], [], []],
-  FAVA_BEANS_MATURE_COOKED: [["FAVA_BEANS", "LEGUME"], ["FAVISM_G6PD", "G6PD_FAVISM"], []],
-  RICE_WHITE_LONG_GRAIN_COOKED: [["RICE", "GRAIN"], [], []],
-  POTATO_BOILED_WITHOUT_SKIN: [["POTATO", "TUBER"], [], []],
-  OATS_ROLLED_DRY: [["OATS", "GRAIN"], ["GLUTEN"], ["GLUTEN"]],
-  BREAD_WHOLE_WHEAT: [["WHOLE_WHEAT_BREAD", "BREAD", "WHEAT"], ["WHEAT"], ["GLUTEN"]],
-  PASTA_SPAGHETTI_COOKED: [["PASTA", "WHEAT"], ["WHEAT"], ["GLUTEN"]],
+  CHICKEN_BREAST_ROASTED_SKINLESS: [["CHICKEN","POULTRY"], [], []],
+  TUNA_LIGHT_CANNED_WATER_DRAINED: [["TUNA","FISH"], ["FISH"], []],
+  BEEF_GROUND_90_LEAN_COOKED: [["BEEF","RED_MEAT"], [], []],
+  EGG_WHOLE_HARD_BOILED: [["EGG","WHOLE_EGG"], ["EGG"], []],
+  EGG_WHITE_COOKED: [["EGG","EGG_WHITE"], ["EGG"], []],
+  YOGURT_PLAIN_LOW_FAT: [["YOGURT","DAIRY"], ["MILK"], ["LACTOSE"]],
+  GREEK_YOGURT_PLAIN_NONFAT: [["GREEK_YOGURT","DAIRY"], ["MILK"], ["LACTOSE"]],
+  COTTAGE_CHEESE_LOW_FAT_2_PERCENT: [["COTTAGE_CHEESE","DAIRY"], ["MILK"], ["LACTOSE"]],
+  LENTILS_MATURE_COOKED: [["LENTILS","LEGUME"], [], []],
+  CHICKPEAS_MATURE_COOKED: [["CHICKPEAS","LEGUME"], [], []],
+  FAVA_BEANS_MATURE_COOKED: [["FAVA_BEANS","LEGUME"], ["FAVISM_G6PD","G6PD_FAVISM"], []],
+  RICE_WHITE_LONG_GRAIN_COOKED: [["RICE","GRAIN"], [], []],
+  POTATO_BOILED_WITHOUT_SKIN: [["POTATO","TUBER"], [], []],
+  OATS_ROLLED_DRY: [["OATS","GRAIN"], ["GLUTEN"], ["GLUTEN"]],
+  BREAD_WHOLE_WHEAT: [["WHOLE_WHEAT_BREAD","BREAD","WHEAT"], ["WHEAT"], ["GLUTEN"]],
+  PASTA_SPAGHETTI_COOKED: [["PASTA","WHEAT"], ["WHEAT"], ["GLUTEN"]],
   BANANA_RAW: [["BANANA"], [], []],
   APPLE_RAW_WITH_SKIN: [["APPLE"], [], []],
   ORANGE_RAW: [["ORANGE"], [], []],
   TOMATO_RED_RAW: [["TOMATO"], [], []],
   CUCUMBER_WITH_PEEL_RAW: [["CUCUMBER"], [], []],
   CARROT_RAW: [["CARROT"], [], []],
-  OLIVE_OIL: [["OLIVE_OIL", "OIL"], [], []],
-  SUNFLOWER_OIL: [["SUNFLOWER_OIL", "OIL"], [], []],
+  OLIVE_OIL: [["OLIVE_OIL","OIL"], [], []],
+  SUNFLOWER_OIL: [["SUNFLOWER_OIL","OIL"], [], []],
   // P1-B7 growth: fish carry the FISH allergen; skim milk carries MILK/LACTOSE like yogurt.
-  SALMON_ATLANTIC_COOKED: [["SALMON", "FISH"], ["FISH"], []],
-  TILAPIA_COOKED: [["TILAPIA", "FISH"], ["FISH"], []],
-  KING_MACKEREL_COOKED: [["MACKEREL", "FISH"], ["FISH"], []],
-  CHICKEN_THIGH_COOKED: [["CHICKEN", "POULTRY"], [], []],
-  SKIM_MILK: [["MILK", "DAIRY"], ["MILK"], ["LACTOSE"]],
+  SALMON_ATLANTIC_COOKED: [["SALMON","FISH"], ["FISH"], []],
+  TILAPIA_COOKED: [["TILAPIA","FISH"], ["FISH"], []],
+  KING_MACKEREL_COOKED: [["MACKEREL","FISH"], ["FISH"], []],
+  CHICKEN_THIGH_COOKED: [["CHICKEN","POULTRY"], [], []],
+  SKIM_MILK: [["MILK","DAIRY"], ["MILK"], ["LACTOSE"]],
+  // B23-17 growth: allergen tags use exactly the intake form's vocabulary
+  // (FISH for shrimp/sardines/sea bass; TREE_NUT singular; PEANUT; LEGUMES for soy).
+  // Tree nuts carry BOTH TREE_NUT and TREE_NUTS: the adapter's canonical
+  // substance is singular, but raw allergy strings pass through verbatim as
+  // plural (the old catalog's spelling) — with only the singular, cashews
+  // and pistachios reached tree-nut-allergic L25 in the census.
+  SHRIMP_COOKED: [["SHRIMP","SHELLFISH","FISH"], ["FISH"], []],
+  SARDINES_ATLANTIC_CANNED_OIL_DRAINED: [["SARDINES","FISH"], ["FISH"], []],
+  LAMB_LEG_ROASTED_LEAN: [["LAMB","RED_MEAT"], [], []],
+  BEEF_LIVER_PAN_FRIED: [["LIVER","OFFAL","BEEF","RED_MEAT"], [], []],
+  GOAT_COOKED: [["GOAT","RED_MEAT"], [], []],
+  SEA_BASS_COOKED: [["SEA_BASS","FISH"], ["FISH"], []],
+  WHITE_KIDNEY_BEANS_COOKED: [["WHITE_KIDNEY_BEANS","LEGUME"], [], []],
+  RED_KIDNEY_BEANS_COOKED: [["RED_KIDNEY_BEANS","LEGUME"], [], []],
+  TOFU_RAW: [["TOFU","SOY"], ["LEGUMES"], []],
+  BROWN_RICE_COOKED: [["BROWN_RICE","GRAIN"], [], []],
+  BULGUR_COOKED: [["BULGUR","WHEAT"], ["WHEAT"], ["GLUTEN"]],
+  CORN_YELLOW_COOKED: [["CORN","GRAIN"], [], []],
+  COUSCOUS_COOKED: [["COUSCOUS","WHEAT"], ["WHEAT"], ["GLUTEN"]],
+  VERMICELLI_COOKED: [["VERMICELLI","WHEAT"], ["WHEAT"], ["GLUTEN"]],
+  TOAST_WHITE: [["WHITE_TOAST","BREAD","WHEAT"], ["WHEAT"], ["GLUTEN"]],
+  LETTUCE_GREEN_LEAF_RAW: [["LETTUCE"], [], []],
+  SPINACH_RAW: [["SPINACH"], [], []],
+  BROCCOLI_RAW: [["BROCCOLI"], [], []],
+  CAULIFLOWER_RAW: [["CAULIFLOWER"], [], []],
+  ZUCCHINI_RAW: [["ZUCCHINI"], [], []],
+  GREEN_BEANS_RAW: [["GREEN_BEANS"], [], []],
+  PEAS_GREEN_RAW: [["PEAS"], [], []],
+  MUSHROOMS_WHITE_RAW: [["MUSHROOMS"], [], []],
+  CABBAGE_RAW: [["CABBAGE"], [], []],
+  MANGO_RAW: [["MANGO"], [], []],
+  GRAPES_RED_RAW: [["GRAPES"], [], []],
+  FIG_RAW: [["FIG"], [], []],
+  POMEGRANATE_RAW: [["POMEGRANATE"], [], []],
+  PEACH_RAW: [["PEACH"], [], []],
+  PLUM_RAW: [["PLUM"], [], []],
+  PEAR_RAW: [["PEAR"], [], []],
+  KIWI_RAW: [["KIWI"], [], []],
+  PINEAPPLE_RAW: [["PINEAPPLE"], [], []],
+  CHERRY_RAW: [["CHERRY"], [], []],
+  APRICOT_RAW: [["APRICOT"], [], []],
+  MELON_CANTALOUPE_RAW: [["MELON"], [], []],
+  KARISH_CHEESE: [["KARISH_CHEESE","DAIRY"], ["MILK"], ["LACTOSE"]],
+  FETA_CHEESE: [["FETA","DAIRY"], ["MILK"], ["LACTOSE"]],
+  CHEDDAR_CHEESE: [["CHEDDAR","DAIRY"], ["MILK"], ["LACTOSE"]],
+  MILK_WHOLE: [["MILK","DAIRY"], ["MILK"], ["LACTOSE"]],
+  KEFIR: [["KEFIR","DAIRY"], ["MILK"], ["LACTOSE"]],
+  WALNUTS_RAW: [["WALNUTS","TREE_NUT"], ["TREE_NUT","TREE_NUTS"], []],
+  CASHEWS_RAW: [["CASHEWS","TREE_NUT"], ["TREE_NUT","TREE_NUTS"], []],
+  PISTACHIOS_RAW: [["PISTACHIOS","TREE_NUT"], ["TREE_NUT","TREE_NUTS"], []],
+  HAZELNUTS_RAW: [["HAZELNUTS","TREE_NUT"], ["TREE_NUT","TREE_NUTS"], []],
+  PEANUTS_RAW: [["PEANUTS"], ["PEANUT"], []],
+  FLAXSEEDS: [["FLAXSEEDS","SEEDS"], [], []],
+  OLIVES_RIPE_CANNED: [["OLIVES","OLIVE"], [], []],
 });
 
 const EXPECTED_SWAP_GROUPS = Object.freeze([
-  ["BREAKFAST_STARCHES", "STARCH", ["BREAD_WHOLE_WHEAT", "OATS_ROLLED_DRY"]],
-  ["COOKED_LEGUMES", "LEGUME", ["CHICKPEAS_MATURE_COOKED", "FAVA_BEANS_MATURE_COOKED", "LENTILS_MATURE_COOKED"]],
-  ["COOKED_STARCHES", "STARCH", ["PASTA_SPAGHETTI_COOKED", "POTATO_BOILED_WITHOUT_SKIN", "RICE_WHITE_LONG_GRAIN_COOKED"]],
-  ["COOKING_OILS", "ADDED_FAT", ["OLIVE_OIL", "SUNFLOWER_OIL"]],
-  ["LEAN_ANIMAL_PROTEIN", "ANIMAL_PROTEIN", ["CHICKEN_BREAST_ROASTED_SKINLESS", "CHICKEN_THIGH_COOKED", "KING_MACKEREL_COOKED", "SALMON_ATLANTIC_COOKED", "TILAPIA_COOKED", "TUNA_LIGHT_CANNED_WATER_DRAINED"]],
-  ["PLAIN_DAIRY_PROTEIN", "DAIRY_PROTEIN", ["COTTAGE_CHEESE_LOW_FAT_2_PERCENT", "GREEK_YOGURT_PLAIN_NONFAT", "SKIM_MILK", "YOGURT_PLAIN_LOW_FAT"]],
-  ["RAW_VEGETABLES", "NON_STARCH_VEGETABLE", ["CARROT_RAW", "CUCUMBER_WITH_PEEL_RAW", "TOMATO_RED_RAW"]],
-  ["WHOLE_FRUITS", "FRUIT", ["APPLE_RAW_WITH_SKIN", "BANANA_RAW", "ORANGE_RAW"]],
+  ["BREAKFAST_STARCHES", "STARCH", ["BREAD_WHOLE_WHEAT", "OATS_ROLLED_DRY", "TOAST_WHITE"]],
+  ["COOKED_LEGUMES", "LEGUME", ["CHICKPEAS_MATURE_COOKED", "FAVA_BEANS_MATURE_COOKED", "LENTILS_MATURE_COOKED", "RED_KIDNEY_BEANS_COOKED", "TOFU_RAW", "WHITE_KIDNEY_BEANS_COOKED"]],
+  ["COOKED_STARCHES", "STARCH", ["BROWN_RICE_COOKED", "BULGUR_COOKED", "CORN_YELLOW_COOKED", "COUSCOUS_COOKED", "PASTA_SPAGHETTI_COOKED", "POTATO_BOILED_WITHOUT_SKIN", "RICE_WHITE_LONG_GRAIN_COOKED", "VERMICELLI_COOKED"]],
+  ["COOKING_OILS", "ADDED_FAT", ["OLIVES_RIPE_CANNED", "OLIVE_OIL", "SUNFLOWER_OIL"]],
+  ["LEAN_ANIMAL_PROTEIN", "ANIMAL_PROTEIN", ["CHICKEN_BREAST_ROASTED_SKINLESS", "CHICKEN_THIGH_COOKED", "KING_MACKEREL_COOKED", "SALMON_ATLANTIC_COOKED", "SARDINES_ATLANTIC_CANNED_OIL_DRAINED", "SEA_BASS_COOKED", "SHRIMP_COOKED", "TILAPIA_COOKED", "TUNA_LIGHT_CANNED_WATER_DRAINED"]],
+  ["NUTS_SEEDS", "ADDED_FAT", ["CASHEWS_RAW", "FLAXSEEDS", "HAZELNUTS_RAW", "PEANUTS_RAW", "PISTACHIOS_RAW", "WALNUTS_RAW"]],
+  ["PLAIN_DAIRY_PROTEIN", "DAIRY_PROTEIN", ["CHEDDAR_CHEESE", "COTTAGE_CHEESE_LOW_FAT_2_PERCENT", "FETA_CHEESE", "GREEK_YOGURT_PLAIN_NONFAT", "KARISH_CHEESE", "KEFIR", "MILK_WHOLE", "SKIM_MILK", "YOGURT_PLAIN_LOW_FAT"]],
+  ["RAW_VEGETABLES", "NON_STARCH_VEGETABLE", ["BROCCOLI_RAW", "CABBAGE_RAW", "CARROT_RAW", "CAULIFLOWER_RAW", "CUCUMBER_WITH_PEEL_RAW", "GREEN_BEANS_RAW", "LETTUCE_GREEN_LEAF_RAW", "MUSHROOMS_WHITE_RAW", "PEAS_GREEN_RAW", "SPINACH_RAW", "TOMATO_RED_RAW", "ZUCCHINI_RAW"]],
+  ["RED_MEAT", "ANIMAL_PROTEIN", ["GOAT_COOKED", "LAMB_LEG_ROASTED_LEAN"]],
+  ["WHOLE_FRUITS", "FRUIT", ["APPLE_RAW_WITH_SKIN", "APRICOT_RAW", "BANANA_RAW", "CHERRY_RAW", "FIG_RAW", "GRAPES_RED_RAW", "KIWI_RAW", "MANGO_RAW", "MELON_CANTALOUPE_RAW", "ORANGE_RAW", "PEACH_RAW", "PEAR_RAW", "PINEAPPLE_RAW", "PLUM_RAW", "POMEGRANATE_RAW"]],
 ]);
 
 const STORAGE_REQUIRED = new Set([
@@ -294,20 +558,32 @@ const STORAGE_REQUIRED = new Set([
   "RICE_WHITE_LONG_GRAIN_COOKED",
   "POTATO_BOILED_WITHOUT_SKIN",
   "PASTA_SPAGHETTI_COOKED",
-  // P1-B7 growth: all five need storage.
   "SALMON_ATLANTIC_COOKED",
   "TILAPIA_COOKED",
   "KING_MACKEREL_COOKED",
   "CHICKEN_THIGH_COOKED",
   "SKIM_MILK",
+  "SHRIMP_COOKED",
+  "LAMB_LEG_ROASTED_LEAN",
+  "BEEF_LIVER_PAN_FRIED",
+  "GOAT_COOKED",
+  "SEA_BASS_COOKED",
+  "WHITE_KIDNEY_BEANS_COOKED",
+  "RED_KIDNEY_BEANS_COOKED",
+  "TOFU_RAW",
+  "BROWN_RICE_COOKED",
+  "BULGUR_COOKED",
+  "CORN_YELLOW_COOKED",
+  "COUSCOUS_COOKED",
+  "VERMICELLI_COOKED",
+  "KARISH_CHEESE",
+  "FETA_CHEESE",
+  "CHEDDAR_CHEESE",
+  "MILK_WHOLE",
+  "KEFIR",
 ]);
 
 const REHEATING_REQUIRED = new Set([
-  // P1-B7 growth: the four cooked proteins need reheating; skim milk does not.
-  "SALMON_ATLANTIC_COOKED",
-  "TILAPIA_COOKED",
-  "KING_MACKEREL_COOKED",
-  "CHICKEN_THIGH_COOKED",
   "CHICKEN_BREAST_ROASTED_SKINLESS",
   "BEEF_GROUND_90_LEAN_COOKED",
   "LENTILS_MATURE_COOKED",
@@ -316,6 +592,22 @@ const REHEATING_REQUIRED = new Set([
   "RICE_WHITE_LONG_GRAIN_COOKED",
   "POTATO_BOILED_WITHOUT_SKIN",
   "PASTA_SPAGHETTI_COOKED",
+  "SALMON_ATLANTIC_COOKED",
+  "TILAPIA_COOKED",
+  "KING_MACKEREL_COOKED",
+  "CHICKEN_THIGH_COOKED",
+  "SHRIMP_COOKED",
+  "LAMB_LEG_ROASTED_LEAN",
+  "BEEF_LIVER_PAN_FRIED",
+  "GOAT_COOKED",
+  "SEA_BASS_COOKED",
+  "WHITE_KIDNEY_BEANS_COOKED",
+  "RED_KIDNEY_BEANS_COOKED",
+  "BROWN_RICE_COOKED",
+  "BULGUR_COOKED",
+  "CORN_YELLOW_COOKED",
+  "COUSCOUS_COOKED",
+  "VERMICELLI_COOKED",
 ]);
 
 const SOURCE_REFERENCE_PATTERN = /^FDC:(\d+) \| DATA_TYPE:(FOUNDATION_FOOD|SR_LEGACY|FNDDS) \| DESCRIPTION:(.+) \| ENERGY_NUTRIENT_ID:(\d+) \| FIBER_NUTRIENT_ID:(\d+)$/u;
@@ -436,12 +728,12 @@ test("the imported workbook catalog deep-equals the committed JSON's workbook-pr
   assert.deepEqual(await importedCatalog(), workbookPart);
 });
 
-test("the production catalog contains exactly 29 items", async () => {
-  assert.equal((await committedCatalog()).items_count, 29);
+test("the production catalog contains exactly 77 items", async () => {
+  assert.equal((await committedCatalog()).items_count, 77);
 });
 
-test("the production catalog contains exactly 29 active items", async () => {
-  assert.equal((await committedCatalog()).active_items_count, 29);
+test("the production catalog contains exactly 77 active items", async () => {
+  assert.equal((await committedCatalog()).active_items_count, 77);
 });
 
 test("food class counts match the required eight-class distribution", async () => {
@@ -455,7 +747,7 @@ test("food class counts match the required eight-class distribution", async () =
   assert.deepEqual(counts, EXPECTED_CLASS_COUNTS);
 });
 
-test("the 29 food codes retain the required exact order", async () => {
+test("the 77 food codes retain the required exact order", async () => {
   assert.deepEqual(
     (await committedCatalog()).items.map(({ food_code }) => food_code),
     EXPECTED_FOOD_CODES,
@@ -480,12 +772,69 @@ test("every production source uses FOOD_COMPOSITION_DATABASE", async () => {
 
 test("every production source names USDA FoodData Central", async () => {
   for (const item of (await committedCatalog()).items) {
+    if (NON_FDC_SOURCE_CODES.has(item.food_code)) continue;
     assert.equal(item.source.name, "USDA FoodData Central", item.food_code);
   }
+  // B23-17 documented exceptions (coordinator Q4): karish = Egyptian FCT,
+  // kefir = Ciqual (ANSES, France). Both are pinned in batch23-growth-tranche.test.js.
+  assert.equal(itemByCode(await committedCatalog(), "KARISH_CHEESE").source.name, "Egyptian Food Composition Tables (National Nutrition Institute)");
+  assert.equal(itemByCode(await committedCatalog(), "KEFIR").source.name, "Ciqual (ANSES, France)");
 });
 
 // P1-B7 growth items were verified 2026-11-04; the original 24 keep 2026-07-17.
 // Dates are per-item and honest, never backdated to the original batch date.
+// B23-17 growth items were verified 2026-11-08.
+const B23_GROWTH_CODES = new Set([
+  "SHRIMP_COOKED",
+  "SARDINES_ATLANTIC_CANNED_OIL_DRAINED",
+  "LAMB_LEG_ROASTED_LEAN",
+  "BEEF_LIVER_PAN_FRIED",
+  "GOAT_COOKED",
+  "SEA_BASS_COOKED",
+  "WHITE_KIDNEY_BEANS_COOKED",
+  "RED_KIDNEY_BEANS_COOKED",
+  "TOFU_RAW",
+  "BROWN_RICE_COOKED",
+  "BULGUR_COOKED",
+  "CORN_YELLOW_COOKED",
+  "COUSCOUS_COOKED",
+  "VERMICELLI_COOKED",
+  "TOAST_WHITE",
+  "LETTUCE_GREEN_LEAF_RAW",
+  "SPINACH_RAW",
+  "BROCCOLI_RAW",
+  "CAULIFLOWER_RAW",
+  "ZUCCHINI_RAW",
+  "GREEN_BEANS_RAW",
+  "PEAS_GREEN_RAW",
+  "MUSHROOMS_WHITE_RAW",
+  "CABBAGE_RAW",
+  "MANGO_RAW",
+  "GRAPES_RED_RAW",
+  "FIG_RAW",
+  "POMEGRANATE_RAW",
+  "PEACH_RAW",
+  "PLUM_RAW",
+  "PEAR_RAW",
+  "KIWI_RAW",
+  "PINEAPPLE_RAW",
+  "CHERRY_RAW",
+  "APRICOT_RAW",
+  "MELON_CANTALOUPE_RAW",
+  "KARISH_CHEESE",
+  "FETA_CHEESE",
+  "CHEDDAR_CHEESE",
+  "MILK_WHOLE",
+  "KEFIR",
+  "WALNUTS_RAW",
+  "CASHEWS_RAW",
+  "PISTACHIOS_RAW",
+  "HAZELNUTS_RAW",
+  "PEANUTS_RAW",
+  "FLAXSEEDS",
+  "OLIVES_RIPE_CANNED",
+]);
+
 const P1B7_GROWTH_CODES = new Set([
   "SALMON_ATLANTIC_COOKED",
   "TILAPIA_COOKED",
@@ -498,7 +847,8 @@ test("every production source uses the required checked date", async () => {
   for (const item of (await committedCatalog()).items) {
     assert.equal(
       item.source.checked_date,
-      P1B7_GROWTH_CODES.has(item.food_code) ? "2026-11-04" : "2026-07-17",
+      B23_GROWTH_CODES.has(item.food_code) ? "2026-11-08"
+        : P1B7_GROWTH_CODES.has(item.food_code) ? "2026-11-04" : "2026-07-17",
       item.food_code,
     );
   }
@@ -506,6 +856,10 @@ test("every production source uses the required checked date", async () => {
 
 test("every source reference includes exact FDC, type, description, energy, and fiber metadata", async () => {
   for (const item of (await committedCatalog()).items) {
+    if (NON_FDC_SOURCE_CODES.has(item.food_code)) {
+      assert.equal(item.source.reference, NON_FDC_SOURCES[item.food_code], item.food_code);
+      continue;
+    }
     const expected = EXPECTED_SOURCES[item.food_code];
     const actual = sourceParts(item);
     assert.deepEqual(
@@ -516,9 +870,11 @@ test("every source reference includes exact FDC, type, description, energy, and 
   }
 });
 
-test("all 29 FDC IDs are unique", async () => {
-  const ids = (await committedCatalog()).items.map((item) => sourceParts(item).fdcId);
-  assert.equal(new Set(ids).size, 29);
+test("all 75 FDC IDs are unique", async () => {
+  const ids = (await committedCatalog()).items
+    .filter((item) => !NON_FDC_SOURCE_CODES.has(item.food_code))
+    .map((item) => sourceParts(item).fdcId);
+  assert.equal(new Set(ids).size, 75);
 });
 
 test("the batch contains no branded or manufacturer-label record", async () => {
@@ -556,11 +912,22 @@ test("all portion rules exactly match the approved solver bounds", async () => {
   }
 });
 
+// B23-17 (Karim's palatability rule, 2026-11-08): five items do not take the
+// full class pattern list. Heavy main-dish meats (lamb, goat, liver) are
+// mains-only; a piece of sea bass or shrimp is not a snack.
+const PATTERN_OVERRIDES = Object.freeze({
+  LAMB_LEG_ROASTED_LEAN: Object.freeze(["MAIN_CLASSIC", "EVENING_CLASSIC"]),
+  GOAT_COOKED: Object.freeze(["MAIN_CLASSIC", "EVENING_CLASSIC"]),
+  BEEF_LIVER_PAN_FRIED: Object.freeze(["MAIN_CLASSIC", "EVENING_CLASSIC"]),
+  SEA_BASS_COOKED: Object.freeze(["MAIN_CLASSIC", "EVENING_CLASSIC", "EVENING_LIGHT_SAVORY"]),
+  SHRIMP_COOKED: Object.freeze(["MAIN_CLASSIC", "EVENING_CLASSIC", "EVENING_LIGHT_SAVORY"]),
+});
+
 test("pattern mappings exactly match the required order for each food class", async () => {
   for (const item of (await committedCatalog()).items) {
     assert.deepEqual(
       item.compatible_pattern_codes,
-      EXPECTED_PATTERNS_BY_CLASS[item.food_class],
+      PATTERN_OVERRIDES[item.food_code] ?? EXPECTED_PATTERNS_BY_CLASS[item.food_class],
       item.food_code,
     );
   }
@@ -598,7 +965,7 @@ test("every derived swap group has at least two active items", async () => {
   }
 });
 
-test("the eight required swap groups and memberships are exact", async () => {
+test("the ten required swap groups and memberships are exact", async () => {
   assert.deepEqual(
     (await committedCatalog()).swap_groups.map((group) => [
       group.group_code,
@@ -609,12 +976,14 @@ test("the eight required swap groups and memberships are exact", async () => {
   );
 });
 
-test("beef, whole egg, and egg white remain non-swappable", async () => {
+test("beef, whole egg, egg white, and liver remain non-swappable", async () => {
   const catalog = await committedCatalog();
   for (const foodCode of [
     "BEEF_GROUND_90_LEAN_COOKED",
     "EGG_WHOLE_HARD_BOILED",
     "EGG_WHITE_COOKED",
+    // B23-17: liver is offal — no real substitute in the red-meat group.
+    "BEEF_LIVER_PAN_FRIED",
   ]) {
     assert.deepEqual(itemByCode(catalog, foodCode).swap, {
       is_swappable: false,
@@ -661,12 +1030,13 @@ test("the production catalog directory contains the required batch without tempo
 });
 
 test("DATA_TYPE allows only FOUNDATION_FOOD, SR_LEGACY, or FNDDS", async () => {
-  const types = new Set((await committedCatalog()).items.map((item) => sourceParts(item).dataType));
+  const types = new Set((await committedCatalog()).items.filter((item) => !NON_FDC_SOURCE_CODES.has(item.food_code)).map((item) => sourceParts(item).dataType));
   assert.deepEqual([...types].sort(), ["FNDDS", "FOUNDATION_FOOD", "SR_LEGACY"]);
 });
 
 test("Foundation records use only energy nutrient 2048 or 2047", async () => {
   for (const item of (await committedCatalog()).items) {
+    if (NON_FDC_SOURCE_CODES.has(item.food_code)) continue;
     const source = sourceParts(item);
     if (source.dataType === "FOUNDATION_FOOD") {
       assert.ok([2048, 2047].includes(source.energyNutrientId), item.food_code);
@@ -676,6 +1046,7 @@ test("Foundation records use only energy nutrient 2048 or 2047", async () => {
 
 test("SR Legacy and FNDDS records use only energy nutrient 1008", async () => {
   for (const item of (await committedCatalog()).items) {
+    if (NON_FDC_SOURCE_CODES.has(item.food_code)) continue;
     const source = sourceParts(item);
     if (source.dataType !== "FOUNDATION_FOOD") {
       assert.equal(source.energyNutrientId, 1008, item.food_code);
@@ -685,12 +1056,18 @@ test("SR Legacy and FNDDS records use only energy nutrient 1008", async () => {
 
 test("all records use only fiber nutrient 1079 or 2033", async () => {
   for (const item of (await committedCatalog()).items) {
+    if (NON_FDC_SOURCE_CODES.has(item.food_code)) continue;
     assert.ok([1079, 2033].includes(sourceParts(item).fiberNutrientId), item.food_code);
   }
 });
 
 test("each item source reference names exactly one FDC record", async () => {
   for (const item of (await committedCatalog()).items) {
+    if (NON_FDC_SOURCE_CODES.has(item.food_code)) {
+      // Documented non-FDC sources name no FDC record at all.
+      assert.equal((item.source.reference.match(/FDC:/gu) ?? []).length, 0, item.food_code);
+      continue;
+    }
     assert.equal((item.source.reference.match(/FDC:/gu) ?? []).length, 1, item.food_code);
   }
 });

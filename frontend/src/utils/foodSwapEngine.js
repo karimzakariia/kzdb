@@ -1938,7 +1938,15 @@ export const UNIFIED_FOOD_CODE_ALIASES = {
   // Batch 1 fixup: the Alt 2 breakfast bridge serves EGG_WHITE_COOKED (two
   // cooked egg whites); the frontend base entry for the same food is
   // EGG_WHITE. Same pattern as the boiled egg above.
-  EGG_WHITE_COOKED: 'EGG_WHITE'
+  EGG_WHITE_COOKED: 'EGG_WHITE',
+  // B23-17: register the three B7 codes missing from the frontend database.
+  // Each aliases to the frontend base entry for the same food (macros match
+  // the canonical values at the frontend's 1-decimal rounding, as SALMON and
+  // SKIM_MILK do): tilapia -> bolti, king mackerel -> kanaad kingfish,
+  // chicken thigh -> skinless chicken thighs.
+  TILAPIA_COOKED: 'TILAPIA_BOLTI_GRILLED',
+  KING_MACKEREL_COOKED: 'KANAAD_KINGFISH_GRILLED',
+  CHICKEN_THIGH_COOKED: 'SKINLESS_CHICKEN_THIGHS'
 };
 
 for (const [aliasCode, targetCode] of Object.entries(UNIFIED_FOOD_CODE_ALIASES)) {

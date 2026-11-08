@@ -120,16 +120,23 @@ test("a capped breakfast rebalances with a second starch and keeps every nutrien
   // carbohydrate target stays out, because 104 g cannot be served with
   // oats and bread alone inside the fiber band — that ceiling belongs to
   // the breakfast starch candidates, not to the portion solver.
+  // B23-17 growth tranche: white toast joins the breakfast starch
+  // candidates, and the solver now picks toast 100 g as the supplement
+  // instead of bread — a sensible breakfast starch — and with it the
+  // carbohydrate target lands inside tolerance too (100.74 g against a
+  // 100 g target), so the breakfast is now fully in tolerance.
   const meals = pipelineMeals(buildProgram(C06_INTAKE));
   const breakfast = meals.find((m) => m.role === "BREAKFAST");
   assert.ok(breakfast, "C06: expected a breakfast meal");
-  const bread = (breakfast.items || []).find((i) => i.food_code === "BREAD_WHOLE_WHEAT");
-  assert.ok(bread, "C06 breakfast: expected a bread supplement");
-  assert.equal(bread.selection_source, "PORTION_SOLVER_ADDITION");
+  const toast = (breakfast.items || []).find((i) => i.food_code === "TOAST_WHITE");
+  assert.ok(toast, "C06 breakfast: expected a toast supplement");
+  assert.equal(toast.selection_source, "PORTION_SOLVER_ADDITION");
+  assert.equal(toast.grams, 100);
   assert.equal(breakfast.within_tolerance?.calories_kcal, true, `C06 breakfast: kcal ${JSON.stringify(breakfast.totals)} vs target ${JSON.stringify(breakfast.target)}`);
   assert.equal(breakfast.within_tolerance?.fiber_g, true, `C06 breakfast: fiber ${JSON.stringify(breakfast.totals)} vs target ${JSON.stringify(breakfast.target)}`);
   assert.equal(breakfast.within_tolerance?.protein_g, true);
   assert.equal(breakfast.within_tolerance?.fat_g, true);
+  assert.equal(breakfast.within_tolerance?.carbohydrate_g, true, `C06 breakfast: carbs ${JSON.stringify(breakfast.totals)} vs target ${JSON.stringify(breakfast.target)}`);
 });
 
 test("a yogurt snack never carries olive oil, and still holds its calories (C06 + C13)", () => {

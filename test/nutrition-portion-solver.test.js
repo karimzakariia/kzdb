@@ -1456,13 +1456,21 @@ test("real Intake through Food Selection completes Portion Solver with Core data
   // potato 125 g joins rice 125 g as a portion-solver addition, fiber lands
   // at 8.15 g, and the fixture is READY again with no out-of-tolerance meal
   // — the golden READY fixture the split thresholds were tuned not to break.
+  // B23-17 growth tranche: the fiber fix is now a nut, not a second starch
+  // — lettuce 175 g + pistachios 35 g (a portion-solver addition) close the
+  // main meal's fiber gap, so potato leaves the plate, rice returns to its
+  // full 200 g, and the fixture stays READY with no out-of-tolerance meal.
+  // Nuts on rice is classic Gulf/Egyptian food, so the fix is coherent.
   assert.deepEqual(result.meals[0].issues, []);
   assert.deepEqual(result.meals[1].issues, []);
   assert.deepEqual(result.meals[2].issues, []);
-  const mainPotato = result.meals[1].items.find((item) =>
-    item.food_code === "POTATO_BOILED_WITHOUT_SKIN");
-  assert.ok(mainPotato, "main: expected a potato supplement");
-  assert.equal(mainPotato.selection_source, "PORTION_SOLVER_ADDITION");
+  const mainPistachios = result.meals[1].items.find((item) =>
+    item.food_code === "PISTACHIOS_RAW");
+  assert.ok(mainPistachios, "main: expected a pistachios supplement");
+  assert.equal(mainPistachios.selection_source, "PORTION_SOLVER_ADDITION");
+  assert.equal(mainPistachios.grams, 35);
+  assert.equal(result.meals[1].items.some((item) =>
+    item.food_code === "POTATO_BOILED_WITHOUT_SKIN"), false);
   assert.equal(result.meals[1].within_tolerance.fiber_g, true);
   assert.equal(reasonCodes(result).filter((code) =>
     code === "PORTION_SOLVER_MEAL_TARGET_OUTSIDE_TOLERANCE").length, 0);

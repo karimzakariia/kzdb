@@ -86,6 +86,18 @@ const SMART_SWAP_REGISTRY_ENTRIES = [
     unit_label_en: "g Grilled Chicken",
   },
   {
+    // B23-17: register the B7 chicken-thigh code (density derived from the
+    // canonical table; the twin CHICKEN_BREAST_COOKED entry stays as-is).
+    food_code: "CHICKEN_THIGH_COOKED",
+    name_ar: "أفخاذ دجاج مشوية",
+    name_en: "Grilled Chicken Thigh",
+    macro_type: FoodMacroType.PROTEIN_DOMINANT,
+    meal_categories: Object.freeze([MealTimeCategory.MAIN_MEAL]),
+    grams_per_household_unit: 100,
+    unit_label_ar: "جرام أفخاذ دجاج",
+    unit_label_en: "g Grilled Chicken Thigh",
+  },
+  {
     food_code: "BEEF_TOP_SIRLOIN_LEAN",
     name_ar: "لحم بقري ستيك قليل الدسم",
     name_en: "Lean Beef Sirloin",
@@ -318,6 +330,18 @@ const SMART_SWAP_REGISTRY_ENTRIES = [
     grams_per_household_unit: 100,
     unit_label_ar: "جرام كنعد مشوي",
     unit_label_en: "g Grilled Kingfish",
+  },
+  {
+    // B23-17: register the B7 king-mackerel code next to its culinary twin
+    // KANAAD_KINGFISH (same FDC record 174236; density from the canonical table).
+    food_code: "KING_MACKEREL_COOKED",
+    name_ar: "سمك ماكريل ملكي مشوي",
+    name_en: "Grilled King Mackerel",
+    macro_type: FoodMacroType.PROTEIN_DOMINANT,
+    meal_categories: Object.freeze([MealTimeCategory.MAIN_MEAL]),
+    grams_per_household_unit: 100,
+    unit_label_ar: "جرام ماكريل ملكي",
+    unit_label_en: "g Grilled King Mackerel",
   },
   {
     food_code: "BOURI_FISH",
