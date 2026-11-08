@@ -110,6 +110,11 @@ export const MedicalConditionCode = Object.freeze({
   OSTEOPOROSIS: "OSTEOPOROSIS",
   EPILEPSY: "EPILEPSY",
   DEPRESSION_ANXIETY: "DEPRESSION_ANXIETY",
+  // B23-03 / B23-04: arthritis and celiac are real condition codes now.
+  // Before this they had no code at all and fell through to unclassified
+  // free text, so no hold and no guidance ever reached the coach.
+  ARTHRITIS: "ARTHRITIS",
+  CELIAC_DISEASE: "CELIAC_DISEASE",
 });
 
 export const PregnancyStatus = Object.freeze({

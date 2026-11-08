@@ -843,7 +843,15 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     OSTEOPOROSIS: "OSTEOPOROSIS",
     OSTEOPENIA: "OSTEOPOROSIS",
     EPILEPSY: "EPILEPSY",
-    DEPRESSION_ANXIETY: "DEPRESSION_ANXIETY"
+    DEPRESSION_ANXIETY: "DEPRESSION_ANXIETY",
+    // B23-03 / B23-04: arthritis (rheumatoid + osteoarthritis fold into one
+    // general code) and celiac. The form pills land here in Wave 3 (B23-21);
+    // the map entries exist now so the codes work end to end.
+    ARTHRITIS: "ARTHRITIS",
+    RHEUMATOID_ARTHRITIS: "ARTHRITIS",
+    OSTEOARTHRITIS: "ARTHRITIS",
+    CELIAC: "CELIAC_DISEASE",
+    CELIAC_DISEASE: "CELIAC_DISEASE"
   };
 
   const VALID_CANONICAL_CONDITIONS = new Set([
@@ -862,7 +870,9 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     "HIGH_CHOLESTEROL",
     "OSTEOPOROSIS",
     "EPILEPSY",
-    "DEPRESSION_ANXIETY"
+    "DEPRESSION_ANXIETY",
+    "ARTHRITIS",
+    "CELIAC_DISEASE"
   ]);
 
   const conditions = [];

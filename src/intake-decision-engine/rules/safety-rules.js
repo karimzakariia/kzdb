@@ -330,6 +330,53 @@ export function evaluateMedicalConditions(input) {
         ),
       );
     }
+    // B23-03: arthritis is a real condition code now. A coach must see it.
+    // No per-joint rule is invented here: the plan is held for coach review
+    // with a clear flag, and the coach decides with the treating team. The
+    // training engine already regresses the affected joint via the injury
+    // guards, and the arthritis guidance text rides in clinical_guardrails.
+    if (condition.conditionCode === "ARTHRITIS") {
+      result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "ARTHRITIS_REQUIRES_COACH_REVIEW"));
+      result.reviewFlags.push(
+        reviewFlag(
+          "ARTHRITIS_REQUIRES_COACH_REVIEW",
+          Scope.GLOBAL,
+          ReviewLevel.COACH,
+          "Arthritis: the plan is held for coach review, and a coach confirms the client's own joint plan with the treating team before approving.",
+          `${sourcePath}.conditionCode`,
+        ),
+      );
+      result.reasons.push(
+        reason(
+          "ARTHRITIS_REQUIRES_COACH_REVIEW",
+          Scope.GLOBAL,
+          "Arthritis prevents automatic approval until a coach reviews the plan with the treating team.",
+        ),
+      );
+    }
+    // B23-04: celiac is a real condition code now. A coach must see it.
+    // The gluten exclusion itself already works and is untouched; this hold
+    // exists so the coach confirms the exclusion is complete and understood
+    // (certified gluten-free oats only, cross-contamination care).
+    if (condition.conditionCode === "CELIAC_DISEASE") {
+      result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "CELIAC_DISEASE_REQUIRES_COACH_REVIEW"));
+      result.reviewFlags.push(
+        reviewFlag(
+          "CELIAC_DISEASE_REQUIRES_COACH_REVIEW",
+          Scope.GLOBAL,
+          ReviewLevel.COACH,
+          "Celiac disease: the plan is held for coach review, and a coach confirms the strict gluten exclusion is complete and understood before approving.",
+          `${sourcePath}.conditionCode`,
+        ),
+      );
+      result.reasons.push(
+        reason(
+          "CELIAC_DISEASE_REQUIRES_COACH_REVIEW",
+          Scope.GLOBAL,
+          "Celiac disease prevents automatic approval until a coach reviews the strict gluten exclusion.",
+        ),
+      );
+    }
     if (condition.otherConditionText?.trim()) {
       result.statusCandidates.push(
         statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "UNCLASSIFIED_MEDICAL_CONDITION"),
@@ -619,6 +666,32 @@ export function evaluateUnclassifiedTextAndMedication(input) {
         ReviewLevel.MEDICAL,
         "Insulin therapy reported in medications; physician coordination is required before plan approval. The platform does not adjust medication doses.",
         "medical.medications",
+      ),
+    );
+  }
+  // B23-05: an insulin pump is a different delivery method, not a different
+  // insulin flag. A pump user is visible to the coach as its own COACH-level
+  // flag so the decision shows the pump, not only the guardrails guidance.
+  // Detection is the meds text — no new form field. The pump carries no new
+  // hold (the MEDICAL insulin hold above already exists) and no dose or
+  // pump-setting logic anywhere.
+  const usesInsulinPump = input.medical.medications.some((m) => /PUMP/i.test(String(m || "")));
+  if (usesInsulinPump) {
+    result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "INSULIN_PUMP_REQUIRES_COACH_REVIEW"));
+    result.reviewFlags.push(
+      reviewFlag(
+        "INSULIN_PUMP_REQUIRES_COACH_REVIEW",
+        Scope.GLOBAL,
+        ReviewLevel.COACH,
+        "Insulin pump reported in medications: the pump can be paused or reduced during training if sugar drops, and sugar is checked 15–30 minutes before training with fast sugar at hand. The coach confirms the pump plan with the client before approving.",
+        "medical.medications",
+      ),
+    );
+    result.reasons.push(
+      reason(
+        "INSULIN_PUMP_REQUIRES_COACH_REVIEW",
+        Scope.GLOBAL,
+        "An insulin pump prevents automatic approval until a coach reviews the pump plan.",
       ),
     );
   }

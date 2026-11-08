@@ -137,3 +137,9 @@ test('post-bariatric clients get at least 5 small meals and never an auto fastin
   assert.ok(targets.meals_count >= 5);
   assert.notEqual(targets.diet_framework, 'INTERMITTENT_FASTING');
 });
+
+// B23-03 / B23-04: the new arthritis and celiac pills resolve to the new codes.
+test('arthritis and celiac from the form resolve to the new condition codes', () => {
+  assert.deepEqual(codes(formAnswers(['arthritis'])), ['ARTHRITIS']);
+  assert.deepEqual(codes(formAnswers(['celiac'])), ['CELIAC_DISEASE']);
+});

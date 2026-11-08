@@ -1456,6 +1456,31 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       depression_anxiety_guidance_ar: conditionsList.some((c) => c.includes("DEPRESSION_ANXIETY"))
         ? CLINICAL_GUIDELINES.DEPRESSION_ANXIETY.GUIDANCE_AR
         : null,
+      // B23 clinical group: the five conditions that had a hold and no
+      // guidance text anywhere in the served plan. Same B11-3 pattern.
+      arthritis_guidance_ar: conditionsList.some((c) => c.includes("ARTHRITIS"))
+        ? CLINICAL_GUIDELINES.ARTHRITIS.GUIDANCE_AR
+        : null,
+      celiac_guidance_ar: conditionsList.some((c) => c.includes("CELIAC"))
+        ? CLINICAL_GUIDELINES.CELIAC.GUIDANCE_AR
+        : null,
+      // B23-05: the pump has no form field — detection is the meds text.
+      insulin_pump_guidance_ar: /PUMP/i.test(allMedsTextMaster)
+        ? CLINICAL_GUIDELINES.INSULIN_PUMP.GUIDANCE_AR
+        : null,
+      // B23-06: T1 + athlete profile (the engine's existing advanced-trainee
+      // definition: ADVANCED experience, or 5+ days a week, or a PERFORMANCE
+      // goal). No competitive-sport detection is invented, and no insulin
+      // timing concept ever reaches this slot.
+      t1_athlete_guidance_ar: (isType1Diabetic || isInsulinDependent)
+        && (training.experience === "ADVANCED"
+          || Number(training.preferredDaysPerWeek || training.preferred_days_per_week) >= 5
+          || primaryGoal === "PERFORMANCE")
+        ? CLINICAL_GUIDELINES.T1_ATHLETE.GUIDANCE_AR
+        : null,
+      bariatric_guidance_ar: conditionsList.some((c) => c.includes("BARIATRIC"))
+        ? CLINICAL_GUIDELINES.BARIATRIC.GUIDANCE_AR
+        : null,
       max_protein_per_kg: kidneyProteinCapped ? (biomarkerAnalysis?.dietary_modifications?.protein_cap_g_per_kg || null) : null,
       max_protein_g: kidneyProteinCapped ? proteinG : null,
       rationale_ar: kidneyProteinCapped ? `تحديد سقف البروتين عند ${proteinPerKg} جم/كجم لحماية وظائف الكلى بناءً على الفحوصات المخبرية` : null,

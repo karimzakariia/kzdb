@@ -202,6 +202,88 @@ export const CLINICAL_GUIDELINES = Object.freeze({
   }),
 
   // ==========================================
+  // 6d. ARTHRITIS (B23-03)
+  // ==========================================
+  ARTHRITIS: Object.freeze({
+    /**
+     * Scientific Source:
+     * American College of Rheumatology (ACR) & American College of Sports
+     * Medicine (ACSM): low-impact aerobic and resistance exercise improve
+     * pain and function in arthritis; work in a pain-free range, avoid
+     * high joint loading and impact on the affected joint, and stop or
+     * scale back when pain increases. One general code: rheumatoid and
+     * osteoarthritis fold into it; the coach decides with the treating
+     * team, the platform never invents a per-joint rule.
+     */
+    GUIDANCE_AR: "التهاب مفاصل: التمرين المعتدل مفيد للمفاصل، بس خليه من غير صدمات ولا أحمال تقيلة على المفصل المصاب، واشتغل في مدى حركي بدون ألم، ووقف أو خفف لو الألم زاد. والخطة دي محطوطة لمراجعة مدرب مع الفريق المعالج، ولو دكتوره ادّاه تعليمات، تعليماته هي الأصل.",
+  }),
+
+  // ==========================================
+  // 6e. CELIAC DISEASE (B23-04)
+  // ==========================================
+  CELIAC: Object.freeze({
+    /**
+     * Scientific Source:
+     * Celiac Disease Foundation & ESPGHAN: a strict lifelong gluten-free
+     * diet is the treatment; oats only when certified gluten-free (plain
+     * oats are not safe); cross-contamination in the kitchen must be
+     * avoided. The gluten exclusion itself already works in the engine
+     * and is untouched; this text exists so the coach confirms the
+     * exclusion is complete and understood.
+     */
+    GUIDANCE_AR: "سيلياك: الأكل لازم يبقى خالي من الجلوتين تماماً، والشوفان لازم يبقى معتمد خالي من الجلوتين بس (الشوفان العادي ممنوع)، وخلي بالك من التلوث المتبادل في المطبخ (أواني وأسطح نظيفة). وراجع مع المدرب إن الاستبعاد كامل ومفهوم قبل ما الخطة تتقدم.",
+  }),
+
+  // ==========================================
+  // 6f. INSULIN PUMP (B23-05)
+  // ==========================================
+  INSULIN_PUMP: Object.freeze({
+    /**
+     * Scientific Source:
+     * American Diabetes Association (ADA) Standards of Care: a pump can
+     * be paused or reduced during exercise when glucose falls, while
+     * injected insulin cannot be withdrawn once given, so pump users have
+     * more flexibility around exercise; check glucose 15–30 minutes
+     * before exercise and keep fast-acting glucose at hand. Written
+     * guidance only — the platform never touches doses or pump settings.
+     */
+    GUIDANCE_AR: "مضخة أنسولين: المضخة ممكن تتوقف أو تتقلل وقت التمرين لو السكر نزل، وده فرقها عن الأنسولين المحقون اللي ميتسحبش بعد ما يتاخد، فمستخدم المضخة عنده مرونة أكتر في التوقيت. قيس السكر قبل التمرين بـ 15 لـ 30 دقيقة، وخلي سكر سريع في إيدك طول التمرين. ومتغيرش أي جرعة أو إعداد — الخطة دي إرشاد بس.",
+  }),
+
+  // ==========================================
+  // 6g. TYPE 1 DIABETES — ATHLETE (B23-06)
+  // ==========================================
+  T1_ATHLETE: Object.freeze({
+    /**
+     * Scientific Source:
+     * American Diabetes Association (ADA) Standards of Care & ISPAD:
+     * athletes with type 1 diabetes check glucose before and after
+     * exercise, keep fast-acting carbohydrate at hand, and never train
+     * alone when hypoglycaemia risk is high; training and nutrition
+     * adjustments are coordinated with the coach and the medical team.
+     * Guidance only — no insulin timing, no doses, no insulin-timing
+     * concept anywhere in the engine.
+     */
+    GUIDANCE_AR: "سكري نوع أول — رياضي: قيس السكر قبل التمرين وبعده، وخلي كربوهيدرات سريعة في إيدك طول التمرين، ومتمرنش لوحدك لو خطر الهبوط عالي. ونسّق مع المدرب والفريق الطبي على تعديلات التمرين والتغذية.",
+  }),
+
+  // ==========================================
+  // 6h. BARIATRIC SURGERY (B23-07)
+  // ==========================================
+  BARIATRIC: Object.freeze({
+    /**
+     * Scientific Source:
+     * American Society for Metabolic and Bariatric Surgery (ASMBS):
+     * small frequent meals after surgery, protein first at every meal,
+     * eat slowly and chew well, and watch for dumping-syndrome symptoms
+     * (dizziness, sweating, diarrhoea after eating). The medical hold
+     * already exists; this text rides with it so the coach sees the
+     * eating rules before approving.
+     */
+    GUIDANCE_AR: "جراحة سمنة: وجبات صغيرة ومتكررة على مدار اليوم، والبروتين أولوية في كل وجبة، وكل ببطء وامضغ كويس. ولو حصل دوخة أو تعرق أو إسهال بعد الأكل (أعراض الإغراق)، وقف الأكل وكلم المدرب والدكتور. والخطة دي محطوطة لمراجعة طبية قبل ما تتقدم.",
+  }),
+
+  // ==========================================
   // 7. PREGNANCY & MATERNAL HEALTH
   // ==========================================
   // The PREGNANCY block (IOM/ACOG: a 175 g carbohydrate floor, the surplus by trimester, and the

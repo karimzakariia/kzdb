@@ -996,7 +996,13 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     const key = joint + "|" + slotCode + "|" + code;
     if (!guardReviewFlagKeys.has(key)) {
       guardReviewFlagKeys.add(key);
-      guardReviewFlags.push(Object.freeze({ joint, slot_code: slotCode, excluded_exercise: code }));
+      // B23-07: a held slot carries its replacement rule in writing, so the
+      // coach sees what to do instead of only what was dropped. The rule is
+      // the joint's own cue text; a joint with no cue text keeps no note.
+      const note = INJURY_CUES_AR[joint];
+      guardReviewFlags.push(Object.freeze(note
+        ? { joint, slot_code: slotCode, excluded_exercise: code, note_ar: note }
+        : { joint, slot_code: slotCode, excluded_exercise: code }));
     }
   };
   if (elderlyHighBmi) {

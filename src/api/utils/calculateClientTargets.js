@@ -214,6 +214,12 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
     guardrails.epilepsy_guidance_ar,
     guardrails.osteoporosis_guidance_ar,
     guardrails.depression_anxiety_guidance_ar,
+    // B23 clinical group: the five new condition guidances, same surface.
+    guardrails.arthritis_guidance_ar,
+    guardrails.celiac_guidance_ar,
+    guardrails.insulin_pump_guidance_ar,
+    guardrails.t1_athlete_guidance_ar,
+    guardrails.bariatric_guidance_ar,
     guardrails.energy_balance_note_ar,
     computed.meal_count_note_ar,
   ].filter(Boolean);

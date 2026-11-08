@@ -20,6 +20,12 @@ export function collectCoachAlerts(programData = {}) {
   if (guardrails.epilepsy_guidance_ar) alerts.push(guardrails.epilepsy_guidance_ar);
   if (guardrails.osteoporosis_guidance_ar) alerts.push(guardrails.osteoporosis_guidance_ar);
   if (guardrails.depression_anxiety_guidance_ar) alerts.push(guardrails.depression_anxiety_guidance_ar);
+  // B23 clinical group: the five new condition guidances, same surface.
+  if (guardrails.arthritis_guidance_ar) alerts.push(guardrails.arthritis_guidance_ar);
+  if (guardrails.celiac_guidance_ar) alerts.push(guardrails.celiac_guidance_ar);
+  if (guardrails.insulin_pump_guidance_ar) alerts.push(guardrails.insulin_pump_guidance_ar);
+  if (guardrails.t1_athlete_guidance_ar) alerts.push(guardrails.t1_athlete_guidance_ar);
+  if (guardrails.bariatric_guidance_ar) alerts.push(guardrails.bariatric_guidance_ar);
   if (guardrails.young_trainee_note_ar) alerts.push(guardrails.young_trainee_note_ar);
   if (targets.meal_count_note_ar) alerts.push(targets.meal_count_note_ar);
   if (targets.plate_capacity_note_ar) alerts.push(targets.plate_capacity_note_ar);
