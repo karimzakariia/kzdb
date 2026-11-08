@@ -71,6 +71,10 @@ export function analyzeBloodworkBiomarkers(rawInput = {}) {
     dietaryModifications.complex_carbs_only = true;
     supplementRecommendations.push({
       supplement: 'Chromium Picolinate + Berberine / Cinnamon Extract',
+      // B23-33: registry code for the Berberine component (the safety
+      // registry holds BERBERINE; Chromium has no registry entry). The
+      // filter screens this item by this code, never by its display text.
+      supplement_code: 'BERBERINE',
       dosage: '200 mcg Chromium daily',
       reason_ar: 'لتحسين حساسية مستقبلات الأنسولين وضبط مستوى السكر بعد الوجبات'
     });
@@ -140,6 +144,8 @@ export function analyzeBloodworkBiomarkers(rawInput = {}) {
     dietaryModifications.saturated_fat_cap_percent = (ldl_mg_dl && ldl_mg_dl > 160) ? 6 : 7;
     supplementRecommendations.push({
       supplement: 'Pure Omega-3 Fish Oil (High EPA/DHA)',
+      // B23-33: registry code — free-text matching misses this display string.
+      supplement_code: 'HIGH_DOSE_OMEGA3',
       dosage: '2,000 - 3,000 mg (minimum 1,500mg EPA+DHA)',
       reason_ar: 'لخفض الدهون الثلاثية ومحاربة الالتهابات الكبدية'
     });
@@ -159,6 +165,8 @@ export function analyzeBloodworkBiomarkers(rawInput = {}) {
     });
     supplementRecommendations.push({
       supplement: 'Vitamin D3 + K2 (MK-7)',
+      // B23-33: registry code — free-text matching misses this display string.
+      supplement_code: 'VITAMIN_D3_K2',
       dosage: '5,000 IU D3 + 100 mcg K2 daily with a fat-containing meal',
       reason_ar: 'لرفع مخزون فيتامين د وتحسين تخليق البروتين العضلي والقوة'
     });
@@ -173,6 +181,7 @@ export function analyzeBloodworkBiomarkers(rawInput = {}) {
     });
     supplementRecommendations.push({
       supplement: 'Iron Bisglycinate + Vitamin C',
+      supplement_code: 'IRON',
       dosage: '25 - 30 mg elemental iron with Vitamin C on an empty stomach',
       reason_ar: 'لإعادة بناء مخازن الحديد وعلاج الإجهاد ونقص طاقة التمرين'
     });

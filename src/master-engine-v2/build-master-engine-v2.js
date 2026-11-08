@@ -175,6 +175,7 @@ import { readAdaptationState, resolveStoredFatigueScore } from "../adaptation-en
 import { normalizeGoal, resolveBodyFat, resolvePrimaryGoal, isMaintenanceGoal } from "../goal-resolution/resolve-primary-goal.js";
 import { CLINICAL_GUIDELINES } from "../config/clinical-guidelines.js";
 import { analyzeBloodworkBiomarkers } from "../execution-engines/biomarker-engine.js";
+import { filterSupplementRecommendationsBySafety } from "../execution-engines/supplement-safety-filter.js";
 // P1-B8: one zones engine — the server uses the same canonical Tanaka
 // computation as the frontend (re-exported through cardio-zones-engine).
 import { computeZone2Bpm } from "../execution-engines/cardio-zones-engine.js";
@@ -609,6 +610,31 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       }
     }
   }
+
+  // B23-33: the supplement-prohibition list is a live consumer now. The
+  // biomarker engine emits recommendations from biomarker numbers alone,
+  // with no knowledge of the client's conditions or medications, so every
+  // recommendation is screened against the clinical supplement safety
+  // registry before it can reach the served plan. Evaluation is by
+  // registry code (supplement_code, attached at the source) — never by
+  // free-text matching. CONTRAINDICATED items are withheld from
+  // clinical_supplements and recorded for the coach; CAUTION items are
+  // served with an annotation. The raw biomarker_analysis is left intact
+  // (audit trail) and the top-level supplement_safety record survives
+  // plan withholding, so the coach always sees what was withheld and why.
+  const supplementSafety = filterSupplementRecommendationsBySafety({
+    recommendations: biomarkerAnalysis?.supplement_recommendations || [],
+    medicalConditions: [
+      ...(Array.isArray(medical?.conditions) ? medical.conditions : []),
+      ...(Array.isArray(rawMedical?.conditions) ? rawMedical.conditions : []),
+    ],
+    activeMedications: [
+      ...(Array.isArray(medical?.medications) ? medical.medications : []),
+      ...(Array.isArray(rawMedical?.medications) ? rawMedical.medications : []),
+    ],
+    biomarkers: rawBiomarkers,
+    weightKg: weight,
+  });
 
   // B23-08: the 1.6 g/kg elderly auto-cap is REMOVED (Karim, decided).
   // Protein is flagged for a kidney check, never capped by the system
@@ -1410,6 +1436,11 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     mediterranean_health: mediterraneanConfig,
     biomarker_analysis: biomarkerAnalysis,
     clinical_safety_shield: biomarkerAnalysis?.has_biomarker_flags ? biomarkerAnalysis : null,
+    // B23-33: screened supplement list (served / withheld / caution) —
+    // the served plan reads clinical_supplements from this, never from
+    // the raw biomarker_analysis, so a contraindicated item can never
+    // reach the client while the coach still sees it here.
+    supplement_safety: supplementSafety,
     clinical_guardrails: {
       // The key keeps its name: a plan already saved carries it, and the merge that preserves a
       // capped protein reads it. What changed is where the cap comes from - the bloodwork only.
@@ -2276,7 +2307,11 @@ export function buildMasterEngineV2(inputs) {
     culinary_preflight: culinaryPreflight,
     biomarker_analysis: universalTargets.biomarker_analysis,
     clinical_safety_shield: universalTargets.clinical_safety_shield,
-    clinical_supplements: universalTargets.biomarker_analysis?.supplement_recommendations || [],
+    // B23-33: top-level, so the coach sees withheld supplements even when
+    // the plan itself is withheld for review (nutrition_program is a stub
+    // in that case and carries no clinical_supplements).
+    supplement_safety: universalTargets.supplement_safety,
+    clinical_supplements: universalTargets.supplement_safety?.served_supplements ?? universalTargets.biomarker_analysis?.supplement_recommendations ?? [],
     whole_food_interventions: universalTargets.biomarker_analysis?.whole_food_interventions || [],
     medical_referrals: universalTargets.biomarker_analysis?.medical_referrals || [],
     circadian_timing: Object.freeze(circadianTiming),
@@ -2415,6 +2450,10 @@ export function buildMasterEngineV2(inputs) {
     hypoglycemia_guard: masterHypoglycemiaGuard,
     biomarker_analysis: universalTargets.biomarker_analysis,
     clinical_safety_shield: universalTargets.clinical_safety_shield,
+    // B23-33: top-level, so the coach sees withheld supplements even when
+    // the plan itself is withheld for review (nutrition_program is a stub
+    // in that case and carries no clinical_supplements).
+    supplement_safety: universalTargets.supplement_safety,
     circadian_timing: Object.freeze(withheldCircadianTiming),
     recovery_autoregulation: Object.freeze({
       readiness_baseline: calculateTrainingReadiness({
