@@ -168,6 +168,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'lat_pulldown',
     name_ar: 'سحب الظهر العالي (Lat Pulldown)',
     swap_id: 'single_arm_cable_pulldown',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'CABLE_STATION',
     swap_name_ar: 'سحب عالي بذراع واحدة على الكابل (Half-Kneeling Single-Arm Cable Pulldown)',
     coaching_cue_ar: 'اسحب الكوع باتجاه جيب البنطال مع ثبات الجذع تماماً وعصر اللاتس بالأسفل.'
   },
@@ -175,6 +178,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'leg_press',
     name_ar: 'جهاز ضغط الأرجل (Leg Press)',
     swap_id: 'db_walking_lunges',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'طعنات المشي بالدنابل مع ميل الجذع 20° (DB Walking Lunges)',
     coaching_cue_ar: 'التركيز على دفع الأرض بكعب القدم لتفعيل الهامسترينج والجلوتس بنفس منحنى مقاومة الليج برس.'
   },
@@ -182,6 +188,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'pec_deck_fly',
     name_ar: 'جهاز تفتيح الصدر (Pec Deck Fly)',
     swap_id: 'floor_db_fly_press',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'تجميع دنابل على الأرض (Floor DB Fly-Press)',
     coaching_cue_ar: 'الأرض تعمل كحاجز أمان يمنع فرط تمدد أوتار الكتف بالأسفل مع عصر عضلات الصدر بالأعلى.'
   },
@@ -189,6 +198,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'seated_cable_row',
     name_ar: 'جهاز السحب الأرضي (Seated Cable Row)',
     swap_id: 'chest_supported_db_row',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'سحب دمبلز على بنش مائل (Chest-Supported Incline DB Row)',
     coaching_cue_ar: 'الصدر مدعوم بالكامل على البنش لعزل عضلات الظهر ومنع التأرجح تماماً.'
   },
@@ -196,6 +208,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'lateral_machine',
     name_ar: 'جهاز الرفرفة الجانبية (Lateral Machine)',
     swap_id: 'behind_back_cable_lateral_raise',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'CABLE_STATION',
     swap_name_ar: 'رفرفة جانبي بالكابل من خلف الظهر (Behind-the-Back Cable Lateral Raise)',
     coaching_cue_ar: 'الكابل يوفر أقصى مقاومة في بداية الحركة حيث تكون العضلة الجانبية في أقصى استطالة.'
   },
@@ -203,6 +218,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'leg_extension',
     name_ar: 'جهاز فرد الأرجل (Leg Extension)',
     swap_id: 'spanish_squat_banded',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'RESISTANCE_BANDS',
     swap_name_ar: 'السكوات الإسباني بالمطاط (Spanish Squat with Resistance Band)',
     coaching_cue_ar: 'تثبيت الركبتين بالمطاط بزاوية 90 درجة لتوليد أقصى توتر أيزومتري على عضلات الفخذ الرباعية دون إجهاد الرضفة.'
   },
@@ -210,6 +228,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'leg_extension_machine',
     name_ar: 'جهاز فرد الأرجل (Leg Extension)',
     swap_id: 'spanish_squat_banded',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'RESISTANCE_BANDS',
     swap_name_ar: 'السكوات الإسباني بالمطاط (Spanish Squat with Resistance Band)',
     coaching_cue_ar: 'تثبيت الركبتين بالمطاط بزاوية 90 درجة لتوليد أقصى توتر أيزومتري على عضلات الفخذ الرباعية دون إجهاد الرضفة.'
   },
@@ -217,6 +238,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'seated_leg_curl',
     name_ar: 'جهاز ثني الأرجل جالس (Seated Leg Curl)',
     swap_id: 'db_romanian_deadlift',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'الديدليفت الروماني بالدنابل (DB Romanian Deadlift)',
     coaching_cue_ar: 'دفع الحوض للخلف مع ثني طفيف في الركبة للوصول لأقصى استطالة في عضلات الفخذ الخلفية.'
   },
@@ -224,6 +248,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'lying_leg_curl',
     name_ar: 'جهاز ثني الأرجل منبطح (Lying Leg Curl)',
     swap_id: 'db_romanian_deadlift',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'الديدليفت الروماني بالدنابل (DB Romanian Deadlift)',
     coaching_cue_ar: 'دفع الحوض للخلف مع ثني طفيف في الركبة للوصول لأقصى استطالة في عضلات الفخذ الخلفية.'
   },
@@ -231,6 +258,9 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'hack_squat',
     name_ar: 'جهاز الهاك سكوات (Hack Squat)',
     swap_id: 'bulgarian_split_squat',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'السكوات البلغاري بالدنابل (Bulgarian Split Squat)',
     coaching_cue_ar: 'وضع القدم الخلفية على البنش والنزول عمودياً لتركيز كامل الحمل على الفخذ الأمامي للجزء العامل.'
   },
@@ -238,12 +268,22 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
     id: 'cable_crossover',
     name_ar: 'كابل تفتيح الصدر (Cable Crossover)',
     swap_id: 'incline_db_fly',
+    // B23-27: what the equivalent needs (adapter EquipmentCode) — the Gym Rush gate refuses
+    // it when the client does not own this equipment.
+    equipment_code: 'DUMBBELLS',
     swap_name_ar: 'تفتيح دمبلز بنش مائل 30° (Incline DB Fly)',
     coaching_cue_ar: 'الحفاظ على ثني طفيف وثابت في الكوع والتركيز على عصر الصدر العلوي في نهاية الصعود.'
   }
 };
 
-export function getGymRushEquivalentSwap(equipmentKey) {
+/**
+ * The Gym Rush equivalent for a busy or broken machine. `ownedEquipment` (optional, adapter
+ * EquipmentCodes) gates the answer: when the catalogued equivalent needs equipment the client
+ * does not own, the swap is refused with the existing not-registered message (fail-closed —
+ * B23-27 Q3: never fall back to a band/bodyweight variant, the catalog's equivalence is
+ * specific). Without an owned set the behaviour is unchanged.
+ */
+export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null) {
   const normalizedKey = String(equipmentKey).toUpperCase();
   let swap = GYM_RUSH_EQUIVALENCE_CATALOG[normalizedKey];
 
@@ -261,6 +301,18 @@ export function getGymRushEquivalentSwap(equipmentKey) {
     };
   }
 
+  // B23-27: the equivalent needs equipment the client does not own — refuse, do not substitute.
+  if (ownedEquipment) {
+    const owned = new Set([...ownedEquipment].map((e) => String(e).toUpperCase()));
+    const needed = String(swap.equipment_code || '').toUpperCase();
+    if (needed && !owned.has(needed)) {
+      return {
+        found: false,
+        message_ar: 'الجهاز غير مسجل في مصفوفة الزحمة؛ استخدم البديل الحر بالدمبل بنفس زاوية السحب أو الدفع.'
+      };
+    }
+  }
+
   return {
     found: true,
     original_exercise_ar: swap.name_ar,
@@ -271,7 +323,7 @@ export function getGymRushEquivalentSwap(equipmentKey) {
   };
 }
 
-export function applyGymRushSwapToProgram(programData, { weekNumber = 1, sessionIndex = 0, exerciseIndex = 0, equipmentKey = null } = {}) {
+export function applyGymRushSwapToProgram(programData, { weekNumber = 1, sessionIndex = 0, exerciseIndex = 0, equipmentKey = null, ownedEquipment = null } = {}) {
   if (!programData || !programData.training_program) {
     throw new TypeError("programData or training_program is missing");
   }
@@ -297,7 +349,7 @@ export function applyGymRushSwapToProgram(programData, { weekNumber = 1, session
   }
 
   const keyToLookup = equipmentKey || targetExercise.code || targetExercise.exercise_code || targetExercise.id;
-  const swapResult = getGymRushEquivalentSwap(keyToLookup);
+  const swapResult = getGymRushEquivalentSwap(keyToLookup, ownedEquipment);
 
   if (!swapResult.found) {
     return {

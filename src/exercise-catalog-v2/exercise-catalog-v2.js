@@ -1322,7 +1322,12 @@ const EXERCISES_V2 = Object.freeze([
     slotCode: MovementSlotCodeV2.REAR_DELT,
     primaryMuscle: MuscleGroup.REAR_DELTS,
     secondaryMuscles: [MuscleGroup.UPPER_BACK],
-    equipmentCode: EquipmentCode.CABLE_STATION,
+    // B23-27 Q4: DUMBBELLS, not CABLE_STATION — the record now matches the mesocycle's ANY_OF
+    // set (cable / dumbbells / bands) and the title names the dumbbell form. DUMBBELLS is the
+    // portable representative: the swap fallback can offer it to dumbbell/band clients, and
+    // home clients are no longer location-blocked from it (DUMBBELLS allows HOME). Generation
+    // is unchanged (the guard already uses the ANY_OF set).
+    equipmentCode: EquipmentCode.DUMBBELLS,
     minimumLoadCapacity: EquipmentLoadCapacity.LIGHT,
     beginnerFriendly: true,
     compound: false,

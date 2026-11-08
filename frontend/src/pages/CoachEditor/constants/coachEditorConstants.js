@@ -14,6 +14,8 @@ export const ADD_EX_MUSCLE_CATEGORIES = [
 
 export const ADD_EX_EQUIPMENT_OPTIONS = [
   { id: 'ALL', label: 'كل الأدوات' },
+  // B23-27: the client's own equipment only — the default for a client with a narrowed set.
+  { id: 'OWNED', label: 'أدوات العميل فقط' },
   { id: 'BARBELL', label: 'بار أولمبي' },
   { id: 'DUMBBELL', label: 'دمبلز' },
   { id: 'CABLE', label: 'كابلات' },

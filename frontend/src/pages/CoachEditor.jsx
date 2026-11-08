@@ -288,6 +288,7 @@ export default function CoachEditor() {
           setSwapExSearch={setSwapExSearch}
           allExercisesList={allExercisesList}
           handleExecuteExerciseSwap={handleExecuteExerciseSwap}
+          clientTrainingEnvironment={program?.client_profile?.training_environment || 'commercial_gym'}
         />
 
         {/* Cardio Swap Modal */}
@@ -321,6 +322,7 @@ export default function CoachEditor() {
           exModalSearch={exModalSearch}
           setExModalSearch={setExModalSearch}
           handleAddExerciseToSession={handleAddExerciseToSession}
+          clientTrainingEnvironment={program?.client_profile?.training_environment || 'commercial_gym'}
         />
 
         {/* Add Food Modal */}

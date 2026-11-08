@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowRightLeft, Dumbbell, Search, X, ShieldCheck, Zap } from 'lucide-react';
 import { ADD_EX_MUSCLE_CATEGORIES, ADD_EX_EQUIPMENT_OPTIONS } from '../../constants/coachEditorConstants';
 import { getExerciseDisplayNames } from '../../../../utils/exerciseTranslator';
@@ -8,15 +8,36 @@ import { getTorqueMatchedSwaps, RESISTANCE_PROFILES } from '../../../../utils/bi
 import { getGymRushEquivalentSwap, JOINT_PAIN_SWAP_MATRIX } from '../../../../utils/biomechanicsFirewallEngine';
 import CurvedSelect from '../../../../components/common/CurvedSelect';
 
+/**
+ * What a client owns, from their training_environment — the same sets the intake adapter
+ * resolves (B23-27). `codes` are adapter EquipmentCodes (the Gym Rush gate); `labels` are the
+ * frontend exercise-catalog equipment labels (the add-modal filter). Null when the client has
+ * the full room (commercial gym): nothing to narrow.
+ */
+export function ownedEquipmentForEnvironment(trainingEnvironment) {
+  const env = String(trainingEnvironment || '').toLowerCase();
+  const byEnv = {
+    home_bodyweight: { codes: ['BODYWEIGHT'], labels: ['BODYWEIGHT'], labelAr: 'وزن الجسم فقط' },
+    calisthenics_bands: { codes: ['BODYWEIGHT', 'RESISTANCE_BANDS'], labels: ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS'], labelAr: 'وزن الجسم + أحبال مقاومة' },
+    minimal_equipment: { codes: ['BODYWEIGHT', 'RESISTANCE_BANDS', 'DUMBBELLS'], labels: ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS', 'DUMBBELL'], labelAr: 'وزن الجسم + دمبلز + أحبال مقاومة' },
+    home_gym: { codes: ['BODYWEIGHT', 'RESISTANCE_BANDS', 'DUMBBELLS', 'ADJUSTABLE_BENCH'], labels: ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS', 'DUMBBELL'], labelAr: 'وزن الجسم + دمبلز + أحبال مقاومة' },
+    machines_only: { codes: ['SELECTORIZED_MACHINES', 'BODYWEIGHT'], labels: ['BODYWEIGHT', 'MACHINE'], labelAr: 'وزن الجسم + أجهزة' },
+  };
+  return byEnv[env] || null;
+}
+
 export function CoachSwapExerciseModal({
   swapExModal,
   setSwapExModal,
   swapExSearch,
   setSwapExSearch,
   allExercisesList,
-  handleExecuteExerciseSwap
+  handleExecuteExerciseSwap,
+  clientTrainingEnvironment
 }) {
   const [activeTab, setActiveTab] = useState('ALL');
+  // B23-27: what the client owns — shown in the header and gates the Gym Rush equivalent.
+  const owned = useMemo(() => ownedEquipmentForEnvironment(clientTrainingEnvironment), [clientTrainingEnvironment]);
 
   if (!swapExModal.open || !swapExModal.currentEx) return null;
 
@@ -31,8 +52,8 @@ export function CoachSwapExerciseModal({
   const torqueData = getTorqueMatchedSwaps(curId || curMatch?.name_en || swapExModal.currentEx.name);
   const torqueSwaps = Array.isArray(torqueData?.matched_swaps) ? torqueData.matched_swaps : [];
 
-  // 3. Gym Rush Equivalence Swap (Machine Busy / Out of Order)
-  const gymRushData = getGymRushEquivalentSwap(curId || curMatch?.name_en || swapExModal.currentEx.name);
+  // 3. Gym Rush Equivalence Swap (Machine Busy / Out of Order) — gated by what the client owns (B23-27).
+  const gymRushData = getGymRushEquivalentSwap(curId || curMatch?.name_en || swapExModal.currentEx.name, owned?.codes || null);
 
   // 4. Joint Pain Firewall Swaps
   let jointPainMatches = [];
@@ -121,6 +142,12 @@ export function CoachSwapExerciseModal({
             <span style={{ fontSize: '10.5px', color: '#64748B', marginTop: '2px', display: 'block' }}>
               منظومة متكاملة: تطابق عزم الدوران، بدائل زحمة الجيم، وجدار أمان المفاصل
             </span>
+            {/* B23-27: what the client owns, so the coach picks only what the client can do. */}
+            {owned && (
+              <span style={{ fontSize: '10.5px', color: '#0284C7', marginTop: '2px', display: 'block', fontWeight: 700 }}>
+                أدوات العميل: {owned.labelAr}
+              </span>
+            )}
           </div>
           <button type="button" onClick={() => setSwapExModal({ open: false, sessionIdx: null, exIdx: null, currentEx: null })} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748B' }}>
             <X size={15} />
@@ -507,8 +534,16 @@ export function CoachAddExerciseModal({
   setAddExEquipmentFilter,
   exModalSearch,
   setExModalSearch,
-  handleAddExerciseToSession
+  handleAddExerciseToSession,
+  clientTrainingEnvironment
 }) {
+  // B23-27: what the client owns — the add-modal equipment filter defaults to it (the coach
+  // can still widen it to ALL). Hooks go before the early return.
+  const owned = useMemo(() => ownedEquipmentForEnvironment(clientTrainingEnvironment), [clientTrainingEnvironment]);
+  useEffect(() => {
+    if (addExModal.open && owned && addExEquipmentFilter === 'ALL') setAddExEquipmentFilter('OWNED');
+  }, [addExModal.open, owned, addExEquipmentFilter, setAddExEquipmentFilter]);
+
   if (!addExModal.open) return null;
 
   const sessionName = program?.training?.sessions?.[addExModal.sessionIdx]?.name || `الجلسة ${(addExModal.sessionIdx ?? 0) + 1}`;
@@ -519,7 +554,11 @@ export function CoachAddExerciseModal({
       (addExMuscleFilter === 'LEGS' && (ex.muscle_group === 'LEGS' || ex.muscle_group === 'CALVES')) ||
       (addExMuscleFilter === 'CALVES' && (ex.muscle_group === 'CALVES' || ex.id === 'WALL_TIBIALIS_RAISE' || ex.name_ar?.includes('سمانة') || ex.name_ar?.includes('الساق')));
 
-    const matchEquipment = addExEquipmentFilter === 'ALL' || ex.equipment === addExEquipmentFilter;
+    // B23-27: OWNED means the client's own equipment only (a full-room client sees everything).
+    const matchEquipment = addExEquipmentFilter === 'ALL'
+      || (addExEquipmentFilter === 'OWNED'
+        ? (!owned || owned.labels.includes(String(ex.equipment || '').toUpperCase()))
+        : ex.equipment === addExEquipmentFilter);
 
     if (!exModalSearch) return matchMuscle && matchEquipment;
     return (matchMuscle && matchEquipment) && (

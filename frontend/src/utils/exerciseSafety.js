@@ -34,7 +34,10 @@ export function exerciseConflicts(exerciseCode, profile = {}) {
   }
   const setup = String(profile.training_environment || '').toLowerCase();
   const band = /^BAND_/.test(code);
-  if (!band && ['home_gym', 'minimal_equipment', 'calisthenics_bands'].includes(setup) && GYM_GEAR.test(code)) reasons.push('محتاج أجهزة جيم والعميل بيتمرن في البيت');
-  else if (!band && setup === 'calisthenics_bands' && FREE_WEIGHTS.test(code)) reasons.push('محتاج أوزان حرة والعميل عنده أحبال ووزن جسم بس');
+  // B23-27: home_bodyweight was missing from both lists — a bodyweight-only client was warned
+  // about nothing. Gym gear warns for every home setup; free weights warn for the two setups
+  // that own none (bands, bodyweight only), with the reason naming what the client owns.
+  if (!band && ['home_gym', 'minimal_equipment', 'calisthenics_bands', 'home_bodyweight'].includes(setup) && GYM_GEAR.test(code)) reasons.push('محتاج أجهزة جيم والعميل بيتمرن في البيت');
+  else if (!band && ['calisthenics_bands', 'home_bodyweight'].includes(setup) && FREE_WEIGHTS.test(code)) reasons.push(setup === 'home_bodyweight' ? 'محتاج أوزان حرة والعميل عنده وزن جسم بس' : 'محتاج أوزان حرة والعميل عنده أحبال ووزن جسم بس');
   return reasons;
 }

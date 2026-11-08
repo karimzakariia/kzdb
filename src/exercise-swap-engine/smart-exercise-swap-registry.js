@@ -4,12 +4,82 @@ import { fileURLToPath } from "url";
 import { CLINICAL_GUIDELINES } from "../config/clinical-guidelines.js";
 import { EXERCISE_CATALOG_V2 } from "../exercise-catalog-v2/exercise-catalog-v2.js";
 import { getExerciseV2ByCode } from "../exercise-catalog-v2/index.js";
+import { getExerciseByCode } from "../exercise-catalog/exercise-catalog.js";
 
 // Equipment each training setup owns (catalog v2 equipment codes). A gym owns everything.
 const EQUIPMENT_BY_ENVIRONMENT = Object.freeze({
   HOME: new Set(["BODYWEIGHT", "RESISTANCE_BANDS", "DUMBBELLS", "ADJUSTABLE_BENCH"]),
   BANDS: new Set(["BODYWEIGHT", "RESISTANCE_BANDS"]),
 });
+
+// B23-27: exercises the mesocycle can serve with any of several pieces ("Cable / DB Rotator
+// Cuff External Rotation"): a band or a light dumbbell at home. Mirror of
+// build-training-mesocycle.js ANY_OF_EQUIPMENT — keep in sync (the mesocycle is generation;
+// the swap engine must not import it).
+const ANY_OF_EQUIPMENT = Object.freeze({
+  ROTATOR_CUFF_EXTERNAL_ROTATION: ["CABLE_STATION", "DUMBBELLS", "RESISTANCE_BANDS"],
+});
+
+// B23-27: codes in NEITHER catalog with an equipment-neutral name, so neither the V2 record
+// nor the name can state what they need. The requirement is definitional (the exercise IS the
+// machine). Mirror of build-training-mesocycle.js MACHINE_ONLY_EQUIPMENT — keep in sync.
+// Checked before the V1 label so LAT_PULLDOWN is covered by SELECTORIZED_MACHINES, not by
+// the V1 CABLE_STATION label (a machines-only client keeps it).
+const MACHINE_ONLY_EQUIPMENT = Object.freeze({
+  LAT_PULLDOWN: ["SELECTORIZED_MACHINES"],
+  SEATED_LEG_CURL: ["SELECTORIZED_MACHINES"],
+  CHEST_SUPPORTED_ROW: ["SELECTORIZED_MACHINES"],
+});
+
+// The registry's own equipment label -> adapter EquipmentCode. Labels that do not map
+// (AB_WHEEL, FITNESS_BALL, ...) defer to the record / name checks below — never invented.
+const SWAP_LABEL_TO_EQUIPMENT_CODE = Object.freeze({
+  DUMBBELL: "DUMBBELLS",
+  BARBELL: "BARBELL_AND_PLATES",
+  CABLE: "CABLE_STATION",
+  MACHINE: "SELECTORIZED_MACHINES",
+  BODYWEIGHT: "BODYWEIGHT",
+  RESISTANCE_BAND: "RESISTANCE_BANDS",
+  RESISTANCE_BANDS: "RESISTANCE_BANDS",
+  ROMAN_CHAIR: "ROMAN_CHAIR",
+});
+
+/** Equipment the exercise code's own name implies (DUMBBELL_*, BARBELL_*, ...). Mirror of the mesocycle's equipmentNamedByCode. */
+function equipmentNamedByCode(code) {
+  const named = String(code || "").toUpperCase();
+  const needs = [];
+  if (/DUMBBELL/.test(named)) needs.push("DUMBBELLS");
+  if (/BARBELL/.test(named)) needs.push("BARBELL_AND_PLATES");
+  if (/CABLE/.test(named)) needs.push("CABLE_STATION");
+  if (/MACHINE/.test(named)) needs.push("SELECTORIZED_MACHINES");
+  if (/SMITH/.test(named)) needs.push("SMITH_MACHINE");
+  return needs;
+}
+
+/**
+ * True when the client owns everything a swap candidate needs. Mirrors the mesocycle's
+ * exerciseFitsEquipment (ANY_OF -> MACHINE_ONLY -> V2 record -> V1 fallback -> name-implied),
+ * plus the candidate's own equipment label as an extra fail-closed gate: the label is the
+ * registry's own claim about what the swap needs, and a candidate whose catalogs are silent
+ * (e.g. GOBLET_SQUAT, whose name names no dumbbell) must still honour it. B23-27.
+ */
+function candidateFitsOwnedEquipment(candidate, ownedSet) {
+  const code = String(candidate.exercise_code || "").toUpperCase().trim();
+  const anyOf = ANY_OF_EQUIPMENT[code];
+  if (anyOf && anyOf.length) return anyOf.some((eq) => ownedSet.has(eq));
+  const machineOnly = MACHINE_ONLY_EQUIPMENT[code];
+  if (machineOnly && machineOnly.length) return machineOnly.every((eq) => ownedSet.has(eq));
+  const labelCode = SWAP_LABEL_TO_EQUIPMENT_CODE[String(candidate.equipment || "").toUpperCase()];
+  if (labelCode && !ownedSet.has(labelCode)) return false;
+  const record = getExerciseV2ByCode(code);
+  if (record) {
+    if (!(record.equipment_requirements || []).every((req) => ownedSet.has(String(req.equipment_code).toUpperCase()))) return false;
+  } else {
+    const v1Record = getExerciseByCode(code);
+    if (v1Record && !(v1Record.equipment_requirements || []).every((req) => ownedSet.has(String(req.equipment_code).toUpperCase()))) return false;
+  }
+  return equipmentNamedByCode(code).every((item) => ownedSet.has(item));
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1391,7 +1461,7 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     (Array.isArray(e.aliases) && e.aliases.some((a) => String(a).toUpperCase().trim() === normalizedCode))
   );
 
-  const { environment = "GYM", injuryFlags = [] } = options;
+  const { environment = "GYM", injuryFlags = [], ownedEquipment = null } = options;
 
   // 1. Resolve Catalog-Defined Bidirectional Direct Twin Alternatives
   const directTwins = [];
@@ -1452,22 +1522,32 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     return [];
   }
 
-  // 3. Environment Filter (If HOME, prioritize Home & Bodyweight/Bands)
-  const GYM_GEAR = /BARBELL|CABLE|MACHINE|SMITH|LEG_PRESS|HACK|LAT_PULLDOWN|PEC_DECK|EZ_BAR|T_BAR/;
-  const FREE_WEIGHTS = /DUMBBELL|KETTLEBELL|GOBLET/;
-  const nameOf = (c) => String(c.exercise_code || "").toUpperCase();
-  if (environment === "HOME") {
-    candidates = candidates.filter(
-      (c) => (c.environment === "HOME" || c.environment === "GYM_OR_HOME" || c.equipment === "DUMBBELL" || c.equipment === "BODYWEIGHT" || c.equipment === "RESISTANCE_BAND")
-        && (/^BAND_/.test(nameOf(c)) || !GYM_GEAR.test(nameOf(c)))
-    );
-  }
-  // Bodyweight and bands only (the intake's "calisthenics_bands").
-  if (environment === "BANDS") {
-    candidates = candidates.filter(
-      (c) => (c.equipment === "BODYWEIGHT" || c.equipment === "RESISTANCE_BAND" || /^BAND_|BODYWEIGHT|PUSH_UP|PLANK|DEAD_BUG|BRIDGE/.test(nameOf(c)))
-        && (/^BAND_/.test(nameOf(c)) || (!GYM_GEAR.test(nameOf(c)) && !FREE_WEIGHTS.test(nameOf(c))))
-    );
+  // 3. Equipment Filter. When the caller's owned-equipment set is supplied (B23-27) it
+  // REPLACES the coarse environment filter: a bodyweight-only client gets no dumbbell swaps
+  // even though no setup maps their environment, and a machines-only client gets no dumbbell
+  // / barbell / cable swaps (H7 override, swap list only). Without an owned set the coarse
+  // HOME / BANDS filter below stays as the fallback.
+  const ownedSet = ownedEquipment ? new Set([...ownedEquipment].map((e) => String(e).toUpperCase())) : null;
+  if (ownedSet) {
+    candidates = candidates.filter((c) => candidateFitsOwnedEquipment(c, ownedSet));
+  } else {
+    // Environment Filter (If HOME, prioritize Home & Bodyweight/Bands)
+    const GYM_GEAR = /BARBELL|CABLE|MACHINE|SMITH|LEG_PRESS|HACK|LAT_PULLDOWN|PEC_DECK|EZ_BAR|T_BAR/;
+    const FREE_WEIGHTS = /DUMBBELL|KETTLEBELL|GOBLET/;
+    const nameOf = (c) => String(c.exercise_code || "").toUpperCase();
+    if (environment === "HOME") {
+      candidates = candidates.filter(
+        (c) => (c.environment === "HOME" || c.environment === "GYM_OR_HOME" || c.equipment === "DUMBBELL" || c.equipment === "BODYWEIGHT" || c.equipment === "RESISTANCE_BAND")
+          && (/^BAND_/.test(nameOf(c)) || !GYM_GEAR.test(nameOf(c)))
+      );
+    }
+    // Bodyweight and bands only (the intake's "calisthenics_bands").
+    if (environment === "BANDS") {
+      candidates = candidates.filter(
+        (c) => (c.equipment === "BODYWEIGHT" || c.equipment === "RESISTANCE_BAND" || /^BAND_|BODYWEIGHT|PUSH_UP|PLANK|DEAD_BUG|BRIDGE/.test(nameOf(c)))
+          && (/^BAND_/.test(nameOf(c)) || (!GYM_GEAR.test(nameOf(c)) && !FREE_WEIGHTS.test(nameOf(c))))
+      );
+    }
   }
 
   // 4. Clinical Joint Stress & Injury Bypass (Covering LOWER_BACK, KNEE, SHOULDER, WRIST, NECK, HIP)
@@ -1512,7 +1592,9 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
   // through the same equipment and joint filters.
   if (candidates.length < 3) {
     const original = getExerciseV2ByCode(normalizedCode);
-    const owned = EQUIPMENT_BY_ENVIRONMENT[environment] || null;
+    // B23-27: the caller's owned set governs the fallback too; the coarse environment set
+    // stays as the fallback when no owned set is supplied.
+    const owned = ownedSet || EQUIPMENT_BY_ENVIRONMENT[environment] || null;
     const taken = new Set([...addedCodes, ...candidates.map((c) => String(c.exercise_code).toUpperCase())]);
     const fits = (ex) => !owned || (ex.equipment_requirements || []).every((req) => owned.has(String(req.equipment_code).toUpperCase()));
     const safe = (ex) => !getExerciseJointStress(ex.exercise_code).some((joint) => normalizedInjuries.includes(joint));

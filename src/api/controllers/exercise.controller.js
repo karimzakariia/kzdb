@@ -322,6 +322,8 @@ export const getExerciseSwapsHandler = async (req, res) => {
     const swaps = getSmartExerciseSwaps(exercise_code, {
       environment: effectiveSetup(profile.setup, environment),
       injuryFlags: [...new Set([...injuryFlags, ...profile.injuries])],
+      // B23-27: the client's own owned-equipment set governs the list, not the page.
+      ownedEquipment: profile.equipment,
     });
 
     return res.status(200).json({
@@ -372,6 +374,8 @@ export const swapProgramExerciseHandler = async (req, res) => {
       const allowed = getSmartExerciseSwaps(current?.exercise_code || current?.code, {
         environment: effectiveSetup(profile.setup, null),
         injuryFlags: profile.injuries,
+        // B23-27: the client's own owned-equipment set governs what they may pick.
+        ownedEquipment: profile.equipment,
       }).map((s) => String(s.exercise_code).toUpperCase());
       if (!allowed.includes(String(newExerciseCode || "").toUpperCase())) {
         return res.status(409).json({ error: "البديل ده مش مناسب لأدواتك أو إصاباتك المسجلة", code: "EXERCISE_SWAP_NOT_ALLOWED" });
@@ -450,12 +454,16 @@ export const gymRushSwapHandler = async (req, res) => {
       });
     }
 
+    // B23-27: the Gym Rush equivalent must fit what the PROGRAM OWNER owns — the body-supplied
+    // equipmentKey is only the lookup key, never the source of the client's equipment.
+    const ownerProfile = trainingProfileFromAnswers(await loadLatestIntakeAnswers(program.user_id).catch(() => null));
     const { applyGymRushSwapToProgram } = await import("../../execution-engines/biomechanics-firewall-engine.js");
     const result = applyGymRushSwapToProgram(program.program_data, {
       weekNumber,
       sessionIndex,
       exerciseIndex,
-      equipmentKey
+      equipmentKey,
+      ownedEquipment: ownerProfile.equipment,
     });
 
     if (!result.success) {

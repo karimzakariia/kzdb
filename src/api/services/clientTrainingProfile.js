@@ -16,15 +16,77 @@ const SETUP_BY_ENVIRONMENT = Object.freeze({
 });
 const NARROWNESS = Object.freeze({ GYM: 0, HOME: 1, BANDS: 2 });
 
-/** {setup, injuries} from the stored intake answers; nulls when unknown. */
+// The full room: a commercial-gym client who declared no equipment list (the flat form has no
+// equipment question). Same list as the intake adapter's GYM default.
+const FULL_ROOM_EQUIPMENT = Object.freeze([
+  "DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION",
+  "SELECTORIZED_MACHINES", "ROMAN_CHAIR", "BODYWEIGHT",
+]);
+
+// Home setups: the equipment each home room owns. Same sets as the intake adapter's home table.
+const HOME_EQUIPMENT_BY_SETUP = Object.freeze({
+  home_bodyweight: ["BODYWEIGHT"],
+  calisthenics_bands: ["BODYWEIGHT", "RESISTANCE_BANDS"],
+  minimal_equipment: ["DUMBBELLS", "RESISTANCE_BANDS", "BODYWEIGHT"],
+  home_gym: ["DUMBBELLS", "ADJUSTABLE_BENCH", "RESISTANCE_BANDS", "BODYWEIGHT"],
+});
+
+// Map one declared equipment item to its adapter EquipmentCode (same includes-matching as the
+// intake adapter: DUMBBELL -> DUMBBELLS, BARBELL -> BARBELL_AND_PLATES, CABLE -> CABLE_STATION,
+// MACHINE -> SELECTORIZED_MACHINES, BAND -> RESISTANCE_BANDS, ROMAN -> ROMAN_CHAIR).
+function mapDeclaredEquipmentItem(item) {
+  if (typeof item === "string") {
+    const code = item.toUpperCase();
+    if (code.includes("DUMBBELL")) return "DUMBBELLS";
+    if (code.includes("BARBELL")) return "BARBELL_AND_PLATES";
+    if (code.includes("CABLE")) return "CABLE_STATION";
+    if (code.includes("MACHINE")) return "SELECTORIZED_MACHINES";
+    if (code.includes("BAND")) return "RESISTANCE_BANDS";
+    if (code.includes("ROMAN")) return "ROMAN_CHAIR";
+    return "BODYWEIGHT";
+  }
+  if (item && typeof item === "object" && item.equipmentCode) return String(item.equipmentCode).toUpperCase();
+  return null;
+}
+
+/**
+ * The adapter-resolved equipment set (EquipmentCodes) for the stored intake answers: an
+ * explicitly declared list first (even an empty one — it fails closed on bodyweight only, never
+ * silently inherits the full room), else the setup default. BODYWEIGHT is always included:
+ * a client can always do a bodyweight exercise. B23-27.
+ */
+export function equipmentFromAnswers(answers) {
+  if (!answers || typeof answers !== "object") return [...FULL_ROOM_EQUIPMENT];
+  const training = answers.training || {};
+  if (Array.isArray(training.equipment)) {
+    const codes = new Set();
+    for (const item of training.equipment) {
+      const mapped = mapDeclaredEquipmentItem(item);
+      if (mapped) codes.add(mapped);
+    }
+    codes.add("BODYWEIGHT");
+    return [...codes];
+  }
+  const env = String(answers.training_environment || answers.training_location || "").toLowerCase();
+  if (HOME_EQUIPMENT_BY_SETUP[env]) return [...HOME_EQUIPMENT_BY_SETUP[env]];
+  // B23-27 Q1: machines-only narrows to selectorized machines + bodyweight for swaps (H7
+  // override, swap list only; generation is unchanged). The adapter pre-normalizes this setup
+  // to equipment ['SELECTORIZED_MACHINES'].
+  if (env === "machines_only") return ["SELECTORIZED_MACHINES", "BODYWEIGHT"];
+  if (env === "commercial_gym") return [...FULL_ROOM_EQUIPMENT];
+  // Unknown setup, or no environment recorded: the adapter's GYM default is the full room.
+  return [...FULL_ROOM_EQUIPMENT];
+}
+
+/** {setup, injuries, equipment} from the stored intake answers; nulls when unknown. */
 export function trainingProfileFromAnswers(answers) {
-  if (!answers || typeof answers !== "object") return { setup: null, injuries: [] };
+  if (!answers || typeof answers !== "object") return { setup: null, injuries: [], equipment: [...FULL_ROOM_EQUIPMENT] };
   const setup = SETUP_BY_ENVIRONMENT[String(answers.training_environment || "").toLowerCase()] || null;
   const areas = Array.isArray(answers.injuries_map?.selected_areas) ? answers.injuries_map.selected_areas : [];
   const injuries = answers.injuries_map?.has_injuries === false
     ? []
     : areas.map((a) => String(a).trim()).filter((a) => a && a.toLowerCase() !== "none");
-  return { setup, injuries };
+  return { setup, injuries, equipment: equipmentFromAnswers(answers) };
 }
 
 /**
