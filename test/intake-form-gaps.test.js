@@ -91,9 +91,12 @@ test("intake form gaps: commercial_gym still adapts to the full room", () => {
   assert.equal(adapted.training.location, "GYM");
   assert.deepEqual(
     (adapted.training.equipment || []).map((e) => e.equipmentCode),
-    ["DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "BODYWEIGHT"],
+    ["DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "ROMAN_CHAIR", "BODYWEIGHT"],
     "the full-gym default must not shrink",
   );
+  // B23-02 (by design): the full-room default gained ROMAN_CHAIR (LIGHT).
+  // The Roman chair is gym equipment, so the full-room client owns it; the
+  // list grows from 5 to 6 by design and must never shrink below these 6.
 });
 
 test("intake form gaps: home options still adapt to their own equipment sets", () => {

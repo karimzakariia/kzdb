@@ -1323,6 +1323,9 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       } else if (code.includes("BAND")) {
         mappedCode = "RESISTANCE_BANDS";
         loadCap = "LIGHT";
+      } else if (code.includes("ROMAN")) {
+        mappedCode = "ROMAN_CHAIR";
+        loadCap = "LIGHT";
       }
 
       equipment.push({
@@ -1375,6 +1378,7 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       { equipmentCode: "BARBELL_AND_PLATES", otherEquipmentText: null, loadCapacity: "HEAVY" },
       { equipmentCode: "CABLE_STATION", otherEquipmentText: null, loadCapacity: "HEAVY" },
       { equipmentCode: "SELECTORIZED_MACHINES", otherEquipmentText: null, loadCapacity: "HEAVY" },
+      { equipmentCode: "ROMAN_CHAIR", otherEquipmentText: null, loadCapacity: "LIGHT" },
       { equipmentCode: "BODYWEIGHT", otherEquipmentText: null, loadCapacity: "BODYWEIGHT_ONLY" }
     ];
   }

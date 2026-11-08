@@ -80,8 +80,10 @@ function equipmentSafeAlternative(code, slotCode, available, used, excluded = nu
   // muscle is NOT the same problem: a Romanian deadlift for a Nordic curl,
   // or a glute bridge for a bodyweight-only client, is the right substitute.
   // The Nordic / hyperextension exclusion for home clients lives in the
-  // callers' homeSafeExcludedCodes, not here: at the gym both are real
-  // equipment, so a bodyweight-only gym client may still be offered them.
+  // callers' homeSafeExcludedCodes, not here. Both now require ROMAN_CHAIR
+  // in the catalog, so the equipment filter below already keeps them from a
+  // bodyweight-only gym client; at the gym they stay available only to
+  // clients who own a Roman chair.
   const ARM_ISOLATION_SLOTS = new Set(["ELBOW_EXTENSION", "ELBOW_FLEXION"]);
   const PRESS_SLOTS = new Set(["HORIZONTAL_PUSH", "VERTICAL_PUSH", "INCLINE_PUSH"]);
   const pool = EXERCISE_CATALOG_V2.exercises.filter((candidate) =>
@@ -503,9 +505,9 @@ const HIP_EXTENSION_FAMILY = new Set([
 ]);
 // H8: two exercises no home client can do. The Nordic curl needs a foot
 // anchor and the 45-degree hyperextension needs a bench — both used to
-// reach home plans verbatim. (The hyperextension even carries a BODYWEIGHT
-// label in the catalog, which is wrong; the taxonomy fix needs a new
-// equipment code and is filed as remaining.)
+// reach home plans verbatim. (Both now carry the ROMAN_CHAIR label in the
+// catalog — the taxonomy fix has landed. The guard stays as defence for
+// the template path, which still emits the Nordic for home Full Body C.)
 const HOME_UNSUPPORTED_EXERCISES = new Set([
   "NORDIC_HAMSTRING_CURL",
   "GLUTE_BIASED_45_HYPEREXTENSION",
@@ -938,10 +940,13 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
   if (hasHypertensionOrHeart) excludeClinical(CLINICAL_GUIDELINES.HYPERTENSION.CONTRAINDICATED_EXERCISES);
 
   // H8: at home the Nordic curl and the 45-degree hyperextension are never
-  // available, whatever the catalog labels say — the Nordic needs a foot
-  // anchor and the hyperextension needs a bench, and a home client has
-  // neither. The pool must never hand either back as a substitute, at any
-  // call site; at the gym both are real equipment and stay available.
+  // available — the Nordic needs a foot anchor and the hyperextension needs
+  // a bench, and a home client has neither. The catalog now labels both
+  // ROMAN_CHAIR, so the equipment filter already excludes them at home;
+  // this guard stays as defence for the template path, which still emits
+  // the Nordic for home Full Body C. The pool must never hand either back
+  // as a substitute, at any call site; at the gym both stay available to
+  // clients who own a Roman chair.
   const homeSafeExcludedCodes = isHome
     ? new Set([...clinicallyExcludedCodes, ...HOME_UNSUPPORTED_EXERCISES])
     : clinicallyExcludedCodes;
@@ -1251,14 +1256,13 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
         // client owns (a dumbbell Romanian deadlift for the Nordic at home
         // with dumbbells, a glute bridge for bodyweight-only). When nothing
         // fits, or the pool's best answer is itself one of the two (the
-        // hyperextension's catalog label says BODYWEIGHT, so the pool hands
-        // it back as the Nordic's replacement), the slot is held for the
-        // coach — a null here would be filtered by the fit-check below and
-        // the session would silently lose the row.
+        // template still emits the Nordic for home Full Body C, so the guard
+        // must catch it here), the slot is held for the coach — a null here
+        // would be filtered by the fit-check below and the session would
+        // silently lose the row.
         if (isHome && HOME_UNSUPPORTED_EXERCISES.has(finalCode)) {
-          // The original code is added to `used`: the pool would otherwise
-          // return the Nordic itself, because its catalog equipment says
-          // BODYWEIGHT and that label is exactly what is wrong.
+          // The original code is added to `used`: the pool must never hand
+          // the same unsupported exercise back as its own replacement.
           const unsupportedBefore = finalCode;
           const alternative = equipmentSafeAlternative(finalCode, ex.slot_code, regressionEquipment, new Set([...usedSessionCodes, finalCode]), homeSafeExcludedCodes);
           if (alternative && !HOME_UNSUPPORTED_EXERCISES.has(alternative.exercise_code)) {
