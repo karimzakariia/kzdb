@@ -30,7 +30,7 @@ import {
   DeviceToken,
 } from "../models/index.js";
 import { PROGRESS_PHOTOS_DIR } from "../utils/photoStorage.js";
-import { recordAuditEvent } from "./auditLog.service.js";
+import { recordAuditEvent, cleanOldAuditLogs, AUDIT_LOG_RETENTION_DAYS } from "./auditLog.service.js";
 import { cleanOldBackupsFromDisk } from "./backup.service.js";
 
 /**
@@ -241,26 +241,63 @@ export function shouldRunDailyPurge(now, lastDay) {
 }
 
 /**
- * One daily run: purge 90-day-expired deactivated accounts (default window,
- * unchanged) and prune backups older than 365 days (default retention,
- * unchanged). Counts only are logged — never personal data.
+ * B23-28: one audit-log retention step for the daily purge. Deletes audit
+ * log files older than 365 days (filename date, strict less-than) and
+ * records an AUDIT_LOG_PRUNED audit event with the deleted count into
+ * today's file — today's file is never purged by the same run, so the
+ * destructive action itself stays auditable. The optional dir override
+ * exists only so tests can run the step against a temp dir; production
+ * always passes nothing and uses the real audit dir.
  */
-export async function runDailyPurgeNow() {
+export function pruneAuditLogsStep({ dir } = {}) {
+  const prunedCount = cleanOldAuditLogs(AUDIT_LOG_RETENTION_DAYS, dir);
+  console.log(`[PURGE SCHEDULER] Pruned ${prunedCount} audit log files older than 365 days.`);
+  recordAuditEvent({
+    event: "AUDIT_LOG_PRUNED",
+    status: "SUCCESS",
+    details: { pruned_count: prunedCount, retention_days: AUDIT_LOG_RETENTION_DAYS },
+  });
+  return prunedCount;
+}
+
+/**
+ * One daily run: purge 90-day-expired deactivated accounts (default window,
+ * unchanged), prune backups older than 365 days (default retention,
+ * unchanged), and prune audit log files older than 365 days (B23-28).
+ * Counts only are logged — never personal data.
+ * The optional overrides exist only so tests can run the wiring without the
+ * destructive account/backup steps — purgeExpiredDeletedAccounts would
+ * purge real deactivated users and cleanOldBackupsFromDisk would delete real
+ * old backup files while other test files run in parallel (the stage-2 test
+ * asserts purge_count >= 1 on its own 95-day-old user; the backup test
+ * asserts its 400-day dummy exists before cleanup). Production always calls
+ * with no arguments.
+ */
+export async function runDailyPurgeNow(overrides = {}) {
+  const purgeAccounts = overrides.purgeAccounts ?? purgeExpiredDeletedAccounts;
+  const pruneBackups = overrides.pruneBackups ?? cleanOldBackupsFromDisk;
+  const pruneAudit = overrides.pruneAudit ?? pruneAuditLogsStep;
   let purgeResult = null;
   try {
-    purgeResult = await purgeExpiredDeletedAccounts();
+    purgeResult = await purgeAccounts();
     console.log(`[PURGE SCHEDULER] Purged ${purgeResult.purged_count} expired accounts (${purgeResult.related_records_deleted} related records, ${purgeResult.photo_files_deleted} photo files, ${purgeResult.financial_records_retained} financial records retained).`);
   } catch (err) {
     console.error("[PURGE SCHEDULER ERROR] Daily purge failed:", err);
   }
   let prunedCount = 0;
   try {
-    prunedCount = cleanOldBackupsFromDisk();
+    prunedCount = pruneBackups();
     console.log(`[PURGE SCHEDULER] Pruned ${prunedCount} backup files older than 365 days.`);
   } catch (err) {
     console.error("[PURGE SCHEDULER ERROR] Daily backup pruning failed:", err);
   }
-  return { purge: purgeResult, pruned_backups: prunedCount };
+  let prunedAuditLogs = 0;
+  try {
+    prunedAuditLogs = await pruneAudit();
+  } catch (err) {
+    console.error("[PURGE SCHEDULER ERROR] Daily audit log pruning failed:", err);
+  }
+  return { purge: purgeResult, pruned_backups: prunedCount, pruned_audit_logs: prunedAuditLogs };
 }
 
 export function initDailyPurgeScheduler() {
