@@ -28,7 +28,7 @@ test('1. Kitchen Yield - Converts Cooked to Raw Portions with Exact Deterministi
 
   // White fish: 160g cooked -> 200g raw (0.80 yield factor)
   const fish = convertPortionCookingYield({
-    food_code: 'WHITE_FISH_FILLET',
+    food_code: 'COD_ATLANTIC_COOKED',
     amount_g: 160,
     from_state: 'COOKED',
     to_state: 'RAW'

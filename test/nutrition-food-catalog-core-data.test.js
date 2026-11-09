@@ -505,7 +505,10 @@ const EXPECTED_TAGS = Object.freeze({
   PEAS_GREEN_RAW: [["PEAS"], [], []],
   MUSHROOMS_WHITE_RAW: [["MUSHROOMS"], [], []],
   CABBAGE_RAW: [["CABBAGE"], [], []],
-  MANGO_RAW: [["MANGO"], [], []],
+  // B23-20: MANGO_RAW now carries the MANGO allergen tag, so the mango
+  // exclusion works end to end (catalog tag here + adapter MANGO substance
+  // in the intake+age group). Identity stays ["MANGO"].
+  MANGO_RAW: [["MANGO"], ["MANGO"], []],
   GRAPES_RED_RAW: [["GRAPES"], [], []],
   FIG_RAW: [["FIG"], [], []],
   POMEGRANATE_RAW: [["POMEGRANATE"], [], []],

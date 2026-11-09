@@ -141,7 +141,7 @@ test('1. End-to-End Simulation: Persona 1 (Ahmed Tarek - Male, L4-L5 Disc Hernia
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.PASTEURIZED_EGG_WHITES, clientProfile), false, 'Egg whites must be blocked');
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.COTTAGE_CHEESE_LIGHT, clientProfile), false, 'Regular cottage cheese must be blocked due to lactose');
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.CHICKEN_BREAST, clientProfile), true, 'Chicken breast must be safe');
-  assert.equal(isFoodClinicallySafe(FOOD_DATABASE.WHITE_FISH_FILLET, clientProfile), true, 'White fish fillet must be safe');
+  assert.equal(isFoodClinicallySafe(FOOD_DATABASE.COD_ATLANTIC_COOKED, clientProfile), true, 'White fish fillet must be safe');
 
   // Step 5: Verify Compatible Swaps for Chicken Breast (Protein)
   const safeSwaps = compatibleSwaps('CHICKEN_BREAST', clientProfile);
@@ -276,7 +276,7 @@ test('2. End-to-End Simulation: Persona 2 (Sara Ibrahim - Female, PCOS & Insulin
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.EGYPTIAN_BALADI_BREAD, clientProfile), false, 'Baladi bread must be blocked due to gluten');
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.WHOLE_WHEAT_TOAST, clientProfile), false, 'Whole wheat toast must be blocked due to gluten');
   // Check seafood is blocked
-  assert.equal(isFoodClinicallySafe(FOOD_DATABASE.WHITE_FISH_FILLET, clientProfile), false, 'Fish fillet must be blocked');
+  assert.equal(isFoodClinicallySafe(FOOD_DATABASE.COD_ATLANTIC_COOKED, clientProfile), false, 'Fish fillet must be blocked');
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.SHRIMP_GRILLED, clientProfile), false, 'Shrimp must be blocked');
   assert.equal(isFoodClinicallySafe(FOOD_DATABASE.SALMON_GRILLED, clientProfile), false, 'Salmon must be blocked');
   // Safe gluten-free & non-seafood carbs and proteins

@@ -41,6 +41,11 @@ export const FODMAP_LEVELS = Object.freeze({
   HIGH: 'HIGH'
 });
 
+// BEGIN GENERATED FOOD_DATABASE
+// DO NOT EDIT — generated from data/catalogs/core-global-food-batch-v1.json
+// by scripts/generate-food-copies.mjs (npm run food:copies:generate).
+// Canonical-resolved entries take their macros from the canonical table;
+// the rest come from frontend/src/data/foodDatabaseLegacySupplement.js.
 export const FOOD_DATABASE = {
   // --- MAIN MEAL PROTEINS ---
   CHICKEN_BREAST: {
@@ -111,10 +116,10 @@ export const FOOD_DATABASE = {
     is_legume: false,
     is_dairy: false
   },
-  WHITE_FISH_FILLET: {
-    code: 'WHITE_FISH_FILLET',
-    name_ar: 'سمك فيليه أبيض مشوي',
-    name_en: 'Grilled White Fish Fillet',
+  COD_ATLANTIC_COOKED: {
+    code: 'COD_ATLANTIC_COOKED',
+    name_ar: 'سمك فيليه قد مشوي',
+    name_en: 'Grilled Atlantic Cod Fillet',
     macro_type: 'PROTEIN',
     taste_profile: TASTE_PROFILES.MAIN_MEAL_PROTEIN,
     protein_per_100g: 22.8,
@@ -1874,6 +1879,7 @@ export const FOOD_DATABASE = {
     is_legume: false
   }
 };
+// END GENERATED FOOD_DATABASE
 
 // Gulf and Egyptian composite dishes: macros come from frontend/src/data/recipeReference.js (weighed
 // recipes of USDA ingredients). macro_type MIXED swaps only with other composite dishes, calorie for calorie,
@@ -2771,7 +2777,7 @@ export function formatItemPortionDisplay({
     } else {
       rawCookedNote = `${g} جم مطبوخ (${rawG} جم نيئ)`;
     }
-  } else if (['WHITE_FISH_FILLET', 'SHRIMP_GRILLED', 'SALMON', 'FISH', 'سمك', 'بلطي', 'جمبري', 'بوري', 'فيليه'].some(c => upperCode.includes(c))) {
+  } else if (['COD', 'SHRIMP_GRILLED', 'SALMON', 'FISH', 'سمك', 'بلطي', 'جمبري', 'بوري', 'فيليه'].some(c => upperCode.includes(c))) {
     if (isInputRaw) g = Math.round(g * 0.80);
     const rawG = isInputRaw ? (Number(amount_g) || 0) : Math.round(g / 0.80);
     if (cooking_state_mode === COOKING_STATE_MODES.COOKED) {

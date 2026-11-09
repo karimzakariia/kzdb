@@ -72,8 +72,8 @@ export const FOOD_REFERENCE = Object.freeze({
   KANAAD_KINGFISH: { kcal: 134, protein: 26, carbs: 0, fat: 2.6, fiber: 0, fdc_id: 174236 },
   KANAAD_KINGFISH_GRILLED: { kcal: 134, protein: 26, carbs: 0, fat: 2.6, fiber: 0, fdc_id: 174236 },
   KANAAD_KINGFISH_GULF: { kcal: 134, protein: 26, carbs: 0, fat: 2.6, fiber: 0, fdc_id: 174236 },
-  // WHITE_FISH — SR_LEGACY Fish, cod, Atlantic, cooked, dry heat
-  WHITE_FISH_FILLET: { kcal: 105, protein: 22.8, carbs: 0, fat: 0.9, fiber: 0, fdc_id: 171956 },
+  // COD — SR_LEGACY Fish, cod, Atlantic, cooked, dry heat
+  COD_ATLANTIC_COOKED: { kcal: 105, protein: 22.8, carbs: 0, fat: 0.9, fiber: 0, fdc_id: 171956 },
   // SHRIMP — SR_LEGACY Crustaceans, shrimp, cooked
   SHRIMP_GRILLED: { kcal: 99, protein: 24, carbs: 0.2, fat: 0.3, fiber: null, fdc_id: 175180 },
   GRILLED_SHRIMP: { kcal: 99, protein: 24, carbs: 0.2, fat: 0.3, fiber: null, fdc_id: 175180 },

@@ -108,9 +108,9 @@
     ]
   },
   {
-    "id": "WHITE_FISH_FILLET",
-    "name_ar": "سمك فيليه بلطي أبيض مشوي",
-    "name_en": "Grilled Tilapia / White Fish Fillet",
+    "id": "COD_ATLANTIC_COOKED",
+    "name_ar": "سمك فيليه قد مشوي",
+    "name_en": "Grilled Atlantic Cod Fillet",
     "macro_type": "PROTEIN",
     "taste_profile": "MAIN_MEAL_PROTEIN",
     "food_state": "COOKED",

@@ -62,7 +62,7 @@ test('Contextual Food Swap Engine & Taste Profile Partitioning Tests', async (t)
     assert.equal(isFoodClinicallySafe(FOOD_DATABASE.EGYPTIAN_BALADI_BREAD, { is_celiac: true }), false);
     assert.equal(isFoodClinicallySafe(FOOD_DATABASE.BASMATI_RICE_COOKED, { is_celiac: true }), true);
     assert.equal(isFoodClinicallySafe(FOOD_DATABASE.SHRIMP_GRILLED, { is_gout: true }), false);
-    assert.equal(isFoodClinicallySafe(FOOD_DATABASE.WHITE_FISH_FILLET, { is_gout: true }), true);
+    assert.equal(isFoodClinicallySafe(FOOD_DATABASE.COD_ATLANTIC_COOKED, { is_gout: true }), true);
   });
 
   await t.test('5. breakfast swaps filter by same taste profile and clinical safety', () => {

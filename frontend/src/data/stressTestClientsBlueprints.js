@@ -44,7 +44,7 @@ export const CLINICAL_MASTER_BLUEPRINTS = {
           { id: 'f10', code: 'BANANA', name: 'موز طازج', amount: 1, unit: 'حبة', p: 1.2, c: 27.0, f: 0.3, cal: 105, category: 'CARB' }
         ]},
         { id: 'm4', name: 'الوجبة 4: عشاء الاستشفاء الليلي', time: '09:30 م', macros: { calories: 660, protein: 35, carbs: 65, fats: 29 }, items: [
-          { id: 'f11', code: 'WHITE_FISH_FILLET', name: 'سمك فيليه أبيض', amount: 160, unit: 'جم', p: 38.4, c: 0.0, f: 2.4, cal: 176, category: 'PROTEIN' },
+          { id: 'f11', code: 'COD_ATLANTIC_COOKED', name: 'سمك فيليه قد مشوي', amount: 160, unit: 'جم', p: 36.5, c: 0.0, f: 1.4, cal: 168, category: 'PROTEIN' },
           { id: 'f12', code: 'POTATO_BOILED', name: 'بطاطس مسلوقة', amount: 300, unit: 'جم', p: 6.0, c: 51.0, f: 0.3, cal: 231, category: 'CARB' },
           { id: 'f13', code: 'FRESH_AVOCADO', name: 'أفوكادو طازج', amount: 120, unit: 'جم', p: 2.4, c: 10.0, f: 18.0, cal: 192, category: 'FAT' }
         ]}
@@ -199,7 +199,7 @@ export const CLINICAL_MASTER_BLUEPRINTS = {
           { id: 'f6', code: 'EXTRA_VIRGIN_OLIVE_OIL', name: 'زيت زيتون بكر ممتاز', amount: 10, unit: 'جم', p: 0.0, c: 0.0, f: 10.0, cal: 88, category: 'FAT' }
         ]},
         { id: 'm3', name: 'الوجبة 3: عشاء خفيف صديق للكلى', time: '07:30 م', macros: { calories: 480, protein: 20, carbs: 68, fats: 14 }, items: [
-          { id: 'f7', code: 'WHITE_FISH_FILLET', name: 'سمك فيليه أبيض مشوي', amount: 90, unit: 'جم', p: 21.6, c: 0.0, f: 1.4, cal: 99, category: 'PROTEIN' },
+          { id: 'f7', code: 'COD_ATLANTIC_COOKED', name: 'سمك فيليه قد مشوي', amount: 90, unit: 'جم', p: 20.5, c: 0.0, f: 0.8, cal: 95, category: 'PROTEIN' },
           { id: 'f8', code: 'POTATO_BOILED', name: 'بطاطس مسلوقة منقوعة مسبقاً', amount: 300, unit: 'جم', p: 6.0, c: 51.0, f: 0.3, cal: 231, category: 'CARB' }
         ]}
       ]
@@ -268,7 +268,7 @@ export const CLINICAL_MASTER_BLUEPRINTS = {
           { id: 'f6', code: 'EXTRA_VIRGIN_OLIVE_OIL', name: 'زيت زيتون بكر ممتاز', amount: 15, unit: 'جم', p: 0.0, c: 0.0, f: 15.0, cal: 132, category: 'FAT' }
         ]},
         { id: 'm3', name: 'الوجبة 3: عشاء الاستشفاء المتوازن', time: '08:00 م', macros: { calories: 650, protein: 18, carbs: 105, fats: 18 }, items: [
-          { id: 'f7', code: 'WHITE_FISH_FILLET', name: 'سمك فيليه أبيض', amount: 75, unit: 'جم', p: 18.0, c: 0.0, f: 1.1, cal: 82, category: 'PROTEIN' },
+          { id: 'f7', code: 'COD_ATLANTIC_COOKED', name: 'سمك فيليه قد مشوي', amount: 75, unit: 'جم', p: 17.1, c: 0.0, f: 0.7, cal: 79, category: 'PROTEIN' },
           { id: 'f8', code: 'SWEET_POTATO_BAKED', name: 'بطاطا حلوة مشوية', amount: 350, unit: 'جم', p: 5.6, c: 73.5, f: 0.5, cal: 315, category: 'CARB' },
           { id: 'f9', code: 'FRESH_AVOCADO', name: 'أفوكادو طازج', amount: 80, unit: 'جم', p: 1.6, c: 6.8, f: 12.0, cal: 128, category: 'FAT' }
         ]}
@@ -394,7 +394,7 @@ STRESS_TEST_CLIENTS.forEach(c => {
             time: '08:00 م',
             macros: { calories: Math.round(cal * 0.3), protein: Math.round(p * 0.25), carbs: Math.round(carb * 0.25), fats: Math.round(f * 0.3) },
             items: [
-              { id: 'f7', code: 'WHITE_FISH_FILLET', name: 'سمك فيليه أبيض', amount: Math.min(160, Math.round(p * 1.0)), unit: 'جم', p: Math.round(p * 0.25), c: 0, f: 2, cal: Math.round(p * 1.2), category: 'PROTEIN' },
+              { id: 'f7', code: 'COD_ATLANTIC_COOKED', name: 'سمك فيليه قد مشوي', amount: Math.min(160, Math.round(p * 1.0)), unit: 'جم', p: Math.round(p * 0.25), c: 0, f: 2, cal: Math.round(p * 1.2), category: 'PROTEIN' },
               { id: 'f8', code: 'SWEET_POTATO_BAKED', name: 'بطاطا حلوة مشوية', amount: 180, unit: 'جم', p: 3, c: 38, f: 0.3, cal: 162, category: 'CARB' }
             ]
           }

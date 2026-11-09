@@ -13,7 +13,7 @@ test('1. Food Swap Engine - Dynamic Macro Equivalence Math', () => {
   const swap = calculateDynamicFoodSwap({
     current_food_code: 'CHICKEN_BREAST',
     current_portion_g: 150,
-    target_food_code: 'WHITE_FISH_FILLET',
+    target_food_code: 'COD_ATLANTIC_COOKED',
     clinical_profile: {}
   });
 
@@ -57,7 +57,7 @@ test('4. Food Swap Engine - Bariatric Portion Warning (> 150g)', () => {
   const swap = calculateDynamicFoodSwap({
     current_food_code: 'CHICKEN_BREAST',
     current_portion_g: 150,
-    target_food_code: 'WHITE_FISH_FILLET',
+    target_food_code: 'COD_ATLANTIC_COOKED',
     clinical_profile: { is_bariatric: true }
   });
 

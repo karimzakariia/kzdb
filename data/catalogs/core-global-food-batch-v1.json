@@ -3558,7 +3558,9 @@
         "identity_tags": [
           "MANGO"
         ],
-        "allergen_tags": [],
+        "allergen_tags": [
+          "MANGO"
+        ],
         "intolerance_tags": []
       },
       "swap": {
@@ -6841,7 +6843,44 @@
         "name": "USDA FoodData Central",
         "reference": "FDC:16098 | DATA_TYPE:SR_LEGACY | DESCRIPTION:peanut butter, smooth | VIA:REGISTRY_OWN_MACROS (protein/carb/fat only; kcal/fiber not stated there)"
       }
+    },
+    {
+      "food_code": "COD_ATLANTIC_COOKED",
+      "name_ar": "سمك فيليه قد مشوي",
+      "name_en": "Grilled Atlantic Cod Fillet",
+      "food_class": "ANIMAL_PROTEIN",
+      "food_state": "COOKED",
+      "is_active": false,
+      "available_markets": null,
+      "logistics": null,
+      "nutrition_per_100g": {
+        "calories_kcal": 105,
+        "protein_g": 22.8,
+        "fat_g": 0.9,
+        "carbohydrate_g": 0,
+        "fiber_g": 0
+      },
+      "tags": {
+        "identity_tags": [
+          "COD",
+          "FISH"
+        ],
+        "allergen_tags": [
+          "FISH"
+        ],
+        "intolerance_tags": []
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null,
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:171956 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Fish, cod, Atlantic, cooked, dry heat | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-09"
+      }
     }
   ],
-  "reference_items_count": 47
+  "reference_items_count": 48
 }

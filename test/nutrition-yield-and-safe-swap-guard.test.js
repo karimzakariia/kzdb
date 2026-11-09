@@ -119,7 +119,7 @@ test("Axis 2 (Units D & E): Culinary Yield accuracy and strict Allergy & Religio
     // Direct swap to beef or cottage cheese during Christian fast must be rejected
     assert.throws(
       () => calculateDynamicFoodSwap({
-        current_food_code: "WHITE_FISH_FILLET",
+        current_food_code: "COD_ATLANTIC_COOKED",
         current_portion_g: 150,
         target_food_code: "CHICKEN_BREAST",
         clinical_profile: pescatarianFastProfile,
@@ -131,7 +131,7 @@ test("Axis 2 (Units D & E): Culinary Yield accuracy and strict Allergy & Religio
     const strictVeganFastProfile = {
       fasting_context: { active: true, mode: "CHRISTIAN_FAST", diet: "STRICT_VEGAN" },
     };
-    assert.equal(isFoodClinicallySafe(FOOD_DATABASE.WHITE_FISH_FILLET, strictVeganFastProfile), false, "Fish must be blocked during STRICT_VEGAN Christian fast");
+    assert.equal(isFoodClinicallySafe(FOOD_DATABASE.COD_ATLANTIC_COOKED, strictVeganFastProfile), false, "Fish must be blocked during STRICT_VEGAN Christian fast");
     assert.equal(isFoodClinicallySafe(FOOD_DATABASE.SHRIMP_GRILLED, strictVeganFastProfile), false, "Shrimp must be blocked during STRICT_VEGAN Christian fast");
     assert.equal(isFoodClinicallySafe(FOOD_DATABASE.WHOLE_EGG, strictVeganFastProfile), false, "Eggs must be blocked during STRICT_VEGAN Christian fast");
     assert.equal(isFoodClinicallySafe(FOOD_DATABASE.COTTAGE_CHEESE_NATURAL, strictVeganFastProfile), false, "Dairy must be blocked during STRICT_VEGAN Christian fast");

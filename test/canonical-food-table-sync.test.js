@@ -178,7 +178,9 @@ test("canonical table: 77 selection rows keep their exact verified values", () =
   assert.equal(table.items.length, 77);
   assert.equal(table.items_count, 77);
   assert.equal(table.active_items_count, 77);
-  assert.equal(table.reference_items.length, 47);
+  // B23-19: reference rows 47 -> 48 — COD_ATLANTIC_COOKED added as the first
+  // USDA-verified reference row (FDC 171956, live-verified 2026-11-09).
+  assert.equal(table.reference_items.length, 48);
   for (const row of table.items) {
     const [kcal, protein, fat, carbs, fiber] = SELECTION_TUPLES[row.food_code];
     assert.deepEqual(

@@ -55,8 +55,8 @@ test('food rules during a Christian fast', () => {
   assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.CHICKEN_BREAST, vegan), false);
   assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.WHOLE_EGG, pesc), false);
   assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.WHEY_PROTEIN_ISOLATE, pesc), false);
-  assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.WHITE_FISH_FILLET, pesc), true);
-  assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.WHITE_FISH_FILLET, vegan), false);
+  assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.COD_ATLANTIC_COOKED, pesc), true);
+  assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.COD_ATLANTIC_COOKED, vegan), false);
   assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.FAVA_BEANS, vegan), true);
   assert.equal(isFoodAllowedDuringFast(FOOD_DATABASE.PEA_RICE_PROTEIN_POWDER, vegan), true);
 });
