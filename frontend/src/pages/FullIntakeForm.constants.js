@@ -6,12 +6,14 @@
  * condition codes (HIGH_CHOLESTEROL / OSTEOPOROSIS included — S1 item 15:
  * the engine already accepted those codes, the form could not send them;
  * EPILEPSY / DEPRESSION_ANXIETY added in Batch 1 the same way).
+ * B23-21: renal is OUT (kidney is out of scope as an offered choice — the
+ * engine refusal stays as a backstop); arthritis and celiac are IN (their
+ * codes come from the clinical group, B23-03/04). 16 pills.
  */
 export const MEDICAL_CONDITION_OPTIONS = Object.freeze([
   { key: "bariatric_surgery", label: "تكميم معدة / تحويل مسار" },
   { key: "diabetes", label: "سكري / مقاومة أنسولين" },
   { key: "favism_g6pd", label: "أنيميا الفول (G6PD)" },
-  { key: "renal", label: "أمراض الكلى / ضعف وظائف الكلى" },
   { key: "hepatic", label: "أمراض الكبد / دهون على الكبد" },
   { key: "thyroid", label: "اضطرابات الغدة الدرقية" },
   { key: "gi_tract", label: "قولون عصبي / ارتجاع مريء" },
@@ -23,6 +25,8 @@ export const MEDICAL_CONDITION_OPTIONS = Object.freeze([
   { key: "osteoporosis", label: "هشاشة عظام" },
   { key: "epilepsy", label: "صرع" },
   { key: "depression_anxiety", label: "اكتئاب / قلق" },
+  { key: "arthritis", label: "التهاب مفاصل" },
+  { key: "celiac", label: "سيلياك / حساسية القمح" },
 ]);
 
 /**

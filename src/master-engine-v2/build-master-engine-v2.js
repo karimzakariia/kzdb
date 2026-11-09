@@ -1893,10 +1893,23 @@ export function buildMasterEngineV2(inputs) {
   // Blood pressure and heart conditions take the same road asthma does here: intervals out,
   // steady moderate cardio in (ACSM/AHA; the same rule the cardio prescription engine applies).
   const hasCardiovascular = rawConditions.some((c) => c.includes("HEART") || c.includes("CARDIAC") || c.includes("HYPERTENSION"));
-  const noHighIntensity = hasAsthma || hasCardiovascular;
-  const HIGH_INTENSITY_NOTE_AR = hasAsthma
-    ? CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR
-    : "توجيه سريري لمرضى الضغط والقلب: الكارديو معتدل ومستقر (Zone 2) بدل الفترات عالية الشدة، ولو حسيت بأي ألم في الصدر أو دوخة أو ضيق نفس وقف فوراً وكلم دكتورك.";
+  // B23-24: a current smoker takes the same road — Zone 2 only, HIIT blocked
+  // until the coach reviews. The canonical field is medical.smokingStatus
+  // (CURRENT); the raw form field is smoking_status (current).
+  const isCurrentSmoker =
+    medical.smokingStatus === "CURRENT" ||
+    String(effectiveIntake?.smoking_status || "").toLowerCase() === "current";
+  const noHighIntensity = hasAsthma || hasCardiovascular || isCurrentSmoker;
+  // The Zone-2 guidance names every reason that caps the client. A client
+  // with one reason reads exactly the note he read before (RC1: hypertension
+  // only reads the hypertension note); a smoker reads the smoking note too.
+  const HIGH_INTENSITY_NOTE_AR = [
+    ...(hasAsthma ? [CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR] : []),
+    ...(!hasAsthma && hasCardiovascular
+      ? ["توجيه سريري لمرضى الضغط والقلب: الكارديو معتدل ومستقر (Zone 2) بدل الفترات عالية الشدة، ولو حسيت بأي ألم في الصدر أو دوخة أو ضيق نفس وقف فوراً وكلم دكتورك."]
+      : []),
+    ...(isCurrentSmoker ? [CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR] : []),
+  ].join(" ");
 
   // P0-A16: beta-blockers blunt heart rate, so Tanaka BPM targets are
   // unreliable for these clients (talk test only, never BPM numbers).
@@ -1920,6 +1933,11 @@ export function buildMasterEngineV2(inputs) {
   // enforced part. Coach clearance of the cap is a future editor toggle,
   // not invented here — until then the cap stands and the coach is flagged.
   const LOW_CAP_NOTE_AR = "سقف شدة الكارديو: منخفض (LOW) لحد ما المدرب يسمح بغير كده، بسبب الضغط أو الربو.";
+  // B23-24: a smoker reads his own reason. The legacy note stays word for
+  // word for everyone else (RC1 included).
+  const lowCapNoteAr = isCurrentSmoker
+    ? `سقف شدة الكارديو: منخفض (LOW) لحد ما المدرب يسمح بغير كده، بسبب التدخين الحالي${hasAsthma || hasCardiovascular ? " والضغط أو الربو" : ""}.`
+    : LOW_CAP_NOTE_AR;
 
   const enrichedCardioSessions = (baseCardioProgram.weekly_schedule?.sessions || []).map(
     (session) => {
@@ -1960,7 +1978,7 @@ export function buildMasterEngineV2(inputs) {
         modality_type: safeModality,
         ...(noHighIntensity && session.intensity !== undefined ? { intensity: "LOW" } : {}),
         clinical_guidance_ar: noHighIntensity
-          ? `${LOW_CAP_NOTE_AR}${hasAsthma ? ` ${HIGH_INTENSITY_NOTE_AR}` : ""}`
+          ? `${lowCapNoteAr}${hasAsthma ? ` ${CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR}` : ""}${isCurrentSmoker ? ` ${CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR}` : ""}`
           : null,
         heart_rate_target: heartRateTarget,
       });
@@ -2016,9 +2034,10 @@ export function buildMasterEngineV2(inputs) {
     clinical_guardrails: {
       asthma_guard_active: Boolean(hasAsthma),
       cardiovascular_guard_active: Boolean(hasCardiovascular),
+      smoking_guard_active: Boolean(isCurrentSmoker),
       hiit_banned: Boolean(noHighIntensity),
       preferred_modality: noHighIntensity ? "LISS_ZONE_2" : null,
-      guidance_ar: noHighIntensity ? `${LOW_CAP_NOTE_AR}${hasAsthma ? ` ${HIGH_INTENSITY_NOTE_AR}` : ""}` : null,
+      guidance_ar: noHighIntensity ? `${lowCapNoteAr}${hasAsthma ? ` ${CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR}` : ""}${isCurrentSmoker ? ` ${CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR}` : ""}` : null,
       beta_blocker_talk_test_only: Boolean(hasBetaBlocker),
       htn_asthma_low_cap_active: Boolean(noHighIntensity),
     },

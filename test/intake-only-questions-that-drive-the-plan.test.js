@@ -9,8 +9,11 @@ const FORM = fs.readFileSync(path.join(ROOT, "frontend/src/pages/FullIntakeForm.
 
 // House rule: a question is only asked if some engine acts on the answer. These were asked and
 // then ignored by every engine, so they were removed; they do not come back without a reader.
+// B23-24 (2026-11-08): smoking_status left this list BY DESIGN — the smoking question was added
+// WITH readers (adapter -> safety rules -> master-engine cardio + HIIT save guard), so it is asked
+// and read.
 test("the intake no longer asks questions no engine reads", () => {
-  for (const field of ["smoking_status", "cuisine_preference", "cravings_pattern"]) {
+  for (const field of ["cuisine_preference", "cravings_pattern"]) {
     assert.ok(!FORM.includes(field), `${field} is back in the intake form without an engine that reads it`);
   }
   // Never-rendered leftovers in the defaults.

@@ -128,6 +128,26 @@ export const CLINICAL_GUIDELINES = Object.freeze({
   }),
 
   // ==========================================
+  // 4b. CURRENT SMOKER (B23-24)
+  // ==========================================
+  SMOKING: Object.freeze({
+    /**
+     * Scientific Source:
+     * American College of Sports Medicine (ACSM) & American Heart Association (AHA).
+     * Smoking reduces lung capacity and heart efficiency under high effort, so a
+     * current smoker starts on moderate steady cardio (Zone 2, talk test) and
+     * high-intensity intervals stay blocked until the coach reviews.
+     */
+    BANNED_CARDIO_MODALITIES: Object.freeze([
+      "HIIT_INTERVALS",
+      "HIGH_INTENSITY_HIIT",
+      "SPRINT_INTERVALS",
+    ]),
+    PREFERRED_CARDIO_MODALITY: "LISS_TALK_TEST",
+    SAFETY_GUIDANCE_AR: "توجيه سريري للمدخن الحالي: حصر الكارديو في النطاق المعتدل المستقر (Zone 2) باختبار الكلام، وحظر الكارديو عالي الشدة (HIIT) لحد ما المدرب يراجع، لأن التدخين بيقلل قدرة الرئة والقلب على المجهود العالي.",
+  }),
+
+  // ==========================================
   // 5. DIGESTIVE CONDITIONS & IBS
   // ==========================================
   IBS: Object.freeze({

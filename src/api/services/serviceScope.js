@@ -12,7 +12,8 @@
  * weight-loss goal. Free-text notes are never scanned - a client can spell anything.
  *
  * A recent birth, PCOS, type 2 diabetes (insulin included), blood pressure, thyroid,
- * gout, coeliac disease, allergies, IBS, favism and bariatric surgery all stay inside the service.
+ * gout, coeliac disease, allergies, IBS, favism and bariatric surgery all stay inside the service
+ * (coeliac disease as a coach hold, not an automatic plan).
  */
 
 /** The raw intake answers, whichever wrapper they arrive in. */
@@ -26,9 +27,12 @@ const listOf = (value) => (Array.isArray(value) ? value : []).map((item) => Stri
 export const OUTSIDE_SERVICE_SCOPE = "OUTSIDE_SERVICE_SCOPE";
 
 // Severe thinness is a BMI under 16 (the only underweight refusal; see assessServiceScope).
-// Owner's decision (2026-09-25): trainees from 12 years old, with the guardian's consent. Younger
-// than that is a different job (growth and puberty), not a setting on this engine.
-export const MIN_TRAINEE_AGE = 12;
+// B23-23 (2026-11-08): the service takes trainees from 14 to 55 years old, with the guardian's
+// consent under 18. Younger than 14 is a different job (growth and puberty), not a setting on
+// this engine; older than 55 is out of scope for the shape program (a separate health/mobility
+// track later, not a medical judgment).
+export const MIN_TRAINEE_AGE = 14;
+export const MAX_TRAINEE_AGE = 55;
 export const SEVERE_UNDERWEIGHT_BMI = 16;
 
 /**
@@ -108,6 +112,10 @@ export function assessServiceScope(intake) {
   if (Number.isFinite(age) && age > 0 && age < MIN_TRAINEE_AGE) {
     cases.push("TOO_YOUNG");
     reasons.push(`السن أقل من ${MIN_TRAINEE_AGE} سنة: في السن ده الأكل والتمرين بيتحددوا مع دكتور أطفال أو تغذية أطفال، فالخدمة بتبدأ من ${MIN_TRAINEE_AGE} سنة.`);
+  }
+  if (Number.isFinite(age) && age > MAX_TRAINEE_AGE) {
+    cases.push("OUT_OF_SCOPE_AGE");
+    reasons.push(`السن أكبر من ${MAX_TRAINEE_AGE} سنة: البرنامج ده للشكل واللياقة لحد ${MAX_TRAINEE_AGE} سنة، والسن الأكبر ليه مسار صحة وحركة منفصل بعدين.`);
   }
 
   const weight = Number(answers.weight_kg);

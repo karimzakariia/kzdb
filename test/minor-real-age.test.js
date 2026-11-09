@@ -3,9 +3,12 @@
 // Zone 2 computation did the same, so a 12-year-old got the note
 // "متدرب سنه 16 سنة" and Tanaka zones for a 16-year-old (max HR 197 instead
 // of the true 200). The minor guard itself was already correct (it reads the
-// unclamped calculateAgeYears), so guard behaviour must not change: 12/14/16
+// unclamped calculateAgeYears), so guard behaviour must not change: 14/16
 // without guardian consent stay BLOCKED/WITHHELD, with consent stay
-// COACH_REVIEW_REQUIRED, and 18 stays an adult. The T1D flag-message fix
+// COACH_REVIEW_REQUIRED, and 18 stays an adult. B23-23 (2026-11-08) moved
+// the 12-year-old case BY DESIGN: the service starts at 14, so a 12-year-old
+// with consent is now BLOCKED TOO_YOUNG (plan withheld) instead of
+// COACH_REVIEW_REQUIRED. The T1D flag-message fix
 // from H4 is locked in here too (INSULIN exactly once, ORGAN zero, never the
 // old combined liver/stomach message).
 import { test } from "node:test";
@@ -88,14 +91,18 @@ function youngTraineeNote(master) {
   return master.nutrition_program?.targets?.clinical_guardrails?.young_trainee_note_ar || null;
 }
 
-test("H5: a 12-year-old with guardian consent gets the note for age 12, not 16", () => {
+test("H5: a 12-year-old with guardian consent is now BLOCKED TOO_YOUNG (B23-23 BY DESIGN — the service starts at 14)", () => {
   const { master } = build(minorIntake({ age: 12, dob: "2014-06-15", sex: "male", weight: 48, height: 155, consent: true }));
   assert.equal(master.client_profile.age, 12, "profile age stays 12");
+  assert.equal(master.intake_decision.plan_status, "BLOCKED", "a 12-year-old is blocked even with consent");
+  assert.equal(flagsOf(master, "TOO_YOUNG").length, 1, "TOO_YOUNG flag present");
+  assert.equal(master.nutrition_program?.status, "WITHHELD", "nutrition withheld for a 12-year-old");
+  // The H5 invariant survives the block: the withheld stub still carries the
+  // guardrails, and the note still names the real age 12, never 16.
   const note = youngTraineeNote(master);
-  assert.ok(note, "young-trainee note exists for a 12-year-old");
+  assert.ok(note, "young-trainee note still exists for a 12-year-old");
   assert.match(note, /سنه 12 سنة/, "note names the real age 12");
   assert.doesNotMatch(note, /سنه 16 سنة/, "note must never rewrite 12 as 16");
-  assert.equal(master.intake_decision.plan_status, "COACH_REVIEW_REQUIRED");
 });
 
 test("H5: a 14-year-old with guardian consent gets the note for age 14, not 16", () => {
@@ -131,7 +138,6 @@ test("H5: Zone 2 uses the real age — 12 and 14 are no longer computed as 16", 
 
 test("H5: the minor guard is unchanged — no consent still blocks, consent still needs coach review", () => {
   for (const [age, dob, sex, weight, height] of [
-    [12, "2014-06-15", "male", 48, 155],
     [14, "2012-06-15", "female", 55, 160],
     [16, "2010-06-15", "male", 70, 175],
   ]) {
@@ -145,6 +151,19 @@ test("H5: the minor guard is unchanged — no consent still blocks, consent stil
     assert.equal(consented.master.nutrition_program?.status, "REVIEW_REQUIRED", `age ${age}: nutrition review-required with consent`);
     assert.equal(consented.master.intake_decision.plan_status, "COACH_REVIEW_REQUIRED", `age ${age}: plan coach-review with consent`);
   }
+
+  // B23-23 BY DESIGN: 12 is now below the service floor. Without consent the
+  // consent check still fires first (unchanged); with consent the age floor
+  // fires instead of the separate-path review.
+  const twelveBlocked = build(minorIntake({ age: 12, dob: "2014-06-15", sex: "male", weight: 48, height: 155, consent: false }));
+  assert.equal(flagsOf(twelveBlocked.master, "MINOR_WITHOUT_GUARDIAN_CONSENT").length, 1, "age 12: blocked without consent");
+  assert.equal(twelveBlocked.master.nutrition_program?.status, "WITHHELD", "age 12: nutrition withheld without consent");
+  assert.equal(twelveBlocked.master.intake_decision.plan_status, "BLOCKED", "age 12: plan BLOCKED without consent");
+  const twelveConsented = build(minorIntake({ age: 12, dob: "2014-06-15", sex: "male", weight: 48, height: 155, consent: true }));
+  assert.equal(flagsOf(twelveConsented.master, "MINOR_REQUIRES_SEPARATE_PATH").length, 0, "age 12: no separate path with consent");
+  assert.equal(flagsOf(twelveConsented.master, "TOO_YOUNG").length, 1, "age 12: TOO_YOUNG with consent");
+  assert.equal(twelveConsented.master.nutrition_program?.status, "WITHHELD", "age 12: nutrition withheld with consent");
+  assert.equal(twelveConsented.master.intake_decision.plan_status, "BLOCKED", "age 12: plan BLOCKED with consent");
 });
 
 test("H5: an 18-year-old is an adult — no minor flags, no young-trainee note", () => {

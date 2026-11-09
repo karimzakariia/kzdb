@@ -36,7 +36,7 @@ const DEFAULT_MASTER_INTAKE = {
     bariatric: { is_operated: false, meal_capacity_grams: '150_200', dumping_syndrome: false },
     diabetes: { type: 'type2', uses_insulin: false, hba1c: '' },
     favism_g6pd: false,
-    female_cases: { is_pcos: false, is_lactating: false, is_postpartum: false },
+    female_cases: { is_pcos: false, is_postpartum: false },
     hypertension: false,
     gout: false
   },
@@ -47,6 +47,7 @@ const DEFAULT_MASTER_INTAKE = {
     spine_back: [],
     shoulder: [],
     core: [],
+    ankle: [],
     other_joints: [],
     injury_nature: 'chronic',
     pain_relieved_by_rest: true,
@@ -79,6 +80,12 @@ const DEFAULT_MASTER_INTAKE = {
     average_hours: '7_8',
     bedtime_hour: '23:00'
   },
+  // B23-24: smoking ('' = not answered yet, never invented). B23-21: the
+  // intake recovery baseline 0-10 + the date it was measured (null = not answered).
+  smoking_status: '',
+  cigarettes_per_day: '',
+  intake_fatigue_baseline: null,
+  intake_fatigue_measured_at: null,
   disliked_foods: [],
   // S1 (item 9): the dedicated vegetarian field. 'none' is the default;
   // 'vegetarian' means no meat or fish (eggs and dairy stay).
@@ -336,18 +343,15 @@ export default function FullIntakeForm() {
     }));
   };
 
-  // Women's cases in one question. Pregnancy goes to female_pregnancy (the engine's field), the rest to
-  // medical_conditions.female_cases; 'none' clears them. answered marks the question as done.
+  // Women's cases in one question. B23-21: pregnancy and breastfeeding are
+  // out of scope as offered choices, so the pills are gone — only recent
+  // birth and PCOS stay. 'none' clears them. answered marks the question as done.
   const toggleFemaleCase = (caseKey) => {
     setFormData(prev => {
       const med = prev.medical_conditions || {};
-      const cases = { is_pcos: false, is_lactating: false, is_postpartum: false, ...(med.female_cases || {}) };
+      const cases = { is_pcos: false, is_postpartum: false, ...(med.female_cases || {}) };
       if (caseKey === 'none') {
-        return { ...prev, female_pregnancy: null, medical_conditions: { ...med, female_cases: { is_pcos: false, is_lactating: false, is_postpartum: false, answered: true } } };
-      }
-      if (caseKey === 'pregnant') {
-        const pregnant = prev.female_pregnancy !== 'PREGNANT';
-        return { ...prev, female_pregnancy: pregnant ? 'PREGNANT' : null, medical_conditions: { ...med, female_cases: { ...cases, answered: true } } };
+        return { ...prev, female_pregnancy: null, medical_conditions: { ...med, female_cases: { is_pcos: false, is_postpartum: false, answered: true } } };
       }
       return { ...prev, medical_conditions: { ...med, female_cases: { ...cases, [caseKey]: !cases[caseKey], answered: true } } };
     });
@@ -404,7 +408,7 @@ export default function FullIntakeForm() {
       return;
     }
     if (formData.gender === 'female' && formData.medical_conditions?.female_cases?.answered !== true) {
-      alert('من فضلك جاوبي على سؤال الحالات الخاصة بالسيدات (حمل، رضاعة، ولادة حديثة، تكيس) في خطوة السجل الطبي.');
+      alert('من فضلك جاوبي على سؤال الحالات الخاصة بالسيدات (ولادة حديثة، تكيس) في خطوة السجل الطبي.');
       setCurrentStep(2);
       return;
     }
@@ -435,7 +439,7 @@ export default function FullIntakeForm() {
           answers: formData.gender === 'female' ? formData : {
             ...formData,
             female_pregnancy: null,
-            medical_conditions: { ...(formData.medical_conditions || {}), female_cases: { is_pcos: false, is_lactating: false, is_postpartum: false } }
+            medical_conditions: { ...(formData.medical_conditions || {}), female_cases: { is_pcos: false, is_postpartum: false } }
           }
         })
       });
@@ -1297,6 +1301,21 @@ export default function FullIntakeForm() {
                   })}
                 </div>
 
+                {/* B23-21: "حالة أخرى" — a condition not listed above. Free text only:
+                    it is never interpreted, it holds the plan for coach review. */}
+                <div style={{ marginBottom: '12px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
+                    حالة أخرى مش موجودة في القايمة (اكتبها هنا):
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="مثال: حالة جلدية، حالة مناعية... (اختياري)"
+                    value={medConditions.other_condition_text || ''}
+                    onChange={(e) => setFormData(p => ({ ...p, medical_conditions: { ...(p.medical_conditions || {}), other_condition_text: e.target.value } }))}
+                    style={{ width: '100%', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '11.5px', boxSizing: 'border-box' }}
+                  />
+                </div>
+
                 {/* Sub-bariatric Questions */}
                 {medSelected.includes('bariatric_surgery') && (
                   <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px 14px', marginBottom: '12px' }}>
@@ -1427,12 +1446,10 @@ export default function FullIntakeForm() {
               </>)}
               </div>
 
-              {/* Women's cases: pregnancy, breastfeeding, recent birth, PCOS */}
+              {/* Women's cases: recent birth, PCOS (B23-21: pregnancy and breastfeeding are out of scope as offered choices) */}
               {gender === 'female' && (() => {
                 const cases = medConditions.female_cases || {};
                 const isOn = {
-                  pregnant: formData.female_pregnancy === 'PREGNANT',
-                  is_lactating: cases.is_lactating === true,
                   is_postpartum: cases.is_postpartum === true,
                   is_pcos: cases.is_pcos === true,
                 };
@@ -1445,8 +1462,6 @@ export default function FullIntakeForm() {
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {[
                         { key: 'none', label: 'ولا حاجة من دول', on: noneOn },
-                        { key: 'pregnant', label: 'حامل', on: isOn.pregnant },
-                        { key: 'is_lactating', label: 'مرضعة', on: isOn.is_lactating },
                         { key: 'is_postpartum', label: 'ولدت في آخر 6 شهور', on: isOn.is_postpartum },
                         { key: 'is_pcos', label: 'تكيس مبايض', on: isOn.is_pcos },
                       ].map((c) => (
@@ -1501,7 +1516,8 @@ export default function FullIntakeForm() {
                         { key: 'shoulder', label: 'الكتف (اختناق أوتار / كفة مدورة)' },
                         { key: 'core', label: 'الجدار البطني (انفصال عضلي / فتق)' },
                         { key: 'elbow', label: 'الكوع' },
-                        { key: 'wrist', label: 'المعصم' }
+                        { key: 'wrist', label: 'المعصم' },
+                        { key: 'ankle', label: 'الكاحل' }
                       ].map((inj) => {
                         const isChecked = injuriesSelected.includes(inj.key);
                         return (
@@ -1767,7 +1783,8 @@ export default function FullIntakeForm() {
                   {[
                     { key: 'none', label: 'لا توجد أي حساسية غذائية' },
                     { key: 'eggs', label: 'حساسية بيض' },
-                    { key: 'dairy_lactose', label: 'حساسية لاكتوز وألبان' },
+                    { key: 'milk_allergy', label: 'حساسية لبن / ألبان' },
+                    { key: 'lactose_intolerance', label: 'عدم تحمل لاكتوز' },
                     { key: 'gluten_celiac', label: 'حساسية قمح وجلوتين / سيلياك' },
                     { key: 'peanuts_tree_nuts', label: 'حساسية مكسرات وفول سوداني' },
                     { key: 'fish_shellfish', label: 'حساسية أسماك ومأكولات بحرية' },
@@ -2217,6 +2234,92 @@ export default function FullIntakeForm() {
                     <strong>توجيه بروتوكولي للشفتات:</strong> سيتم تفعيل مرونة دمج الوجبات في نافذة استيقاظك، مع قاعدة الكابتن الصارمة بقطع الكافيين قبل النوم بـ 6 ساعات أياً كان موعد نومك.
                   </div>
                 )}
+              </div>
+
+              {/* B23-24: smoking — a current smoker waits for the coach, cardio stays Zone 2, HIIT blocked. */}
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
+                  هل بتدخن؟
+                </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {[
+                    { key: 'no', label: 'لا، مش بدخن' },
+                    { key: 'ex-smoker', label: 'كنت بدخن وبطلت' },
+                    { key: 'current', label: 'بدخن حالياً' },
+                  ].map((opt) => {
+                    const isSelected = formData.smoking_status === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setFormData(p => ({ ...p, smoking_status: opt.key }))}
+                        style={{
+                          padding: '7px 14px',
+                          borderRadius: '8px',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          border: isSelected ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                          background: isSelected ? '#0F172A' : '#FFFFFF',
+                          color: isSelected ? '#FFFFFF' : '#475569',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        {isSelected && '• '}
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {formData.smoking_status === 'current' && (
+                  <div style={{ marginTop: '10px' }}>
+                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
+                      كام سيجارة في اليوم تقريباً؟
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="مثال: 10"
+                      value={formData.cigarettes_per_day || ''}
+                      onChange={(e) => setFormData(p => ({ ...p, cigarettes_per_day: e.target.value }))}
+                      style={{ width: '160px', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12px', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* B23-21: intake recovery baseline (0-10) — coach-visible only, never feeds the adaptation fatigue score. */}
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
+                  قيّم مستوى تعبك وتعافيك اليوم من ٠ لـ ١٠
+                </label>
+                <p style={{ fontSize: '11px', color: '#64748B', margin: '0 0 8px 0' }}>٠ = تعب شديد، ١٠ = تعافي كامل</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
+                    const isSelected = formData.intake_fatigue_baseline === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setFormData(p => ({ ...p, intake_fatigue_baseline: n, intake_fatigue_measured_at: new Date().toISOString().slice(0, 10) }))}
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '8px',
+                          fontSize: '13px',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          border: isSelected ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                          background: isSelected ? '#0F172A' : '#FFFFFF',
+                          color: isSelected ? '#FFFFFF' : '#475569',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        {n}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
 

@@ -10,6 +10,10 @@ import { evaluateIntake } from "z-coaching-intake-decision-engine";
  * intake form never asked about them: every woman reached the engine as not pregnant with no PCOS, so a
  * pregnant client on fat loss got a 20% deficit. One question for women only (one tap for "none"),
  * required before submitting, and two more conditions in the existing list.
+ * B23-21 (2026-11-08) BY DESIGN: pregnancy and breastfeeding are out of scope as offered choices, so
+ * the form no longer asks about them — it asks about a recent birth (is_postpartum) and PCOS only. The
+ * ENGINE backstop stays: a legacy intake that still carries PREGNANT / BREASTFEEDING still reaches the
+ * engine correctly, as "each answer reaches the engine" below pins.
  */
 const FORM = fs.readFileSync("frontend/src/pages/FullIntakeForm.jsx", "utf8");
 // S1: the medical-conditions list moved out of the form into this constants
@@ -18,13 +22,20 @@ const FORM_CONSTANTS = fs.readFileSync("frontend/src/pages/FullIntakeForm.consta
 const MODAL = fs.readFileSync("frontend/src/components/intake/IntakeAuditDetailModal.jsx", "utf8");
 const CONTEXT = { system_time: "2026-09-22T08:00:00.000Z", assessmentDate: "2026-09-22" };
 
-test("the form asks women about pregnancy, breastfeeding, a recent birth and PCOS", () => {
+test("the form asks women about a recent birth and PCOS — not pregnancy or breastfeeding (B23-21 BY DESIGN)", () => {
   assert.match(FORM, /gender === 'female' && \(\(\) => \{/);
-  for (const key of ["'none'", "'pregnant'", "'is_lactating'", "'is_postpartum'", "'is_pcos'"]) {
+  for (const key of ["'none'", "'is_postpartum'", "'is_pcos'"]) {
     assert.ok(FORM.includes(`key: ${key}, label:`), `${key} option`);
   }
-  assert.match(FORM, /const pregnant = prev\.female_pregnancy !== 'PREGNANT';/);
-  assert.match(FORM, /female_pregnancy: pregnant \? 'PREGNANT' : null/);
+  // Pregnancy and breastfeeding are out of scope as offered choices: the
+  // form must not ask about them any more.
+  for (const key of ["'pregnant'", "'is_lactating'"]) {
+    assert.ok(!FORM.includes(`key: ${key}, label:`), `${key} pill is out of the form`);
+  }
+  // The form never sends a pregnancy: the only female_pregnancy writes are
+  // the null resets, never a 'PREGNANT' derivation.
+  assert.ok(!FORM.includes("female_pregnancy: pregnant ? 'PREGNANT' : null"), "no PREGNANT derivation in the form");
+  assert.ok(!FORM.includes("const pregnant = prev.female_pregnancy"), "no pregnant derivation in the form");
 });
 
 test("a woman must answer it before submitting, and a man never sends it", () => {

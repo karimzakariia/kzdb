@@ -47,8 +47,11 @@ function resolveBmi(weightKg, heightCm) {
  * (codes, names, Arabic labels); age in years; bmi computed when possible.
  * Unknown age/BMI never clears a client — only a known-healthy profile
  * passes; every other at-risk signal blocks.
+ * B23-24: a current smoker is at risk too (smokingStatus "current" from the
+ * raw intake, "CURRENT" canonical, or isCurrentSmoker true). An ex-smoker
+ * is not at risk on smoking alone.
  */
-export function resolveHiitAtRisk({ conditions = [], age = null, bmi = null, weightKg = null, heightCm = null, isPregnant = false } = {}) {
+export function resolveHiitAtRisk({ conditions = [], age = null, bmi = null, weightKg = null, heightCm = null, isPregnant = false, smokingStatus = null, isCurrentSmoker = false } = {}) {
   const conds = (Array.isArray(conditions) ? conditions : [conditions])
     .map((c) => (typeof c === "string" ? c : String(c?.conditionCode || c?.code || c?.name || c?.area || "")));
   const computedBmi = bmi !== null && bmi !== undefined ? Number(bmi) : resolveBmi(weightKg, heightCm);
@@ -59,6 +62,7 @@ export function resolveHiitAtRisk({ conditions = [], age = null, bmi = null, wei
   if (isPregnant === true || conds.some((c) => PREGNANCY_PATTERN.test(c))) reasons.push("PREGNANCY");
   if (computedBmi !== null && Number.isFinite(computedBmi) && computedBmi >= 35) reasons.push("BMI_35_PLUS");
   if (Number.isFinite(numericAge) && numericAge >= 65) reasons.push("AGE_65_PLUS");
+  if (isCurrentSmoker === true || String(smokingStatus || "").toUpperCase() === "CURRENT") reasons.push("CURRENT_SMOKER");
   return { atRisk: reasons.length > 0, reasons, bmi: computedBmi };
 }
 
@@ -67,11 +71,11 @@ export function resolveHiitAtRisk({ conditions = [], age = null, bmi = null, wei
  * Blocked only when the payload requests HIIT AND the client is at-risk;
  * healthy clients keep the HIIT choice.
  */
-export function evaluateHiitSave({ cardio, conditions = [], age = null, bmi = null, weightKg = null, heightCm = null, isPregnant = false } = {}) {
+export function evaluateHiitSave({ cardio, conditions = [], age = null, bmi = null, weightKg = null, heightCm = null, isPregnant = false, smokingStatus = null, isCurrentSmoker = false } = {}) {
   if (!isHiitCardio(cardio)) return { blocked: false, reason_code: null, reason_ar: null };
-  const { atRisk, reasons } = resolveHiitAtRisk({ conditions, age, bmi, weightKg, heightCm, isPregnant });
+  const { atRisk, reasons } = resolveHiitAtRisk({ conditions, age, bmi, weightKg, heightCm, isPregnant, smokingStatus, isCurrentSmoker });
   if (!atRisk) return { blocked: false, reason_code: null, reason_ar: null };
-  const labels = { ASTHMA: "الربو", CARDIOVASCULAR: "الضغط/القلب", PREGNANCY: "الحمل", BMI_35_PLUS: "مؤشر كتلة 35 أو أكثر", AGE_65_PLUS: "سن 65 أو أكثر" };
+  const labels = { ASTHMA: "الربو", CARDIOVASCULAR: "الضغط/القلب", PREGNANCY: "الحمل", BMI_35_PLUS: "مؤشر كتلة 35 أو أكثر", AGE_65_PLUS: "سن 65 أو أكثر", CURRENT_SMOKER: "التدخين الحالي" };
   const why = reasons.map((r) => labels[r] || r).join("، ");
   return {
     blocked: true,

@@ -25,12 +25,14 @@
  *   bedtime/wakeTime are optional 24-hour HH:MM clock times; wakeTime is
  *   derived (bedtime + averageHours) when the client reports a bedtime only.
  * @property {string} stressLevel
+ * @property {number} [intake_fatigue_baseline] - Intake recovery baseline 0-10 (B23-21, coach-visible only, never feeds the adaptation fatigue score).
+ * @property {string} [intake_fatigue_measured_at] - ISO date the baseline was measured (YYYY-MM-DD).
  */
 /** @typedef {{conditionCode:string, otherConditionText:null|string, stability:string, physicianInstructions:string[], unclassifiedInstructionsText?:string|null}} ClassifiedMedicalCondition `otherConditionText` must be null or the empty string. */
 /** @typedef {{conditionCode:null, otherConditionText:string, stability:string, physicianInstructions:string[], unclassifiedInstructionsText?:string|null}} OtherMedicalCondition `otherConditionText` is preserved verbatim and must contain non-whitespace text. */
 /** @typedef {ClassifiedMedicalCondition|OtherMedicalCondition} MedicalCondition */
 /** @typedef {{chestPainOrPressure:string, fainting:string, unusualShortnessOfBreath:string, abnormalPalpitations:string, otherDangerousSymptomsPresent:string, otherDangerousSymptoms:string[]}} DangerousSymptoms */
-/** @typedef {{conditions:MedicalCondition[], dangerousSymptoms:DangerousSymptoms, medications:string[], eatingDisorderHistory:string, pregnancyStatus:string, menstrualStatus:string, unclassifiedText:string[]}} MedicalData */
+/** @typedef {{conditions:MedicalCondition[], dangerousSymptoms:DangerousSymptoms, medications:string[], eatingDisorderHistory:string, pregnancyStatus:string, menstrualStatus:string, unclassifiedText:string[], smokingStatus?:string|null, cigarettesPerDay?:number|null}} MedicalData */
 /** @typedef {{substance:string, medicallyConfirmed:boolean}} FoodAllergy */
 /** @typedef {{substance:string, severity:string, medicallyDiagnosed:boolean, notes?:string|null}} FoodIntolerance */
 /** @typedef {{preferredMealCount:number, unavailableEatingWindows:Array<{start:string,end:string}>, budget:string, foodStorageAvailable:boolean, foodReheatingAvailable:boolean, allergies:FoodAllergy[], medicalExclusions:Array<{food:string,instruction:string,source:string}>, dislikedFoods:string[], intolerances:FoodIntolerance[], digestiveIssues:Array<{name:string,severity:string}>}} NutritionData */

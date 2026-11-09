@@ -22,6 +22,7 @@ import {
   Severity,
   Sex,
   SleepQuality,
+  SmokingStatus,
   SportCode,
   SportIntensity,
   SportParticipationLevel,
@@ -262,7 +263,7 @@ function validateBody(input, issues) {
 
 function validateLifestyle(input, issues) {
   const lifestyle = requiredObject(input.lifestyle, "lifestyle", issues);
-  rejectUnknownKeys(lifestyle, ["dailyActivity", "occupationType", "workSchedule", "sleep", "stressLevel"], "lifestyle", issues);
+  rejectUnknownKeys(lifestyle, ["dailyActivity", "occupationType", "workSchedule", "sleep", "stressLevel", "intake_fatigue_baseline", "intake_fatigue_measured_at"], "lifestyle", issues);
   enumValue(lifestyle.dailyActivity, ActivityLevel, "lifestyle.dailyActivity", issues);
   const work = requiredObject(lifestyle.workSchedule, "lifestyle.workSchedule", issues);
   rejectUnknownKeys(work, ["type", "physicallyDemandingDays"], "lifestyle.workSchedule", issues);
@@ -288,6 +289,18 @@ function validateLifestyle(input, issues) {
   if (lifestyle.occupationType !== undefined && lifestyle.occupationType !== null) {
     enumValue(lifestyle.occupationType, OccupationType, "lifestyle.occupationType", issues);
   }
+
+  // B23-21: the intake recovery baseline (0-10) + its measured date. Both
+  // are optional (absent = not answered); a present baseline must be a whole
+  // number 0-10 and a present date a valid ISO date.
+  if (lifestyle.intake_fatigue_baseline !== undefined && lifestyle.intake_fatigue_baseline !== null) {
+    numberInRange(lifestyle.intake_fatigue_baseline, "lifestyle.intake_fatigue_baseline", issues, 0, 10, { integer: true });
+  }
+  if (lifestyle.intake_fatigue_measured_at !== undefined && lifestyle.intake_fatigue_measured_at !== null) {
+    if (!validIsoDate(lifestyle.intake_fatigue_measured_at)) {
+      issues.push(issue("lifestyle.intake_fatigue_measured_at", "INVALID_DATE", "Expected a valid ISO date (YYYY-MM-DD)."));
+    }
+  }
 }
 
 function validateMedical(input, issues) {
@@ -302,6 +315,8 @@ function validateMedical(input, issues) {
       "pregnancyStatus",
       "menstrualStatus",
       "unclassifiedText",
+      "smokingStatus",
+      "cigarettesPerDay",
     ],
     "medical",
     issues,
@@ -415,6 +430,15 @@ function validateMedical(input, issues) {
   enumValue(medical.pregnancyStatus, PregnancyStatus, "medical.pregnancyStatus", issues);
   enumValue(medical.menstrualStatus, MenstrualStatus, "medical.menstrualStatus", issues);
   stringArray(medical.unclassifiedText, "medical.unclassifiedText", issues);
+  // B23-24: smoking. Both fields are optional (null = not answered); a
+  // present value must be in range — a malformed value is an issue, never
+  // silently treated as a non-smoker.
+  if (medical.smokingStatus !== undefined && medical.smokingStatus !== null) {
+    enumValue(medical.smokingStatus, SmokingStatus, "medical.smokingStatus", issues);
+  }
+  if (medical.cigarettesPerDay !== undefined && medical.cigarettesPerDay !== null) {
+    numberInRange(medical.cigarettesPerDay, "medical.cigarettesPerDay", issues, 0, 200, { integer: true });
+  }
 }
 
 function validateNutrition(input, issues) {

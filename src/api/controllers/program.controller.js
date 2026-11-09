@@ -2681,6 +2681,7 @@ export const updateCustomProgram = async (req, res) => {
           weightKg: guardWeight,
           heightCm: guardHeight,
           isPregnant: guardAnswers.is_pregnant === true,
+          smokingStatus: guardAnswers.smoking_status || guardAnswers.medical?.smokingStatus || null,
         });
         if (guardEval.blocked) {
           return res.status(400).json({ code: guardEval.reason_code, error: guardEval.reason_ar });

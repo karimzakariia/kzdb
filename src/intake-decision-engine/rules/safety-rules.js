@@ -23,6 +23,11 @@ export const HIGH_PAIN_MEDICAL_REVIEW_THRESHOLD = 7;
 export function evaluateAgeSafety(input, context) {
   const result = emptyRuleResult();
   const ageYears = calculateAgeYears(input.personal.dateOfBirth, context.assessmentDate);
+  // B23-23: there is deliberately NO upper-age block here. The 55 cap lives
+  // in serviceScope (the intake gate) only: the engine still serves legacy
+  // over-55 clients already in the system (with the Q13 elderly guard), and
+  // a block here would stop RC1 (75) and the elderly census clients
+  // engine-direct. New over-55 intakes are gated out before they reach the engine.
   if (ageYears >= 18) return result;
 
   if (input.personal.guardianConsent !== true) {
@@ -53,6 +58,30 @@ export function evaluateAgeSafety(input, context) {
     return result;
   }
 
+  // B23-23: the service starts at 14. Under 14 is out of scope even with
+  // guardian consent — a consented 13-year-old is BLOCKED TOO_YOUNG, not
+  // coach-reviewed.
+  if (ageYears !== null && ageYears < 14) {
+    result.statusCandidates.push(statusCandidate(PlanStatus.BLOCKED, "TOO_YOUNG"));
+    result.reviewFlags.push(
+      reviewFlag(
+        "TOO_YOUNG",
+        Scope.GLOBAL,
+        ReviewLevel.BLOCKING,
+        "The service starts at 14: a client under 14 is outside the service even with guardian consent.",
+        "personal.dateOfBirth",
+      ),
+    );
+    result.reasons.push(
+      reason(
+        "TOO_YOUNG_FOR_SERVICE",
+        Scope.GLOBAL,
+        "A client under 14 cannot enter the service, even with guardian consent.",
+      ),
+    );
+    return result;
+  }
+
   result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "MINOR_REQUIRES_COACH_REVIEW"));
   result.reviewFlags.push(
     reviewFlag(
@@ -68,6 +97,60 @@ export function evaluateAgeSafety(input, context) {
       "MINOR_GUARDIAN_CONSENT_PRESENT",
       Scope.GLOBAL,
       "The intake has consent but is not eligible for the adult decision path.",
+    ),
+  );
+  // B23-22 / B23-23: the minor tiers. 14-15 is the supervised tier (light
+  // loads, technique-first, direct supervision); 16-17 is the teen tier
+  // (adult targets, coach review on the first plan). An unknown age claims
+  // no tier — it keeps the separate-path behaviour above.
+  if (ageYears !== null) {
+    const isSupervised = ageYears < 16;
+    const tierCode = isSupervised ? "SUPERVISED_MINOR" : "TEEN_TIER";
+    result.reviewFlags.push(
+      reviewFlag(
+        tierCode,
+        Scope.GLOBAL,
+        ReviewLevel.COACH,
+        isSupervised
+          ? "Ages 14-15: supervised tier — light loads, technique-first, direct supervision."
+          : "Ages 16-17: teen tier — adult targets, coach review on the first plan.",
+        "personal.dateOfBirth",
+      ),
+    );
+    result.reasons.push(
+      reason(
+        isSupervised ? "SUPERVISED_MINOR_TIER" : "TEEN_TIER",
+        Scope.GLOBAL,
+        isSupervised
+          ? "Ages 14-15 train in the supervised tier: light loads, technique-first, under direct supervision."
+          : "Ages 16-17 train in the teen tier: adult targets with coach review on the first plan.",
+      ),
+    );
+  }
+  return result;
+}
+
+// B23-24: a current smoker waits for the coach. Cardio stays at Zone 2 and
+// HIIT is blocked until reviewed; an ex-smoker is recorded only and a
+// non-smoker is clean.
+export function evaluateSmokingSafety(input) {
+  const result = emptyRuleResult();
+  if (input.medical?.smokingStatus !== "CURRENT") return result;
+  result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "CURRENT_SMOKER_COACH_REVIEW"));
+  result.reviewFlags.push(
+    reviewFlag(
+      "CURRENT_SMOKER_COACH_REVIEW",
+      Scope.GLOBAL,
+      ReviewLevel.COACH,
+      "The client is a current smoker: cardio stays at Zone 2 and HIIT is blocked until the coach reviews.",
+      "medical.smokingStatus",
+    ),
+  );
+  result.reasons.push(
+    reason(
+      "CURRENT_SMOKER_REQUIRES_COACH_REVIEW",
+      Scope.GLOBAL,
+      "A current smoker needs coach review before any higher-intensity cardio.",
     ),
   );
   return result;
@@ -796,6 +879,7 @@ export function evaluateSleepSafety(input) {
 export function evaluateSafetyRules(input, context) {
   const result = mergeRuleResults([
     evaluateAgeSafety(input, context),
+    evaluateSmokingSafety(input),
     evaluateDangerousSymptoms(input),
     evaluateMedicalConditions(input),
     evaluateElderlySafety(input, context),

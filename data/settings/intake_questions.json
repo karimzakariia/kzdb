@@ -241,6 +241,32 @@
     "engine_variable": "lifestyle.sleep.averageHours"
   },
   {
+    "id": "smoking_status",
+    "section": "lifestyle",
+    "title_ar": "هل تدخن؟",
+    "type": "pill-select",
+    "required": true,
+    "active": true,
+    "options": [
+      {
+        "value": "no",
+        "label": "لا، مش بدخن"
+      },
+      {
+        "value": "ex-smoker",
+        "label": "كنت بدخن وبطلت"
+      },
+      {
+        "value": "current",
+        "label": "بدخن حالياً"
+      }
+    ],
+    "order": 13,
+    "wizard_step": 2,
+    "condition": null,
+    "engine_variable": "medical.smokingStatus"
+  },
+  {
     "id": "medical_conditions",
     "section": "medical",
     "title_ar": "هل تعاني من أي أمراض مزمنة؟",
@@ -253,55 +279,75 @@
         "label": "لا يوجد"
       },
       {
-        "value": "HYPERTENSION",
+        "value": "bariatric_surgery",
+        "label": "تكميم معدة / تحويل مسار"
+      },
+      {
+        "value": "diabetes",
+        "label": "سكري / مقاومة أنسولين"
+      },
+      {
+        "value": "favism_g6pd",
+        "label": "أنيميا الفول (G6PD)"
+      },
+      {
+        "value": "hepatic",
+        "label": "أمراض الكبد / دهون على الكبد"
+      },
+      {
+        "value": "thyroid",
+        "label": "اضطرابات الغدة الدرقية"
+      },
+      {
+        "value": "gi_tract",
+        "label": "قولون عصبي / ارتجاع مريء"
+      },
+      {
+        "value": "hypertension",
         "label": "ضغط دم مرتفع"
       },
       {
-        "value": "DIABETES",
-        "label": "سكري"
+        "value": "gout",
+        "label": "نقرس / يوريك أسيد مرتفع"
       },
       {
-        "value": "THYROID_CONDITION",
-        "label": "غدة درقية"
+        "value": "asthma",
+        "label": "ربو / حساسية صدر"
       },
       {
-        "value": "ASTHMA_OR_RESPIRATORY_CONDITION",
-        "label": "ربو"
+        "value": "heart_condition",
+        "label": "مرض في القلب (مشخص من دكتور)"
       },
       {
-        "value": "DIAGNOSED_DIGESTIVE_CONDITION",
-        "label": "قولون عصبي"
+        "value": "high_cholesterol",
+        "label": "كوليسترول مرتفع"
       },
       {
-        "value": "KIDNEY_CONDITION",
-        "label": "أمراض كلى"
+        "value": "osteoporosis",
+        "label": "هشاشة عظام"
       },
       {
-        "value": "LIVER_CONDITION",
-        "label": "أمراض كبد"
+        "value": "epilepsy",
+        "label": "صرع"
       },
       {
-        "value": "ANEMIA",
-        "label": "أنيميا"
+        "value": "depression_anxiety",
+        "label": "اكتئاب / قلق"
       },
       {
-        "value": "PCOS",
-        "label": "تكيس مبايض"
+        "value": "arthritis",
+        "label": "التهاب مفاصل"
       },
       {
-        "value": "INSULIN_RESISTANCE",
-        "label": "مقاومة أنسولين"
-      },
-      {
-        "value": "HEART_CONDITION",
-        "label": "مرض قلبي"
+        "value": "celiac",
+        "label": "سيلياك / حساسية القمح"
       },
       {
         "value": "OTHER",
         "label": "حالة أخرى"
       }
     ],
-    "order": 13,
+    "order": 14,
     "wizard_step": 3,
     "condition": null,
     "engine_variable": "medical.conditions[].conditionCode"
@@ -335,7 +381,7 @@
         "label": "خفقان قلب غير منتظم"
       }
     ],
-    "order": 14,
+    "order": 15,
     "wizard_step": 3,
     "condition": null,
     "engine_variable": "medical.dangerousSymptoms"
@@ -377,7 +423,7 @@
         "label": "الورك"
       }
     ],
-    "order": 15,
+    "order": 16,
     "wizard_step": 3,
     "condition": null,
     "engine_variable": "training.injuries[].area"
@@ -403,42 +449,13 @@
         "label": "شديد ويمنعني من التمرين"
       }
     ],
-    "order": 16,
+    "order": 17,
     "wizard_step": 3,
     "condition": {
       "field": "injuries",
       "not_equals": "NONE"
     },
     "engine_variable": "training.injuries[].painLevel"
-  },
-  {
-    "id": "female_pregnancy",
-    "section": "medical",
-    "title_ar": "الحالة الحالية",
-    "type": "pill-select",
-    "required": true,
-    "active": true,
-    "options": [
-      {
-        "value": "NOT_PREGNANT",
-        "label": "غير حامل"
-      },
-      {
-        "value": "PREGNANT",
-        "label": "حامل"
-      },
-      {
-        "value": "BREASTFEEDING",
-        "label": "مرضعة"
-      }
-    ],
-    "order": 17,
-    "wizard_step": 3,
-    "condition": {
-      "field": "sex",
-      "equals": "FEMALE"
-    },
-    "engine_variable": "medical.pregnancyStatus"
   },
   {
     "id": "female_menstrual",
@@ -465,11 +482,7 @@
     "wizard_step": 3,
     "condition": {
       "field": "sex",
-      "equals": "FEMALE",
-      "and": {
-        "field": "female_pregnancy",
-        "equals": "NOT_PREGNANT"
-      }
+      "equals": "FEMALE"
     },
     "engine_variable": "medical.menstrualStatus"
   },
@@ -522,6 +535,10 @@
       {
         "value": "DAIRY",
         "label": "ألبان وأجبان"
+      },
+      {
+        "value": "LACTOSE_INTOLERANCE",
+        "label": "عدم تحمل لاكتوز"
       },
       {
         "value": "FISH_SEAFOOD",

@@ -545,12 +545,14 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       excludedFoodsList: (intake.strict_allergies || rawAllergyDislikes).map(a => String(a).toUpperCase()),
       // The form sends Arabic labels; the canonical intake takes food codes (disliked-foods.js).
       dislikedFoods: dislikedFoodCodes(Array.isArray(intake.disliked_foods) ? intake.disliked_foods : rawAllergyDislikes),
-      // H7: the form's dairy_lactose tick is a lactose intolerance, not only an
-      // allergy — carry it into nutrition.intolerances so the engine's
-      // intolerance layer (food selection, planning snapshot, culinary
-      // context) sees it. Self-reported, so medicallyDiagnosed stays false
-      // (P1-B4: a form tick is never stamped as diagnosed).
-      intolerances: (intake.strict_allergies || rawAllergyDislikes).some(a => String(a).toUpperCase() === 'DAIRY_LACTOSE')
+      // B23-18: the milk / lactose split. The old combined dairy_lactose
+      // tick stays a lactose intolerance (legacy intakes keep full dairy
+      // exclusion via the addAllergy table below — fail-closed). The new
+      // lactose_intolerance tick is a lactose intolerance only. The new
+      // milk_allergy tick is NOT an intolerance at all — it excludes dairy
+      // through the allergy path only. Self-reported, so medicallyDiagnosed
+      // stays false (P1-B4: a form tick is never stamped as diagnosed).
+      intolerances: (intake.strict_allergies || rawAllergyDislikes).some(a => ["DAIRY_LACTOSE", "LACTOSE_INTOLERANCE"].includes(String(a).toUpperCase()))
         ? [{ substance: 'LACTOSE', severity: 'MODERATE', medicallyDiagnosed: false, notes: null }]
         : [],
       // Deep intake form v2: structured digestive, budget, and food prep fields
@@ -757,6 +759,18 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
   const canonicalBedtime = parseTimeOfDay(lifestyle.sleep?.bedtime);
   const canonicalWakeTime = parseTimeOfDay(lifestyle.sleep?.wakeTime)
     || (canonicalBedtime ? deriveWakeTime(canonicalBedtime, lifestyle.sleep?.averageHours) : null);
+  // B23-21: the intake recovery baseline (0-10) + the date it was measured.
+  // Coach-visible only. It NEVER feeds the adaptation fatigue score (B23-11:
+  // that score comes from check-ins and expires after 7 days), so it lives
+  // here on the lifestyle record and nowhere the mesocycle reads.
+  const rawFatigueBaseline = Number(lifestyle.intake_fatigue_baseline ?? intake.intake_fatigue_baseline);
+  const fatigueBaseline = Number.isFinite(rawFatigueBaseline)
+    ? Math.min(10, Math.max(0, Math.round(rawFatigueBaseline)))
+    : null;
+  const rawFatigueDate = lifestyle.intake_fatigue_measured_at ?? intake.intake_fatigue_measured_at;
+  const fatigueMeasuredAt = fatigueBaseline !== null && typeof rawFatigueDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(rawFatigueDate)
+    ? rawFatigueDate.slice(0, 10)
+    : null;
   const canonicalLifestyle = {
     dailyActivity: canonicalActivity || activityLevel,
     workSchedule: {
@@ -770,7 +784,8 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       ...(canonicalWakeTime ? { wakeTime: canonicalWakeTime } : {}),
     },
     stressLevel: ["LOW", "MODERATE", "HIGH", "UNKNOWN"].includes(lifestyle.stressLevel) ? lifestyle.stressLevel : (lifestyle.stressLevel === "SEVERE" ? "HIGH" : "MODERATE"),
-    occupationType: ["DESK_OFFICE", "FIELD_MOBILE", "MANUAL_LABOR", "STUDENT", "UNEMPLOYED"].includes(lifestyle.occupationType || intake.occupation_type) ? (lifestyle.occupationType || intake.occupation_type) : undefined
+    occupationType: ["DESK_OFFICE", "FIELD_MOBILE", "MANUAL_LABOR", "STUDENT", "UNEMPLOYED"].includes(lifestyle.occupationType || intake.occupation_type) ? (lifestyle.occupationType || intake.occupation_type) : undefined,
+    ...(fatigueBaseline !== null ? { intake_fatigue_baseline: fatigueBaseline, intake_fatigue_measured_at: fatigueMeasuredAt } : {})
   };
 
 
@@ -913,6 +928,12 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     }
   });
 
+  // B23-21: the deep form's "حالة أخرى" free-text field. It is not a code
+  // and is never interpreted — it goes to unclassifiedConditions so the
+  // safety rules hold the plan for coach review instead of auto-serving it.
+  const otherConditionText = String(intake.medical_conditions?.other_condition_text || intake.medical?.otherConditionText || "").trim();
+  if (otherConditionText) unclassifiedConditions.push(otherConditionText);
+
   // Clinical Safety: Inspect medications for insulin therapy
   const INSULIN_KEYS_INTAKE = ["INSULIN", "LANTUS", "NOVORAPID", "APIDRA", "TRESIBA", "MIXTARD", "HUMALOG", "LEVEMIR", "انسولين"];
   const allMedsText = [
@@ -935,6 +956,20 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     conditions,
     dangerousSymptoms,
     medications: normalizeMedicationList(medical.medications, intake.current_meds_supplements),
+    // B23-24: smoking. The form sends smoking_status (no / ex-smoker /
+    // current) + cigarettes_per_day; a canonical producer sends
+    // medical.smokingStatus (NEVER / EX_SMOKER / CURRENT). Cigarettes per
+    // day is recorded only — it drives nothing automatically, the coach sees it.
+    smokingStatus: (() => {
+      const raw = String(medical.smokingStatus ?? intake.smoking_status ?? "").trim().toUpperCase().replace(/-/g, "_");
+      if (["NEVER", "EX_SMOKER", "CURRENT"].includes(raw)) return raw;
+      if (raw === "NO") return "NEVER";
+      return null;
+    })(),
+    cigarettesPerDay: (() => {
+      const raw = Number(medical.cigarettesPerDay ?? intake.cigarettes_per_day);
+      return Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null;
+    })(),
     eatingDisorderHistory: ["NONE", "PAST", "ACTIVE", "SUSPECTED", "UNKNOWN"].includes(medical.eatingDisorderHistory)
       ? medical.eatingDisorderHistory
       : (["NONE", "PAST", "ACTIVE", "SUSPECTED", "UNKNOWN"].includes(intake.eating_disorder_history)
@@ -1049,7 +1084,12 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     addAllergy("EGG");
     addAllergy("EGGS");
   }
-  if (excludedFoods.includes("DAIRY") || excludedFoods.includes("MILK") || excludedFoods.includes("DAIRY_LACTOSE")) {
+  // B23-18: MILK_ALLERGY is the new milk-allergy tick (full dairy
+  // exclusion). DAIRY_LACTOSE stays in the trigger for legacy intakes —
+  // fail-closed, it is treated as a milk allergy, never as lactose-only.
+  // LACTOSE_INTOLERANCE is deliberately NOT here: a lactose-only client
+  // keeps dairy.
+  if (excludedFoods.includes("DAIRY") || excludedFoods.includes("MILK") || excludedFoods.includes("DAIRY_LACTOSE") || excludedFoods.includes("MILK_ALLERGY")) {
     addAllergy("MILK");
     addAllergy("DAIRY");
   }
@@ -1069,6 +1109,20 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
   }
   if (excludedFoods.includes("LEGUMES") || excludedFoods.includes("LEGUME") || excludedFoods.includes("SOY") || excludedFoods.includes("SOYA")) {
     addAllergy("LEGUMES");
+  }
+  // B23-21: normalized substances for the pills that only passed through
+  // verbatim. No food carries these tags in the table today, so the
+  // behaviour is vocabulary-only — but the day a sesame/mango/strawberry
+  // food is tagged, selection excludes it instead of silently serving it.
+  if (excludedFoods.includes("SESAME_SEEDS") || excludedFoods.includes("SESAME")) {
+    addAllergy("SESAME");
+  }
+  if (excludedFoods.includes("TROPICAL_FRUITS_MANGO") || excludedFoods.includes("MANGO")) {
+    addAllergy("MANGO");
+  }
+  if (excludedFoods.includes("STRAWBERRIES_BERRIES") || excludedFoods.includes("STRAWBERRY") || excludedFoods.includes("BERRIES")) {
+    addAllergy("STRAWBERRY");
+    addAllergy("BERRIES");
   }
 
   // Format Disliked Foods: Array of uppercase Strings
@@ -1091,7 +1145,10 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
   if (excludedFoods.includes("EGGS") || excludedFoods.includes("EGG")) {
     addDisliked("EGG", "EGGS", "WHOLE_EGG", "EGG_WHITE", "EGG_WHOLE_HARD_BOILED", "EGG_WHITE_COOKED");
   }
-  if (excludedFoods.includes("DAIRY") || excludedFoods.includes("MILK") || excludedFoods.includes("DAIRY_LACTOSE")) {
+  // B23-18: MILK_ALLERGY is the new milk-allergy tick (full dairy
+  // exclusion). DAIRY_LACTOSE stays in the trigger for legacy intakes —
+  // fail-closed. LACTOSE_INTOLERANCE is deliberately NOT here.
+  if (excludedFoods.includes("DAIRY") || excludedFoods.includes("MILK") || excludedFoods.includes("DAIRY_LACTOSE") || excludedFoods.includes("MILK_ALLERGY")) {
     addDisliked("DAIRY", "MILK", "CHEESE", "YOGURT", "COTTAGE_CHEESE", "GREEK_YOGURT", "YOGURT_PLAIN_LOW_FAT", "GREEK_YOGURT_PLAIN_NONFAT", "COTTAGE_CHEESE_LOW_FAT_2_PERCENT");
   }
   if (excludedFoods.includes("FISH_SEAFOOD") || excludedFoods.includes("FISH") || excludedFoods.includes("SEAFOOD") || excludedFoods.includes("FISH_SHELLFISH")) {
@@ -1133,13 +1190,16 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
   if (digestiveList.includes("LACTOSE") && !intolerances.some(i => i.substance === "LACTOSE")) {
     intolerances.push({ substance: "LACTOSE", severity: "MODERATE", medicallyDiagnosed: true });
   }
-  // H7: backstop for canonical intakes that declare DAIRY_LACTOSE as an
+  // H7: backstop for canonical intakes that declare a lactose source as an
   // excluded food without an intolerances entry (the flat form's tick reaches
   // here through excludedFoodsList, and the normalisation block above already
   // sets it — this covers any other canonical producer). The allergy path
   // alone never reaches the intolerance layer, so without this the food
   // selection, snapshot and culinary context see no lactose restriction.
-  if (excludedFoods.includes("DAIRY_LACTOSE") && !intolerances.some(i => i.substance === "LACTOSE")) {
+  // B23-18: the trigger is the lactose keys only — the legacy DAIRY_LACTOSE
+  // and the new LACTOSE_INTOLERANCE. MILK_ALLERGY is deliberately NOT here:
+  // a milk allergy is not a lactose intolerance.
+  if ((excludedFoods.includes("DAIRY_LACTOSE") || excludedFoods.includes("LACTOSE_INTOLERANCE")) && !intolerances.some(i => i.substance === "LACTOSE")) {
     intolerances.push({ substance: "LACTOSE", severity: "MODERATE", medicallyDiagnosed: false, notes: null });
   }
 

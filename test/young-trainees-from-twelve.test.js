@@ -9,14 +9,16 @@ import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
 import { collectCoachAlerts } from "../frontend/src/utils/coachAlerts.js";
 
 /**
- * Owner's decision (2026-09-25): we take trainees from 12 years old, with the guardian's consent,
- * and the engine follows the age instead of treating a child as a small adult:
+ * Owner's decision (2026-09-25), updated by B23-23 (2026-11-08): we take trainees from 14 years
+ * old (the service gate is now 14-55), with the guardian's consent, and the engine follows the age
+ * instead of treating a child as a small adult:
  * - energy from the Schofield equations (FAO/WHO/UNU), which are the ones written for 10-18, and
  *   never the body-fat formulas, which are validated on adults;
  * - a growing body is never put in a calorie deficit: a young trainee's plan starts at maintenance;
  * - training the way the NSCA youth resistance training position statement (2009) asks: never to
  *   failure (at least 3 reps in reserve), no maximal attempts, and a supervision note for the coach.
- * Under 12 stays outside the service, and every young plan waits for the coach.
+ * Under 14 stays outside the service, over 55 is out of scope for the shape program, and every
+ * young plan waits for the coach.
  */
 const CATALOG = JSON.parse(fs.readFileSync("data/catalogs/core-global-food-batch-v1.json", "utf8"));
 const CONTEXT = { system_time: "2026-09-25T08:00:00.000Z", assessmentDate: "2026-09-25" };
@@ -32,11 +34,20 @@ const intake = (age, extra = {}) => ({
 const plan = (age, extra) => buildMasterEngineV2({ intake: intake(age, extra), evaluationContext: CONTEXT, nutritionFoodCatalog: CATALOG, options: {} });
 const decide = (age, extra) => evaluateIntake(adaptIntakePayloadToCanonicalEngine(structuredClone(intake(age, extra))), CONTEXT);
 
-test("under twelve is outside the service; twelve and up is served", () => {
+test("under fourteen is outside the service; fourteen and up is served", () => {
   assert.equal(assessServiceScope(intake(11)).supported, false);
   assert.ok(assessServiceScope(intake(11)).cases.includes("TOO_YOUNG"));
-  assert.equal(assessServiceScope(intake(12)).supported, true);
+  // B23-23 BY DESIGN: 12 and 13 are now below the service floor too.
+  assert.equal(assessServiceScope(intake(12)).supported, false);
+  assert.ok(assessServiceScope(intake(12)).cases.includes("TOO_YOUNG"));
+  assert.equal(assessServiceScope(intake(13)).supported, false);
+  assert.ok(assessServiceScope(intake(13)).cases.includes("TOO_YOUNG"));
+  assert.equal(assessServiceScope(intake(14)).supported, true);
   assert.equal(assessServiceScope(intake(25)).supported, true);
+  assert.equal(assessServiceScope(intake(55)).supported, true);
+  // B23-23: over 55 is out of scope for the shape program.
+  assert.equal(assessServiceScope(intake(56)).supported, false);
+  assert.ok(assessServiceScope(intake(56)).cases.includes("OUT_OF_SCOPE_AGE"));
 });
 
 test("a young trainee needs the guardian's consent, and the plan waits for the coach", () => {
@@ -47,7 +58,7 @@ test("a young trainee needs the guardian's consent, and the plan waits for the c
 });
 
 test("energy comes from the Schofield equations and never from the body-fat formulas", () => {
-  const targets = plan(13).nutrition_program.targets;
+  const targets = plan(14).nutrition_program.targets;
   // Schofield 10-18 male: 17.686 x 50 kg + 658.2 = 1542.5 -> 1543 kcal.
   assert.equal(targets.bmr, 1543);
   assert.equal(targets.bmr_formula, "SCHOFIELD_YOUTH");
@@ -55,14 +66,14 @@ test("energy comes from the Schofield equations and never from the body-fat form
 });
 
 test("a growing body is never put in a deficit, and the coach is told the youth rules", () => {
-  const targets = plan(13).nutrition_program.targets;
+  const targets = plan(14).nutrition_program.targets;
   assert.ok(targets.target_calories >= targets.tdee, `${targets.target_calories} vs maintenance ${targets.tdee}`);
   assert.equal(targets.clinical_guardrails.is_young_trainee, true);
-  assert.ok(collectCoachAlerts(JSON.parse(JSON.stringify(plan(13)))).some((a) => /سن|إشراف|متابعة/.test(a)));
+  assert.ok(collectCoachAlerts(JSON.parse(JSON.stringify(plan(14)))).some((a) => /سن|إشراف|متابعة/.test(a)));
 });
 
 test("training never goes to failure and never asks for a maximal attempt", () => {
-  const week = plan(13).training_program.weeks[0];
+  const week = plan(14).training_program.weeks[0];
   const rirs = week.sessions.flatMap((s) => s.exercises.map((e) => Number(e.target_rir ?? e.rir)));
   assert.ok(rirs.every((r) => r >= 3), `at least 3 in reserve: ${rirs.join(",")}`);
   const reps = week.sessions.flatMap((s) => s.exercises.map((e) => String(e.target_reps ?? e.reps)));
@@ -70,10 +81,10 @@ test("training never goes to failure and never asks for a maximal attempt", () =
 });
 
 // Adult BMI cut-offs do not describe a growing child: a BMI of 17.8 is around the middle of the
-// range for a 12 year old, so the thinness rules (refusal under 16, the goal redirect under 18.5)
+// range for a 14 year old, so the thinness rules (refusal under 16, the goal redirect under 18.5)
 // apply to adults only. A young trainee is seen by the coach and his guardian instead.
 test("the thinness rules are for adults, not for children", () => {
-  const child = { ...intake(12), weight_kg: "35", height_cm: "150" }; // BMI 15.6
+  const child = { ...intake(14), weight_kg: "35", height_cm: "150" }; // BMI 15.6
   assert.equal(assessServiceScope(child).supported, true);
   const targets = buildMasterEngineV2({ intake: child, evaluationContext: CONTEXT, nutritionFoodCatalog: CATALOG, options: {} }).nutrition_program.targets;
   assert.equal(targets.goal_redirect, null, "no adult thinness redirect for a child");

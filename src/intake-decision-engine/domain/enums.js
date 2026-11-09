@@ -288,6 +288,14 @@ export const StressLevel = Object.freeze({
   UNKNOWN: "UNKNOWN",
 });
 
+// B23-24: smoking status. NEVER = never smoked, EX_SMOKER = quit,
+// CURRENT = smokes now (coach review + Zone 2 cap + HIIT blocked).
+export const SmokingStatus = Object.freeze({
+  NEVER: "NEVER",
+  EX_SMOKER: "EX_SMOKER",
+  CURRENT: "CURRENT",
+});
+
 export const DayOfWeek = Object.freeze({
   MONDAY: "MONDAY",
   TUESDAY: "TUESDAY",
