@@ -1124,6 +1124,12 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     addAllergy("STRAWBERRY");
     addAllergy("BERRIES");
   }
+  // EGG-01: the eggplant pills normalize to the EGGPLANT substance, so the
+  // grilled-eggplant row (tagged EGGPLANT) is excluded by selection instead
+  // of silently served — the mango precedent above.
+  if (excludedFoods.includes("EGGPLANT_VEG") || excludedFoods.includes("EGGPLANT_COOKED_VEG") || excludedFoods.includes("EGGPLANT")) {
+    addAllergy("EGGPLANT");
+  }
 
   // Format Disliked Foods: Array of uppercase Strings
   const dislikedFoods = [];

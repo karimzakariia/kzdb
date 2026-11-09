@@ -78,11 +78,11 @@ function itemByCode(table, code) {
   return item;
 }
 
-test("B23-17: catalog holds 77 active items (29 + 48)", () => {
+test("B23-17: catalog holds 78 active items (29 + 48 + 1)", () => {
   const table = loadCanonicalTable();
-  assert.equal(table.items.length, 77);
-  assert.equal(table.items_count, 77);
-  assert.equal(table.active_items_count, 77);
+  assert.equal(table.items.length, 78);
+  assert.equal(table.items_count, 78);
+  assert.equal(table.active_items_count, 78);
   assert.ok(table.items.every((item) => item.is_active));
 });
 
@@ -169,7 +169,8 @@ test("B23-17: new swap groups are correct substitutes", () => {
     "TUNA_LIGHT_CANNED_WATER_DRAINED",
   ]);
   // Raw vegetables grow by 9 (eggplant excluded: raw eggplant is not palatable).
-  assert.equal(byGroup.get("RAW_VEGETABLES").active_item_codes.length, 12);
+  // EGG-01: grilled eggplant joins the vegetable swap pool as the 13th member.
+  assert.equal(byGroup.get("RAW_VEGETABLES").active_item_codes.length, 13);
   assert.equal(byGroup.get("WHOLE_FRUITS").active_item_codes.length, 15);
   assert.equal(byGroup.get("COOKED_STARCHES").active_item_codes.length, 8);
   assert.equal(byGroup.get("COOKED_LEGUMES").active_item_codes.length, 6);

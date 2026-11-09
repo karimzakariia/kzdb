@@ -51,11 +51,11 @@ function itemByCode(catalogData, code) {
 // B23-17: the catalog grew 29 -> 77 (48 single foods). The P1-B7 five keep
 // their pins below; the B23-17 forty-eight are pinned in
 // batch23-growth-tranche.test.js and nutrition-food-catalog-core-data.test.js.
-test("P1-B7 growth: catalog holds 77 active items", async () => {
+test("P1-B7 growth: catalog holds 78 active items", async () => {
   const catalogData = await catalog();
-  assert.equal(catalogData.items_count, 77);
-  assert.equal(catalogData.active_items_count, 77);
-  assert.equal(catalogData.items.length, 77);
+  assert.equal(catalogData.items_count, 78);
+  assert.equal(catalogData.active_items_count, 78);
+  assert.equal(catalogData.items.length, 78);
   assert.ok(catalogData.items.every((item) => item.is_active));
 });
 
@@ -81,11 +81,12 @@ test("P1-B7 growth: each new item carries its verified source and nutrition", as
   }
 });
 
-test("P1-B7 growth: all 75 FDC IDs are unique", async () => {
+test("P1-B7 growth: all 76 FDC IDs are unique", async () => {
   const catalogData = await catalog();
   // All three data types occur in the catalog (SR Legacy, Foundation, FNDDS);
   // the per-item test above pins SR Legacy for the five new records.
   // B23-17: karish and kefir carry documented non-FDC sources (no FDC id).
+  // EGG-01: grilled eggplant adds FDC 169229 (75 -> 76).
   const anyPattern = /^FDC:(\d+) \| DATA_TYPE:(?:FOUNDATION_FOOD|SR_LEGACY|FNDDS) \| DESCRIPTION:.+ \| ENERGY_NUTRIENT_ID:\d+ \| FIBER_NUTRIENT_ID:\d+$/u;
   const ids = catalogData.items
     .filter((item) => !["KARISH_CHEESE", "KEFIR"].includes(item.food_code))
@@ -94,7 +95,7 @@ test("P1-B7 growth: all 75 FDC IDs are unique", async () => {
       assert.ok(match, item.food_code);
       return Number(match[1]);
     });
-  assert.equal(new Set(ids).size, 75);
+  assert.equal(new Set(ids).size, 76);
 });
 
 test("P1-B7 growth: every nutrition value in the catalog is rounded to <= 2 decimals", async () => {

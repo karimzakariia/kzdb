@@ -84,6 +84,7 @@ const EXPECTED_FOOD_CODES = Object.freeze([
   "PEAS_GREEN_RAW",
   "MUSHROOMS_WHITE_RAW",
   "CABBAGE_RAW",
+  "EGGPLANT_GRILLED",
   "MANGO_RAW",
   "GRAPES_RED_RAW",
   "FIG_RAW",
@@ -113,13 +114,14 @@ const EXPECTED_FOOD_CODES = Object.freeze([
 const EXPECTED_CLASS_COUNTS = Object.freeze({
   // B23-17: +6 animal proteins, +5 dairy proteins, +3 legumes, +6 starches,
   // +12 fruits, +9 vegetables, +7 added fats (nuts/seeds/olives).
+  // EGG-01: +1 vegetable (grilled eggplant) — NON_STARCH_VEGETABLE 12 -> 13.
   ANIMAL_PROTEIN: 13,
   EGG: 2,
   DAIRY_PROTEIN: 9,
   LEGUME: 6,
   STARCH: 11,
   FRUIT: 15,
-  NON_STARCH_VEGETABLE: 12,
+  NON_STARCH_VEGETABLE: 13,
   ADDED_FAT: 9,
 });
 
@@ -242,6 +244,9 @@ const EXPECTED_NUTRITION = Object.freeze({
   PEAS_GREEN_RAW: [81, 5.42, 0.4, 14.4, 5.7],
   MUSHROOMS_WHITE_RAW: [22, 3.09, 0.34, 3.26, 1],
   CABBAGE_RAW: [25, 1.28, 0.1, 5.8, 2.5],
+  // EGG-01: grilled eggplant, verified 2026-11-09 (FDC 169229, cooked
+  // equivalent — see the source test).
+  EGGPLANT_GRILLED: [35, 0.83, 0.23, 8.73, 2.5],
   MANGO_RAW: [60, 0.82, 0.38, 15, 1.6],
   GRAPES_RED_RAW: [69, 0.72, 0.16, 18.1, 0.9],
   FIG_RAW: [74, 0.75, 0.3, 19.2, 2.9],
@@ -324,6 +329,7 @@ const EXPECTED_PORTIONS = Object.freeze({
   PEAS_GREEN_RAW: [50, 400, 25, 150],
   MUSHROOMS_WHITE_RAW: [50, 400, 25, 150],
   CABBAGE_RAW: [50, 400, 25, 150],
+  EGGPLANT_GRILLED: [50, 400, 25, 150],
   MANGO_RAW: [50, 300, 10, 150],
   GRAPES_RED_RAW: [50, 300, 10, 150],
   FIG_RAW: [50, 300, 10, 150],
@@ -407,6 +413,7 @@ const EXPECTED_SOURCES = Object.freeze({
   PEAS_GREEN_RAW: [170419, "SR_LEGACY", "Peas, green, raw", 1008, 1079],
   MUSHROOMS_WHITE_RAW: [169251, "SR_LEGACY", "Mushrooms, white, raw", 1008, 1079],
   CABBAGE_RAW: [169975, "SR_LEGACY", "Cabbage, raw", 1008, 1079],
+  EGGPLANT_GRILLED: [169229, "SR_LEGACY", "Eggplant, cooked, boiled, drained, without salt", 1008, 1079],
   MANGO_RAW: [169910, "SR_LEGACY", "Mangos, raw", 1008, 1079],
   GRAPES_RED_RAW: [174683, "SR_LEGACY", "Grapes, red or green (European type, such as Thompson seedless), raw", 1008, 1079],
   FIG_RAW: [173021, "SR_LEGACY", "Figs, raw", 1008, 1079],
@@ -505,6 +512,10 @@ const EXPECTED_TAGS = Object.freeze({
   PEAS_GREEN_RAW: [["PEAS"], [], []],
   MUSHROOMS_WHITE_RAW: [["MUSHROOMS"], [], []],
   CABBAGE_RAW: [["CABBAGE"], [], []],
+  // EGG-01: EGGPLANT_GRILLED carries the EGGPLANT allergen tag, so the
+  // eggplant exclusion works end to end (catalog tag here + adapter
+  // EGGPLANT substance). Identity stays ["EGGPLANT"] — the mango precedent.
+  EGGPLANT_GRILLED: [["EGGPLANT"], ["EGGPLANT"], []],
   // B23-20: MANGO_RAW now carries the MANGO allergen tag, so the mango
   // exclusion works end to end (catalog tag here + adapter MANGO substance
   // in the intake+age group). Identity stays ["MANGO"].
@@ -542,7 +553,7 @@ const EXPECTED_SWAP_GROUPS = Object.freeze([
   ["LEAN_ANIMAL_PROTEIN", "ANIMAL_PROTEIN", ["CHICKEN_BREAST_ROASTED_SKINLESS", "CHICKEN_THIGH_COOKED", "KING_MACKEREL_COOKED", "SALMON_ATLANTIC_COOKED", "SARDINES_ATLANTIC_CANNED_OIL_DRAINED", "SEA_BASS_COOKED", "SHRIMP_COOKED", "TILAPIA_COOKED", "TUNA_LIGHT_CANNED_WATER_DRAINED"]],
   ["NUTS_SEEDS", "ADDED_FAT", ["CASHEWS_RAW", "FLAXSEEDS", "HAZELNUTS_RAW", "PEANUTS_RAW", "PISTACHIOS_RAW", "WALNUTS_RAW"]],
   ["PLAIN_DAIRY_PROTEIN", "DAIRY_PROTEIN", ["CHEDDAR_CHEESE", "COTTAGE_CHEESE_LOW_FAT_2_PERCENT", "FETA_CHEESE", "GREEK_YOGURT_PLAIN_NONFAT", "KARISH_CHEESE", "KEFIR", "MILK_WHOLE", "SKIM_MILK", "YOGURT_PLAIN_LOW_FAT"]],
-  ["RAW_VEGETABLES", "NON_STARCH_VEGETABLE", ["BROCCOLI_RAW", "CABBAGE_RAW", "CARROT_RAW", "CAULIFLOWER_RAW", "CUCUMBER_WITH_PEEL_RAW", "GREEN_BEANS_RAW", "LETTUCE_GREEN_LEAF_RAW", "MUSHROOMS_WHITE_RAW", "PEAS_GREEN_RAW", "SPINACH_RAW", "TOMATO_RED_RAW", "ZUCCHINI_RAW"]],
+  ["RAW_VEGETABLES", "NON_STARCH_VEGETABLE", ["BROCCOLI_RAW", "CABBAGE_RAW", "CARROT_RAW", "CAULIFLOWER_RAW", "CUCUMBER_WITH_PEEL_RAW", "EGGPLANT_GRILLED", "GREEN_BEANS_RAW", "LETTUCE_GREEN_LEAF_RAW", "MUSHROOMS_WHITE_RAW", "PEAS_GREEN_RAW", "SPINACH_RAW", "TOMATO_RED_RAW", "ZUCCHINI_RAW"]],
   ["RED_MEAT", "ANIMAL_PROTEIN", ["GOAT_COOKED", "LAMB_LEG_ROASTED_LEAN"]],
   ["WHOLE_FRUITS", "FRUIT", ["APPLE_RAW_WITH_SKIN", "APRICOT_RAW", "BANANA_RAW", "CHERRY_RAW", "FIG_RAW", "GRAPES_RED_RAW", "KIWI_RAW", "MANGO_RAW", "MELON_CANTALOUPE_RAW", "ORANGE_RAW", "PEACH_RAW", "PEAR_RAW", "PINEAPPLE_RAW", "PLUM_RAW", "POMEGRANATE_RAW"]],
 ]);
@@ -584,6 +595,7 @@ const STORAGE_REQUIRED = new Set([
   "CHEDDAR_CHEESE",
   "MILK_WHOLE",
   "KEFIR",
+  "EGGPLANT_GRILLED",
 ]);
 
 const REHEATING_REQUIRED = new Set([
@@ -611,6 +623,7 @@ const REHEATING_REQUIRED = new Set([
   "CORN_YELLOW_COOKED",
   "COUSCOUS_COOKED",
   "VERMICELLI_COOKED",
+  "EGGPLANT_GRILLED",
 ]);
 
 const SOURCE_REFERENCE_PATTERN = /^FDC:(\d+) \| DATA_TYPE:(FOUNDATION_FOOD|SR_LEGACY|FNDDS) \| DESCRIPTION:(.+) \| ENERGY_NUTRIENT_ID:(\d+) \| FIBER_NUTRIENT_ID:(\d+)$/u;
@@ -731,12 +744,12 @@ test("the imported workbook catalog deep-equals the committed JSON's workbook-pr
   assert.deepEqual(await importedCatalog(), workbookPart);
 });
 
-test("the production catalog contains exactly 77 items", async () => {
-  assert.equal((await committedCatalog()).items_count, 77);
+test("the production catalog contains exactly 78 items", async () => {
+  assert.equal((await committedCatalog()).items_count, 78);
 });
 
-test("the production catalog contains exactly 77 active items", async () => {
-  assert.equal((await committedCatalog()).active_items_count, 77);
+test("the production catalog contains exactly 78 active items", async () => {
+  assert.equal((await committedCatalog()).active_items_count, 78);
 });
 
 test("food class counts match the required eight-class distribution", async () => {
@@ -750,7 +763,7 @@ test("food class counts match the required eight-class distribution", async () =
   assert.deepEqual(counts, EXPECTED_CLASS_COUNTS);
 });
 
-test("the 77 food codes retain the required exact order", async () => {
+test("the 78 food codes retain the required exact order", async () => {
   assert.deepEqual(
     (await committedCatalog()).items.map(({ food_code }) => food_code),
     EXPECTED_FOOD_CODES,
@@ -787,6 +800,7 @@ test("every production source names USDA FoodData Central", async () => {
 // P1-B7 growth items were verified 2026-11-04; the original 24 keep 2026-07-17.
 // Dates are per-item and honest, never backdated to the original batch date.
 // B23-17 growth items were verified 2026-11-08.
+// EGG-01 item verified 2026-11-09.
 const B23_GROWTH_CODES = new Set([
   "SHRIMP_COOKED",
   "SARDINES_ATLANTIC_CANNED_OIL_DRAINED",
@@ -846,11 +860,16 @@ const P1B7_GROWTH_CODES = new Set([
   "SKIM_MILK",
 ]);
 
+const EGG01_CODES = new Set([
+  "EGGPLANT_GRILLED",
+]);
+
 test("every production source uses the required checked date", async () => {
   for (const item of (await committedCatalog()).items) {
     assert.equal(
       item.source.checked_date,
-      B23_GROWTH_CODES.has(item.food_code) ? "2026-11-08"
+      EGG01_CODES.has(item.food_code) ? "2026-11-09"
+        : B23_GROWTH_CODES.has(item.food_code) ? "2026-11-08"
         : P1B7_GROWTH_CODES.has(item.food_code) ? "2026-11-04" : "2026-07-17",
       item.food_code,
     );
@@ -873,11 +892,11 @@ test("every source reference includes exact FDC, type, description, energy, and 
   }
 });
 
-test("all 75 FDC IDs are unique", async () => {
+test("all 76 FDC IDs are unique", async () => {
   const ids = (await committedCatalog()).items
     .filter((item) => !NON_FDC_SOURCE_CODES.has(item.food_code))
     .map((item) => sourceParts(item).fdcId);
-  assert.equal(new Set(ids).size, 75);
+  assert.equal(new Set(ids).size, 76);
 });
 
 test("the batch contains no branded or manufacturer-label record", async () => {

@@ -1,8 +1,8 @@
 {
   "food_catalog_version": "nutrition-food-catalog-v1",
   "catalog_policy": "Z_COACHING_FOOD_CATALOG_V1",
-  "items_count": 77,
-  "active_items_count": 77,
+  "items_count": 78,
+  "active_items_count": 78,
   "items": [
     {
       "food_code": "CHICKEN_BREAST_ROASTED_SKINLESS",
@@ -3516,6 +3516,72 @@
       "plan_food_code": null
     },
     {
+      "food_code": "EGGPLANT_GRILLED",
+      "name_ar": "باذنجان مشوي",
+      "name_en": "Grilled Eggplant",
+      "food_class": "NON_STARCH_VEGETABLE",
+      "food_state": "COOKED",
+      "is_active": true,
+      "selection_priority": 140,
+      "compatible_pattern_codes": [
+        "BREAKFAST_SAVORY",
+        "BREAKFAST_LEGUME",
+        "MAIN_CLASSIC",
+        "MAIN_LEGUME",
+        "EVENING_CLASSIC",
+        "EVENING_LIGHT_SAVORY"
+      ],
+      "available_markets": [
+        "EG",
+        "SA",
+        "KW",
+        "BH",
+        "QA",
+        "AE"
+      ],
+      "budget_level": "LOW",
+      "logistics": {
+        "requires_storage": true,
+        "requires_reheating": true
+      },
+      "nutrition_per_100g": {
+        "calories_kcal": 35,
+        "protein_g": 0.83,
+        "fat_g": 0.23,
+        "carbohydrate_g": 8.73,
+        "fiber_g": 2.5
+      },
+      "portion_rule_g": {
+        "minimum_g": 50,
+        "maximum_g": 400,
+        "step_g": 25,
+        "default_g": 150
+      },
+      "tags": {
+        "identity_tags": [
+          "EGGPLANT"
+        ],
+        "allergen_tags": [
+          "EGGPLANT"
+        ],
+        "intolerance_tags": []
+      },
+      "swap": {
+        "is_swappable": true,
+        "group_code": "RAW_VEGETABLES"
+      },
+      "source": {
+        "type": "FOOD_COMPOSITION_DATABASE",
+        "name": "USDA FoodData Central",
+        "reference": "FDC:169229 | DATA_TYPE:SR_LEGACY | DESCRIPTION:Eggplant, cooked, boiled, drained, without salt | ENERGY_NUTRIENT_ID:1008 | FIBER_NUTRIENT_ID:1079",
+        "checked_date": "2026-11-09"
+      },
+      "culinary_code": null,
+      "plan_registry_twin": null,
+      "value_for_registry_codes": [],
+      "plan_food_code": null
+    },
+    {
       "food_code": "MANGO_RAW",
       "name_ar": "مانجو",
       "name_en": "Mango, Raw",
@@ -5185,6 +5251,7 @@
         "CARROT_RAW",
         "CAULIFLOWER_RAW",
         "CUCUMBER_WITH_PEEL_RAW",
+        "EGGPLANT_GRILLED",
         "GREEN_BEANS_RAW",
         "LETTUCE_GREEN_LEAF_RAW",
         "MUSHROOMS_WHITE_RAW",

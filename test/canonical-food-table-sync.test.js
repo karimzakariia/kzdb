@@ -82,6 +82,10 @@ const SELECTION_TUPLES = {
   PEAS_GREEN_RAW: [81, 5.42, 0.4, 14.4, 5.7],
   MUSHROOMS_WHITE_RAW: [22, 3.09, 0.34, 3.26, 1],
   CABBAGE_RAW: [25, 1.28, 0.1, 5.8, 2.5],
+  // EGG-01: grilled eggplant, verified 2026-11-09 (USDA FDC 169229, cooked
+  // eggplant — no grilled-specific USDA entry exists; the plain cooked
+  // entry is the documented equivalent, as for vermicelli in B23).
+  EGGPLANT_GRILLED: [35, 0.83, 0.23, 8.73, 2.5],
   MANGO_RAW: [60, 0.82, 0.38, 15, 1.6],
   GRAPES_RED_RAW: [69, 0.72, 0.16, 18.1, 0.9],
   FIG_RAW: [74, 0.75, 0.3, 19.2, 2.9],
@@ -173,11 +177,11 @@ const OLD_PLAN_MAP = {
   LOW_FAT_MOZZARELLA: "HALLOUMI_LIGHT",
 };
 
-test("canonical table: 77 selection rows keep their exact verified values", () => {
+test("canonical table: 78 selection rows keep their exact verified values", () => {
   const table = loadCanonicalTable();
-  assert.equal(table.items.length, 77);
-  assert.equal(table.items_count, 77);
-  assert.equal(table.active_items_count, 77);
+  assert.equal(table.items.length, 78);
+  assert.equal(table.items_count, 78);
+  assert.equal(table.active_items_count, 78);
   // B23-19: reference rows 47 -> 48 — COD_ATLANTIC_COOKED added as the first
   // USDA-verified reference row (FDC 171956, live-verified 2026-11-09).
   assert.equal(table.reference_items.length, 48);
