@@ -15,7 +15,7 @@ import { resolveClientPrimaryGoal, resolveClientIsFemale, resolveIntakeMedicalRe
 import { resolveTrainingCycleStatus, CYCLE_STATUS } from "../services/trainingCycleService.js";
 import { mealCountNoteForCheckin } from "../../checkin-engine/meal-count-note.js";
 import { evaluateClientCheckinSchedule } from "../services/checkinScheduleService.js";
-import { getActiveClinicalLockout } from "../services/clinicalSafetyService.js";
+import { getActiveClinicalLockout, isProgramClinicallyLocked } from "../services/clinicalSafetyService.js";
 import { classifyFollowUp } from "../../execution-engines/coach-triage-engine.js";
 import { applySafetyCorrectionToAdaptation } from "../../checkin-engine/apply-safety-correction.js";
 import {
@@ -560,6 +560,9 @@ export async function submitCheckin(req, res) {
           (stages.energy_target?.status === "WITHHELD" ||
             stages.macro_targets?.status === "WITHHELD"),
       );
+      // B23-12: the H4 withheld-plan signals, read before the Phase-2
+      // merge so the stored triage names the locked plan from the start.
+      const shadowPlanLocked = isProgramClinicallyLocked(programData);
       const shadowTriage = classifyFollowUp({
         analysis_status: analysisOutput.analysis_status,
         analysis: analysisOutput,
@@ -579,6 +582,7 @@ export async function submitCheckin(req, res) {
           analysisOutput.female_cycle_buffer?.deficit_adjustment_locked === true,
         safety_signals_unknown: shadowSafetyUnknown,
         withheld_stage: shadowWithheld,
+        plan_locked: shadowPlanLocked,
         proposed: {
           calorie_delta: analysisOutput.suggested_calorie_delta,
           steps_delta: analysisOutput.suggested_steps_delta,
@@ -697,6 +701,9 @@ export async function submitCheckin(req, res) {
               (stages.energy_target?.status === "WITHHELD" ||
                 stages.macro_targets?.status === "WITHHELD"),
           );
+          // B23-12: same H4 read as the shadow triage — the recheck must
+          // see the locked plan too, or the merge would run on a YELLOW file.
+          const phase2PlanLocked = isProgramClinicallyLocked(progData);
           const recheckedTriage = classifyFollowUp({
             analysis_status: analysisOutput.analysis_status,
             analysis: analysisOutput,
@@ -715,6 +722,7 @@ export async function submitCheckin(req, res) {
               analysisOutput.female_cycle_buffer?.deficit_adjustment_locked === true,
             safety_signals_unknown: phase2SafetyUnknown,
             withheld_stage: phase2Withheld,
+            plan_locked: phase2PlanLocked,
             proposed: derived.proposed,
           });
           if (recheckedTriage.tier !== "GREEN") {
@@ -1323,7 +1331,18 @@ export async function approveCheckin(req, res) {
     // because adapting the last week again would rewrite it forever.
     const approveCycle = latestProgram ? resolveTrainingCycleStatus(latestProgram) : null;
     const blockedCycleEndedAdaptation = approveCycle?.status === CYCLE_STATUS.ENDED && requestedAdaptation;
-    const shouldAdaptProgram = requestedAdaptation && !blockedStaleAdaptation && !blockedCycleEndedAdaptation;
+    // B23-12: a clinically locked client is review-only — the plan stops
+    // until the coach reviews it (unlock with medical clearance via
+    // unlockClinicalSafety, or review the withheld program itself), and
+    // only then adapts. Lock A is a prior clinical lockout; Lock B is
+    // the H4 withheld-plan signals on the active program. There is no
+    // override: the custom-macros default must not adapt a locked
+    // client either way. The H4 PROGRAM_WITHHELD 409 stays as the
+    // backstop for a merge that reaches it anyway.
+    const approvalLockout = await getActiveClinicalLockout(checkin.user_id);
+    const approvalPlanLocked = isProgramClinicallyLocked(latestProgram?.program_data);
+    const blockedLockedAdaptation = Boolean(requestedAdaptation) && (approvalLockout?.locked === true || approvalPlanLocked);
+    const shouldAdaptProgram = requestedAdaptation && !blockedStaleAdaptation && !blockedCycleEndedAdaptation && !blockedLockedAdaptation;
 
     // P0-A12: carried out of the adaptation block into the transaction
     // below (null when this approval merges nothing).
@@ -1600,7 +1619,9 @@ export async function approveCheckin(req, res) {
     } : null;
     const approvalMessage = blockedCycleEndedAdaptation
       ? "تم اعتماد المتابعة كمراجعة وملاحظات فقط دون تعديل البرنامج لأن الدورة التدريبية انتهت ويجب بدء دورة جديدة"
-      : blockedStaleAdaptation
+      : blockedLockedAdaptation
+        ? "تم اعتماد المتابعة كمراجعة وملاحظات فقط دون تعديل البرنامج لأن البرنامج موقوف مؤقتاً لحين مراجعة الكوتش"
+        : blockedStaleAdaptation
         ? (staleCheckFailed
           ? "تم اعتماد المتابعة كمراجعة وملاحظات فقط دون تعديل البرنامج لأن فحص حداثة المتابعة فشل ولم يمكن التأكد من حداثتها"
           : "تم اعتماد المتابعة كمراجعة وملاحظات فقط دون تعديل البرنامج لأن المتابعة راكدة")
@@ -1618,7 +1639,8 @@ export async function approveCheckin(req, res) {
         userId: checkin.user_id,
         adaptationRequested: !!shouldAdaptProgram,
         cycleEndedBlocked: !!blockedCycleEndedAdaptation,
-        staleBlocked: !!blockedStaleAdaptation
+        staleBlocked: !!blockedStaleAdaptation,
+        lockBlocked: !!blockedLockedAdaptation
       }
     });
     // P2-C7: the client is notified inside the app that their check-in was
@@ -1661,6 +1683,12 @@ export async function approveCheckin(req, res) {
         ? {
             cycle_ended_review_only: true,
             cycle_ended_message_ar: approveCycle?.message_ar || "انتهت الدورة التدريبية الحالية؛ لا يمكن تكييف أسبوع جديد حتى يبدأ الكوتش دورة جديدة.",
+          }
+        : {}),
+      ...(blockedLockedAdaptation
+        ? {
+            lock_blocked_review_only: true,
+            lock_block_message_ar: "البرنامج موقوف مؤقتاً لحين مراجعة الكوتش؛ اعتماد المتابعة تم للمراجعة فقط دون تعديل البرنامج.",
           }
         : {}),
       ...(trainingWeekMerge ? { training_week_merge: trainingWeekMerge } : {}),

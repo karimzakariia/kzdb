@@ -45,3 +45,34 @@ export async function getActiveClinicalLockout(userId) {
     };
   }
 }
+
+/**
+ * B23-12: reads the H4 withheld-plan signals off a program. This is the
+ * ONE place that reads them — the check-in controller calls this helper
+ * and never duplicates the H4 logic inline. A program is clinically
+ * locked when its intake decision holds the plan for medical review, or
+ * either program (nutrition / training) is withheld outright. Mirrors the
+ * planMergeEngine.js H4 backstop (plan_status MEDICAL_REVIEW_REQUIRED /
+ * BLOCKED, or nutrition_program.withheld / training_program.withheld). A WITHHELD
+ * stage is NOT covered here: it already has its own triage reason
+ * (WITHHELD_STAGE) and stays under it.
+ *
+ * @param {object|string|null} programData - the active program's program_data
+ * @returns {boolean}
+ */
+export function isProgramClinicallyLocked(programData) {
+  let data = programData;
+  if (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return false;
+    }
+  }
+  if (!data || typeof data !== "object") return false;
+  const status = data.intake_decision?.plan_status;
+  if (status === "MEDICAL_REVIEW_REQUIRED" || status === "BLOCKED") return true;
+  if (data.nutrition_program?.withheld === true) return true;
+  if (data.training_program?.withheld === true) return true;
+  return false;
+}

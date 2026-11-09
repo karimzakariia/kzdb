@@ -248,6 +248,7 @@ function triageMaxPainLevel(candidates) {
  *   deficit_locked: boolean,           // PMS / false-plateau deficit lock
  *   safety_signals_unknown: boolean,
  *   withheld_stage: boolean,           // a WITHHELD stage in the stored active program
+ *   plan_locked: boolean,              // B23-12: the active program is clinically locked (H4 withheld-plan signals)
  *   proposed: {                        // asserted by the caller; Phase 2 must
  *     requires_coach_approval: boolean, // supply the buildAdaptedPlan result here
  *     calorie_delta: number | null,     // so a floor/ceiling clamp can never
@@ -423,6 +424,7 @@ export function classifyFollowUp(signals) {
   const exerciseSubstitution = proposed.exercise_substitution === true;
   const dietBreakEligible = proposed.diet_break_eligible === true;
   const withheldStage = signals.withheld_stage === true;
+  const planLocked = signals.plan_locked === true;
   const deloadRecommended =
     signals.deload_recommended === true ||
     analysis.is_deload_recommended === true ||
@@ -536,6 +538,7 @@ export function classifyFollowUp(signals) {
     repeated_rapid_loss: repeatedRapidLoss,
     deficit_locked: deficitLocked,
     withheld_stage: withheldStage,
+    plan_locked: planLocked,
     requires_coach_approval: requiresCoachApproval,
     calorie_delta: calorieDelta,
     steps_delta: stepsDelta,
@@ -618,6 +621,17 @@ export function classifyFollowUp(signals) {
       reason(
         "WITHHELD_STAGE",
         "مرحلة محجوبة في الخطة النشطة المخزنة؛ لا تطبيق تلقائي على خطة محجوبة.",
+      ),
+    );
+  }
+  // B23-12: the active program is clinically locked (H4 withheld-plan
+  // signals). A hold for the coach, not a new danger — RED is for
+  // immediate-danger signals.
+  if (planLocked) {
+    reasons.push(
+      reason(
+        "PLAN_CLINICALLY_LOCKED",
+        "البرنامج موقوف مؤقتاً لحين مراجعة الكوتش؛ لا تطبيق تلقائي على برنامج موقوف.",
       ),
     );
   }

@@ -314,6 +314,20 @@ test("YELLOW: floor/ceiling clamp, alignment conflict, exercise substitution, WI
   assert.ok(codes(withheld).includes("WITHHELD_STAGE"));
 });
 
+test("YELLOW: plan clinically locked (H4 withheld plan) is YELLOW PLAN_CLINICALLY_LOCKED", () => {
+  const result = classifyFollowUp(baseSignals({ plan_locked: true }));
+  assert.equal(result.tier, "YELLOW");
+  assert.ok(codes(result).includes("PLAN_CLINICALLY_LOCKED"));
+  assert.equal(result.signals.plan_locked, true);
+});
+
+test("GREEN: plan_locked false stays GREEN", () => {
+  const result = classifyFollowUp(baseSignals({ plan_locked: false }));
+  assert.equal(result.tier, "GREEN");
+  assert.deepEqual(codes(result), ["ON_TRACK"]);
+  assert.equal(result.signals.plan_locked, false);
+});
+
 test("YELLOW: plateau plus a floor clamp is YELLOW, never GREEN", () => {
   const result = classifyFollowUp(
     baseSignals({
