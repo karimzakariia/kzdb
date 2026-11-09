@@ -2,6 +2,8 @@
  * Dynamic API Base URL configuration.
  * Adapts automatically between local development (Vite dev server) and production deployment on Hostinger.
  */
+import { getCsrfToken } from '../utils/csrfToken.js';
+
 const isDev = typeof window !== 'undefined' && (window.location.port === '5173' || window.location.port === '5174' || window.location.port === '3001');
 
 export const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_URL) || (
@@ -36,6 +38,32 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
             config.headers.append('Authorization', `Bearer ${token}`);
           } else {
             config.headers['Authorization'] = `Bearer ${token}`;
+          }
+        }
+      }
+
+      // B23-25: attach the CSRF token to state-changing requests to our
+      // backend. Safe methods (GET/HEAD/OPTIONS) never carry it; the
+      // token endpoint itself is a GET. If the token fetch fails, the
+      // request goes out without a token and the server refuses it with
+      // a CSRF 403 (Q4 hard-fail: no silent retry, the failure surfaces
+      // as the CSRF error). A token already set by the caller is kept.
+      config = config || {};
+      config.headers = config.headers || {};
+      const method = String(config.method || 'GET').toUpperCase();
+      const safeMethods = ['GET', 'HEAD', 'OPTIONS'];
+      if (!safeMethods.includes(method)) {
+        const hasTokenHeader = (config.headers instanceof Headers)
+          ? config.headers.has('X-CSRF-Token')
+          : (config.headers['X-CSRF-Token'] || config.headers['x-csrf-token']);
+        if (!hasTokenHeader) {
+          const csrfToken = await getCsrfToken(API_BASE);
+          if (csrfToken) {
+            if (config.headers instanceof Headers) {
+              config.headers.append('X-CSRF-Token', csrfToken);
+            } else {
+              config.headers['X-CSRF-Token'] = csrfToken;
+            }
           }
         }
       }

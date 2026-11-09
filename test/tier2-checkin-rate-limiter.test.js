@@ -134,6 +134,15 @@ test('Tier 2 Item 3: Checkin Submission Rate Limiter Suite', async (t) => {
     const token = jwt.sign({ id: user.id, token_version: 3 }, secret);
     const integrationUser = "TEST_LIMIT_HTTP_55";
     checkinRateLimiter.reset('user_' + user.id);
+    // B23-25: the live POSTs need a CSRF token. It must be fetched with
+    // the SAME X-Forwarded-For header the calls carry: with trust proxy
+    // on, req.ip (the token's identifier) is that forwarded address, so
+    // a token fetched without the header would fail verification for the
+    // wrong identifier.
+    const csrfRes = await fetch(`${baseUrl}/api/v1/auth/csrf-token`, {
+      headers: { 'X-Forwarded-For': '198.51.100.42' }
+    });
+    const csrfToken = (await csrfRes.json()).csrf_token;
 
     try {
       for (let i = 1; i <= 10; i++) {
@@ -142,6 +151,7 @@ test('Tier 2 Item 3: Checkin Submission Rate Limiter Suite', async (t) => {
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${token}`,
+            'X-CSRF-Token': csrfToken,
             'X-Forwarded-For': '198.51.100.42'
           },
           body: JSON.stringify({
@@ -160,6 +170,7 @@ test('Tier 2 Item 3: Checkin Submission Rate Limiter Suite', async (t) => {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-CSRF-Token': csrfToken,
           'X-Forwarded-For': '198.51.100.42'
         },
         body: JSON.stringify({

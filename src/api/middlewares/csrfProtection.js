@@ -113,7 +113,31 @@ export function isTrustedOrigin(originHeader, hostHeader) {
 
 /**
  * CSRF Protection Middleware for state-changing requests
+ *
+ * B23-25: after the Origin/Referer check, the X-CSRF-Token header is
+ * verified on every state-changing request. The token machinery
+ * (generate/verify + the /csrf-token issuer) existed for a long time but
+ * was never enforced — verifyCsrfToken had zero production callers.
  */
+// B23-25: paths exempt from the token check (coordinator decisions).
+// Q1: the stateless compute POSTs change no state, and CSRF protects
+// state-changing requests — token-gating them adds failure modes for
+// zero security benefit. Q6: POST /logout only clears the local session
+// (nuisance-only harm) and is a no-auth endpoint where the token
+// bootstrap edge applies.
+const CSRF_TOKEN_EXEMPT_PATHS = [
+  '/api/v1/auth/logout',
+  '/api/v1/pdf/export',
+];
+const CSRF_TOKEN_EXEMPT_PREFIXES = ['/api/v1/engines/'];
+
+function isCsrfTokenExempt(req) {
+  const rawPath = req.originalUrl || req.path || '';
+  const pathname = rawPath.split('?')[0];
+  if (CSRF_TOKEN_EXEMPT_PATHS.includes(pathname)) return true;
+  return CSRF_TOKEN_EXEMPT_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
 export function csrfProtection(req, res, next) {
   const safeMethods = ['GET', 'HEAD', 'OPTIONS'];
   if (safeMethods.includes(req.method.toUpperCase())) {
@@ -149,6 +173,33 @@ export function csrfProtection(req, res, next) {
     return res.status(403).json({
       error: "Forbidden: Cross-Origin Request Blocked by CSRF Protection"
     });
+  }
+
+  // 2. B23-25: verify the CSRF token on state-changing requests. The
+  // identifier is req.user?.id when set, else the client IP (at global
+  // middleware time req.user is unset — requireAuth is route-level — so
+  // in practice the identifier is req.ip, the same identifier the
+  // /csrf-token issuer binds the token to). The 403 body names CSRF so
+  // the frontend can distinguish it from other 403s.
+  if (!isCsrfTokenExempt(req)) {
+    const token = req.headers['x-csrf-token'];
+    const identifier = req.user?.id || req.ip || 'guest';
+    if (!verifyCsrfToken(token, identifier)) {
+      recordAuditEvent({
+        event: 'CSRF_BLOCKED',
+        req,
+        status: 'BLOCKED',
+        details: {
+          method: req.method,
+          path: req.originalUrl || req.path,
+          reason: 'missing_or_invalid_csrf_token'
+        }
+      });
+
+      return res.status(403).json({
+        error: "Forbidden: Missing or invalid CSRF token"
+      });
+    }
   }
 
   next();

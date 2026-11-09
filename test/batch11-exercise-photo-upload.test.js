@@ -48,11 +48,15 @@ let server;
 let baseUrl;
 let coach;
 let token;
+// B23-25: live POSTs need a CSRF token (IP-bound, so one token fetched
+// after the server starts covers every call in this file, whatever JWT
+// the upload helper carries at the time).
+let csrfToken;
 
 const upload = async (body) =>
   fetch(`${baseUrl}/api/v1/exercises/upload-image`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-CSRF-Token": csrfToken },
     body: JSON.stringify(body),
   });
 
@@ -76,6 +80,10 @@ test.before(async () => {
       resolve();
     });
   });
+  // B23-25: fetch the CSRF token once the server is up (see the note on
+  // the csrfToken variable above).
+  const csrfRes = await fetch(`${baseUrl}/api/v1/auth/csrf-token`);
+  csrfToken = (await csrfRes.json()).csrf_token;
 });
 
 test.after(async () => {

@@ -95,7 +95,14 @@ test('Security Tier 2: CSRF Defense & Session Revocation Suite', async (t) => {
     }
   });
 
-  await t.test('3. csrfProtection allows mutation requests from trusted origins (localhost, loopback, same host)', () => {
+  // B23-25 BY DESIGN: this pin WAS the gap this package closes. A trusted
+  // origin alone no longer passes a mutation request — the CSRF token is
+  // now verified too. Before B23-25 this test asserted nextCalled === true
+  // for a token-less POST from a trusted origin; after B23-25 it must
+  // assert 403, and a valid token is what passes (see
+  // test/batch23-csrf-wiring.test.js case 4). The origin check itself is
+  // unchanged (test 2 still pins the untrusted-origin 403).
+  await t.test('3. csrfProtection refuses mutation requests from trusted origins WITHOUT a CSRF token', () => {
     const trustedOrigins = [
       'http://localhost:5173',
       'http://127.0.0.1:3000',
@@ -104,20 +111,24 @@ test('Security Tier 2: CSRF Defense & Session Revocation Suite', async (t) => {
 
     for (const origin of trustedOrigins) {
       let nextCalled = false;
+      let statusCode = null;
+      let responseBody = null;
       const req = {
         method: 'POST',
         headers: { origin, host: 'localhost:3000' }
       };
       const res = {
-        status: () => res,
-        json: () => {}
+        status: (code) => { statusCode = code; return res; },
+        json: (data) => { responseBody = data; return res; }
       };
 
       csrfProtection(req, res, () => {
         nextCalled = true;
       });
 
-      assert.equal(nextCalled, true, `Trusted origin ${origin} should be allowed`);
+      assert.equal(nextCalled, false, `Trusted origin ${origin} without a CSRF token must not call next()`);
+      assert.equal(statusCode, 403, `Trusted origin ${origin} without a CSRF token must return HTTP 403`);
+      assert.ok(responseBody?.error?.includes('CSRF'), 'Response must explain CSRF protection block');
     }
   });
 

@@ -14,11 +14,11 @@ import {
   updatePreferences
 } from "../controllers/auth.controller.js";
 import { requireAuth, requireAdmin } from "../middlewares/auth.middleware.js";
-import { authRateLimiter } from "../middlewares/rateLimiter.js";
+import { authRateLimiter, csrfTokenRateLimiter } from "../middlewares/rateLimiter.js";
 
 const router = express.Router();
 
-router.get("/csrf-token", getCsrfTokenController);
+router.get("/csrf-token", csrfTokenRateLimiter, getCsrfTokenController);
 router.post("/set-password", authRateLimiter, setClientPassword);
 router.post("/reset-client-password", requireAuth, requireAdmin, authRateLimiter, resetClientPassword);
 router.post("/login-fast", authRateLimiter, loginFast);

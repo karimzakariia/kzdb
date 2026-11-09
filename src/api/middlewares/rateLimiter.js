@@ -128,6 +128,26 @@ export const authRateLimiter = createRateLimiter({
   message: (remainingMins) => `تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول (5 محاولات). يرجى الانتظار لمدة ${remainingMins} دقيقة قبل المحاولة مجدداً.`
 });
 
+// 1b. CSRF Token Issuance Rate Limiter (B23-25, Q5).
+// GET /api/v1/auth/csrf-token is a public, unlimited token-issuing
+// endpoint, so it gets a modest counting limiter: the frontend fetches
+// once per session and caches the token, so 60 fetches per 15 minutes
+// per IP leaves ample headroom (shared household / gym Wi-Fi) while
+// stopping token-issuance abuse.
+// NOTE: authRateLimiter is deliberately NOT used here even though the
+// coordinator's Q5 answer names it — authRateLimiter is failures-only
+// (countAllRequests: false; only explicit recordFailure() calls from
+// the login handlers consume its budget), so on a GET that never
+// records a failure it would be a no-op and the endpoint would stay
+// effectively unlimited. This counting limiter implements Q5's intent.
+export const csrfTokenRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  maxAttempts: 60,
+  keyPrefix: "csrf-token",
+  countAllRequests: true,
+  message: (remainingMins) => `تم تجاوز الحد الأقصى لطلبات توكن الحماية (60 طلب خلال 15 دقيقة). يرجى الانتظار لمدة ${remainingMins} دقيقة.`
+});
+
 // 2. Upload Rate Limiter (Storage & DoS Protection for Photos and Exercise Images)
 export const uploadRateLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000, // 10 minutes
