@@ -96,7 +96,12 @@ test.after(async () => {
 });
 
 test("generating a program twice leaves exactly one ACTIVE program — the first is archived", async () => {
-  const client = await fresh(CLIENT1, "01099000971", "CLIENT");
+  // B23-13 (Q7): regeneration over an existing program is COACH/ADMIN
+  // only, so the plan owner here carries a COACH role — /generate always
+  // generates for the caller, so a coach regenerating their own plan is
+  // the path this pin exercises. The pin is unchanged: exactly one ACTIVE
+  // program, the first archived.
+  const client = await fresh(CLIENT1, "01099000971", "COACH");
   try {
     const r1 = mockRes();
     await generateProgram({ user: { id: client.id }, body: { ...HEALTHY_INTAKE } }, r1.res);

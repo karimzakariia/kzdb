@@ -13,6 +13,7 @@ import {
   getCheckinHistory,
   getSwapCandidatesHandler,
   setFastingOverride,
+  setIntensityCapClearance,
   getMyActiveProgram,
   getMyCheckinHistory,
   getCyclesNeedingAttention,
@@ -40,6 +41,8 @@ router.get("/mobile/:code", requireAuth, getActiveProgramByUserId);
 
 // Custom Program Editing & Catalog
 router.put("/update-custom", requireAuth, updateCustomProgram);
+// B23-14: coach-only cardio intensity-cap clearance (record/revoke).
+router.put("/:user_id/intensity-cap-clearance", requireAuth, setIntensityCapClearance);
 // H1 (CB7): dedicated daily step-target control — one number, no full
 // program_data save, and it survives regenerations.
 router.put("/step-target", requireAuth, setStepTarget);

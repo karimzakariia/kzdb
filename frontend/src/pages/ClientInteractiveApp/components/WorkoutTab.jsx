@@ -45,6 +45,10 @@ export default function WorkoutTab({
   const [showWorkoutGuide, setShowWorkoutGuide] = useState(false);
   const [expandedTechnique, setExpandedTechnique] = useState({});
 
+  // B23-26: a rest day (from the plan's rest_days) shows the recovery card
+  // instead of a session — the hook sets both the marker and the flag.
+  const isRestDay = sessionDayInfo?.isRestDay === true || workoutSession?.is_rest_day === true;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       
@@ -182,10 +186,10 @@ export default function WorkoutTab({
         </div>
       )}
 
-      {/* Workout Session Banner - Executive Light Theme */}
+      {/* Workout Session Banner - Executive Light Theme (B23-26: green on a rest day) */}
       <div style={{ 
-        background: 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)', 
-        border: '1px solid #BAE6FD', 
+        background: isRestDay ? '#F0FDF4' : 'linear-gradient(135deg, #F0F9FF 0%, #E0F2FE 100%)', 
+        border: isRestDay ? '1px solid #BBF7D0' : '1px solid #BAE6FD', 
         borderRadius: '16px', 
         padding: '16px 18px', 
         boxShadow: '0 2px 8px rgba(2, 132, 199, 0.06)' 
@@ -193,7 +197,7 @@ export default function WorkoutTab({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0369A1', fontSize: '0.7rem', fontWeight: 800 }}>
             <Dumbbell style={{ width: '14px', height: '14px', color: '#0284C7' }} />
-            <span>جدول تمارين اليوم (دليل استرشادي سريع)</span>
+            <span>{isRestDay ? 'يوم راحة واستشفاء' : 'جدول تمارين اليوم (دليل استرشادي سريع)'}</span>
           </div>
           <span style={{ 
             fontSize: '0.72rem', 
@@ -204,7 +208,7 @@ export default function WorkoutTab({
             padding: '2px 8px', 
             borderRadius: '8px' 
           }}>
-            {workoutSession.exercises?.length || 0} تمارين
+            {isRestDay ? 'راحة' : `${workoutSession.exercises?.length || 0} تمارين`}
           </span>
         </div>
         <h2 style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0F172A', margin: '0 0 6px 0' }}>
@@ -213,17 +217,20 @@ export default function WorkoutTab({
         {/* P1-B11: the day map used to map day 1-7 onto sessions by
             modulo with no repeat marking, so a repeated session looked
             like a distinct day. The hook now exposes which session this
-            day actually shows. Rest days cannot be marked from current
-            data: the split assigns a session to every day, so no
-            rest-day field exists to read. */}
+            day actually shows. B23-26: rest days come from the plan's
+            rest_days — on a rest day the tab shows recovery, no session. */}
         {sessionDayInfo && (
-          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: sessionDayInfo.isRepeat ? '#B45309' : '#0284C7', marginBottom: '6px' }}>
-            جلسة {sessionDayInfo.sessionIndex + 1} من {sessionDayInfo.sessionCount}
-            {sessionDayInfo.isRepeat ? ' • مكررة — نفس الجلسة تتكرر في هذا اليوم' : ''}
+          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: sessionDayInfo.isRestDay ? '#166534' : (sessionDayInfo.isRepeat ? '#B45309' : '#0284C7'), marginBottom: '6px' }}>
+            {sessionDayInfo.isRestDay ? 'يوم راحة — لا توجد حصة مقاومة اليوم' : (
+              <>
+                جلسة {sessionDayInfo.sessionIndex + 1} من {sessionDayInfo.sessionCount}
+                {sessionDayInfo.isRepeat ? ' • مكررة — نفس الجلسة تتكرر في هذا اليوم' : ''}
+              </>
+            )}
           </div>
         )}
         <div style={{ fontSize: '0.7rem', color: '#475569', lineHeight: 1.4 }}>
-          {workoutSession.warmupProtocol}
+          {isRestDay ? 'اليوم مخصص لتعافي العضلات وتجديد الطاقة — امشِ مشي خفيف، اشرب ماء كافي، ونم جيداً.' : workoutSession.warmupProtocol}
         </div>
       </div>
 

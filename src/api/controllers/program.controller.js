@@ -19,6 +19,7 @@ import { resolveFastingContext, FASTING_OVERRIDES, applyFastingToMeals, RAMADAN_
 import { getGulfHeatAdvisory, getPracticalCardioPrescription } from "../../execution-engines/cardio-zones-engine.js";
 import { calculateSessionDemand, auditWeeklyMuscleVolume, auditDeficitVolumeShield, evaluateProteinSparingRequirement } from "../utils/trainingNutritionCoupling.js";
 import { buildClientTargets } from "../utils/calculateClientTargets.js";
+import { diffPlanDrivingIntakeFields, buildCorrectionFlags } from "../../intake-correction-diff.js";
 import { applyDeloadToSession, READINESS_GUIDANCE_AR } from "../../../src/training-engine-v2/progression/index.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS, resolveSubscriptionState, subscriptionNeedsAttention, startCycleOnPublish } from "../services/trainingCycleService.js";
 import { buildNextCycle, resolvePainFlaggedExercises, evaluateAutoPublish } from "../services/nextCycleService.js";
@@ -56,6 +57,57 @@ async function isAuthorizedUserOrCoach(req, targetUserId) {
   if (req.user.id === targetUserId) return true;
   const requester = await User.findByPk(req.user.id);
   return !!(requester && (requester.role === 'COACH' || requester.role === 'ADMIN'));
+}
+
+// B23-13 + B23-14 (shared): the latest program row for a client, if any.
+// Best effort — a lookup failure returns null and never blocks generation.
+async function loadLatestProgramRow(userId) {
+  try {
+    return await Program.findOne({ where: { user_id: userId }, order: [["id", "DESC"]] });
+  } catch (err) {
+    console.error("loadLatestProgramRow skipped:", err?.message || err);
+    return null;
+  }
+}
+
+// B23-14 (Q2): the coach's intensity-cap clearance, read off the latest
+// program's cardio guardrails. The clearance lives ON the program
+// (program_data.cardio_program.clinical_guardrails.coach_intensity_clearance,
+// Q3) — no migration, JSON column. Generate handlers pass it into the
+// engine so a fresh generation keeps it; a missing or invalid record is null.
+function readIntensityClearance(programData) {
+  const clearance = programData?.cardio_program?.clinical_guardrails?.coach_intensity_clearance
+    ?? programData?.cardio_program_v2?.clinical_guardrails?.coach_intensity_clearance
+    ?? null;
+  if (!clearance || typeof clearance !== "object") return null;
+  if (!clearance.cleared_by || !clearance.cleared_at) return null;
+  return clearance;
+}
+
+// B23-13 (Q7): regeneration over an existing program is COACH/ADMIN only.
+// First generation is unchanged. Returns true when the requester may
+// regenerate; the caller sends the 403.
+async function canRegenerateOverExisting(req, existingProgram) {
+  if (!existingProgram) return true;
+  const requester = req.user?.id ? await User.findByPk(req.user.id).catch(() => null) : null;
+  return Boolean(requester && ["COACH", "ADMIN"].includes(requester.role));
+}
+
+// B23-13: the correction diff between the previous submission and the new
+// payload, canonicalized on both sides. Returns [] when there is no
+// previous submission (first generation) or nothing plan-driving changed.
+// Best effort — a lookup failure means "no diff", never a blocked
+// generation; the rebuild then proceeds as today.
+async function diffAgainstPreviousSubmission(userId, nextCanonicalIntake) {
+  try {
+    const previousAnswers = await loadLatestIntakeAnswers(userId);
+    if (!previousAnswers) return [];
+    const previousCanonical = adaptIntakePayloadToCanonicalEngine(previousAnswers);
+    return diffPlanDrivingIntakeFields(previousCanonical, nextCanonicalIntake);
+  } catch (err) {
+    console.error("correction diff skipped:", err?.message || err);
+    return [];
+  }
 }
 
 export const generateProgram = async (req, res) => {
@@ -100,12 +152,42 @@ export const generateProgram = async (req, res) => {
     // 2. Load Catalog
     const catalog = await loadFoodCatalog();
 
+    // B23-13 (Q7) + B23-14 (Q2): the regeneration context, read from the
+    // latest program BEFORE the build. A regeneration over an existing
+    // program is COACH/ADMIN only; the coach's intensity-cap clearance is
+    // carried into the build so a fresh generation keeps it.
+    const existingProgram = await loadLatestProgramRow(req.user.id);
+    if (!(await canRegenerateOverExisting(req, existingProgram))) {
+      return res.status(403).json({ error: "إعادة توليد خطة موجودة متاحة للكوتش أو المشرف فقط" });
+    }
+    const intensityClearance = readIntensityClearance(existingProgram?.program_data);
+    // B23-13: the correction diff against the previous submission.
+    const correctionChanges = existingProgram
+      ? await diffAgainstPreviousSubmission(req.user.id, canonicalIntake)
+      : [];
+    const isCorrection = existingProgram?.status === "ACTIVE" && correctionChanges.length > 0;
+
     // 3. Build Master Engine V2
     const masterProgram = buildMasterEngineV2({
       intake: canonicalIntake,
       evaluationContext,
       nutritionFoodCatalog: catalog,
-      options: options || {}
+      options: {
+        ...(options || {}),
+        ...(intensityClearance ? { coach_intensity_clearance: intensityClearance } : {}),
+      },
+    });
+
+    // B23-13: persist the intake submission on this path too, so a later
+    // regeneration can diff against it. generateAndSaveProgram already
+    // does this; without it the correction diff on /generate would always
+    // be empty and a correction could never be flagged. Created AFTER the
+    // diff (above) so the diff still compares against the PREVIOUS
+    // submission, and after the build so a failed generation leaves none.
+    await IntakeSubmission.create({
+      user_id: req.user.id,
+      answers: intakePayload,
+      status: "PROCESSED",
     });
 
     // 4. Save to Database with an explicit status: never the ACTIVE default.
@@ -121,14 +203,41 @@ export const generateProgram = async (req, res) => {
     // P0-A16 (Q48): zones computed on an estimated age are held for coach
     // review — the plan saves DRAFT until the age is confirmed.
     const zonesHeldForReview = masterProgram.cardio_program?.heart_rate_zones_held_for_review === true;
+    // B23-13 (Q1/Q2/Q3): where the rebuilt plan lands.
+    // - No existing program: a new row as today.
+    // - Existing DRAFT: overwrite in place, no flag (the draft is not served yet).
+    // - Existing ACTIVE + correction: a NEW DRAFT row with the flag; the
+    //   ACTIVE row keeps serving byte-identical until the coach publishes.
+    // - Existing ACTIVE + identical: as today — a new row via
+    //   createProgramRow, no flag.
     // Gap #7: the create goes through the shared save helper, so a second
     // generation archives the previously ACTIVE program instead of leaving
-    // two live plans beside each other.
-    const savedProgram = await createProgramRow(
-      req.user.id,
-      masterProgram,
-      requiresMedicalReview || culinaryReviewRequired || finalPreflightReviewRequired || zonesHeldForReview ? "DRAFT" : "ACTIVE",
-    );
+    // two live plans beside each other (only when the new row is ACTIVE —
+    // a correction DRAFT archives nothing).
+    let savedProgram;
+    let programDataToSave = masterProgram;
+    let correctionFlags = null;
+    if (isCorrection) {
+      correctionFlags = buildCorrectionFlags({
+        changes: correctionChanges,
+        oldTargets: readProgramMacroTargets(existingProgram.program_data),
+        newTargets: readProgramMacroTargets(masterProgram),
+      });
+      programDataToSave = { ...masterProgram, correction_flags: correctionFlags };
+      savedProgram = await createProgramRow(req.user.id, programDataToSave, "DRAFT");
+    } else if (existingProgram?.status === "DRAFT") {
+      existingProgram.program_data = masterProgram;
+      existingProgram.status = "DRAFT";
+      if (typeof existingProgram.changed === "function") existingProgram.changed("program_data", true);
+      await existingProgram.save();
+      savedProgram = existingProgram;
+    } else {
+      savedProgram = await createProgramRow(
+        req.user.id,
+        masterProgram,
+        requiresMedicalReview || culinaryReviewRequired || finalPreflightReviewRequired || zonesHeldForReview ? "DRAFT" : "ACTIVE",
+      );
+    }
 
     return res.status(201).json({
       message: "Program generated successfully (V2)",
@@ -138,7 +247,8 @@ export const generateProgram = async (req, res) => {
       culinary_review_required: culinaryReviewRequired,
       culinary_preflight_issues: masterProgram.nutrition_program?.culinary_preflight?.issues || [],
       program_status: savedProgram.status,
-      master_program: masterProgram
+      ...(correctionFlags ? { correction_flags: correctionFlags } : {}),
+      master_program: programDataToSave
     });
 
   } catch (err) {
@@ -569,6 +679,9 @@ export const generateAndSaveProgram = async (req, res) => {
     // re-applies the preserved calorie offset / diet-break state and the
     // coach step target.
     let preservedStateForRegen = null;
+    // B23-14 (Q2): the coach's intensity-cap clearance, read off the latest
+    // program before the build so a fresh generation keeps it.
+    let intensityClearanceForRegen = null;
     try {
       const existingUserForRegen = phone_number && phone_number !== "01000000000"
         ? await User.findOne({ where: { phone_number } })
@@ -582,6 +695,7 @@ export const generateAndSaveProgram = async (req, res) => {
         if (prevData && typeof prevData === "object" && prevData.adaptation_state) {
           preservedStateForRegen = prevData.adaptation_state;
         }
+        intensityClearanceForRegen = readIntensityClearance(prevData);
       }
     } catch (regenStateError) {
       console.error("generateAndSaveProgram preserved-state lookup skipped:", regenStateError?.message || regenStateError);
@@ -591,7 +705,10 @@ export const generateAndSaveProgram = async (req, res) => {
       intake: canonicalIntake,
       evaluationContext,
       nutritionFoodCatalog: catalog,
-      options: preservedStateForRegen ? { adaptation_state: preservedStateForRegen } : {}
+      options: {
+        ...(preservedStateForRegen ? { adaptation_state: preservedStateForRegen } : {}),
+        ...(intensityClearanceForRegen ? { coach_intensity_clearance: intensityClearanceForRegen } : {}),
+      },
     });
 
     // 3. Find or Create User in MariaDB `z`
@@ -624,6 +741,20 @@ export const generateAndSaveProgram = async (req, res) => {
       await user.save();
     }
 
+    // B23-13 (Q7): regeneration over an existing program is COACH/ADMIN
+    // only. Checked after the user is resolved and BEFORE any submission
+    // or program row is created, so a refused regeneration leaves nothing
+    // behind.
+    const existingProgram = await loadLatestProgramRow(user.id);
+    if (!(await canRegenerateOverExisting(req, existingProgram))) {
+      return res.status(403).json({ error: "إعادة توليد خطة موجودة متاحة للكوتش أو المشرف فقط" });
+    }
+    // B23-13: the correction diff against the previous submission.
+    const correctionChanges = existingProgram
+      ? await diffAgainstPreviousSubmission(user.id, canonicalIntake)
+      : [];
+    const isCorrection = existingProgram?.status === "ACTIVE" && correctionChanges.length > 0;
+
     // 4. Save Intake Submission
     const submission = await IntakeSubmission.create({
       user_id: user.id,
@@ -644,12 +775,32 @@ export const generateAndSaveProgram = async (req, res) => {
     // P0-A16 (Q48): same zones-held rule on the update path — a plan whose
     // zones were computed on an estimated age never keeps ACTIVE.
     const zonesHeldForReview = masterProgram.cardio_program?.heart_rate_zones_held_for_review === true;
-    let program = await Program.findOne({ where: { user_id: user.id } });
-    if (program) {
+    // B23-13 (Q1/Q2/Q3): where the rebuilt plan lands — a NEW DRAFT row
+    // with the flag for a correction over ACTIVE (the served row is
+    // untouched), an in-place overwrite for a DRAFT (no flag), and as today
+    // for an identical regeneration over ACTIVE (in-place overwrite, no flag).
+    let program = existingProgram;
+    let programDataToSave = masterProgram;
+    let correctionFlags = null;
+    if (program && isCorrection) {
+      correctionFlags = buildCorrectionFlags({
+        changes: correctionChanges,
+        oldTargets: readProgramMacroTargets(program.program_data),
+        newTargets: readProgramMacroTargets(masterProgram),
+      });
+      programDataToSave = { ...masterProgram, correction_flags: correctionFlags };
+      program = await createProgramRow(user.id, programDataToSave, "DRAFT");
+    } else if (program && program.status === "DRAFT") {
+      program.program_data = masterProgram;
+      program.status = "DRAFT";
+      if (typeof program.changed === "function") program.changed("program_data", true);
+      await program.save();
+    } else if (program) {
       program.program_data = masterProgram;
       if (requiresMedicalReview || culinaryReviewRequired || finalPreflightReviewRequired || zonesHeldForReview) {
         program.status = "DRAFT";
       }
+      if (typeof program.changed === "function") program.changed("program_data", true);
       await program.save();
     } else {
       program = await createProgramRow(
@@ -675,12 +826,132 @@ export const generateAndSaveProgram = async (req, res) => {
       culinary_review_required: culinaryReviewRequired,
       culinary_preflight_issues: masterProgram.nutrition_program?.culinary_preflight?.issues || [],
       program_status: program.status,
-      master_program: masterProgram
+      ...(correctionFlags ? { correction_flags: correctionFlags } : {}),
+      master_program: programDataToSave
     });
 
   } catch (err) {
     console.error("generateAndSaveProgram error:", err);
     return res.status(500).json({ error: "Failed to generate and save program", details: err.message });
+  }
+};
+
+/**
+ * B23-14 (Q5): coach-only endpoint to record (or revoke) the cardio
+ * intensity-cap clearance. The clearance lives ON the latest program
+ * (program_data.cardio_program.clinical_guardrails.coach_intensity_clearance,
+ * Q2/Q3) — no migration, JSON column. Generate handlers read the latest
+ * program, so the NEXT regeneration serves MODERATE steady cardio; the
+ * served ACTIVE plan itself does not change until it is regenerated. The
+ * clearance stands until revoked (Q9) and never unblocks HIIT (Q4 — that
+ * guard invokes a medical/doctor's clearance, not the coach's).
+ *
+ * PUT /api/v1/programs/:user_id/intensity-cap-clearance
+ * Body: { confirmed: boolean, notes: string }
+ * - confirmed true + non-empty notes → record the clearance (level MODERATE).
+ * - confirmed false + non-empty notes → revoke it (requires one recorded).
+ * Audited as COACH_INTENSITY_CAP_CLEARANCE.
+ */
+export const setIntensityCapClearance = async (req, res) => {
+  try {
+    const requester = req.user?.id ? await User.findByPk(req.user.id).catch(() => null) : null;
+    if (!requester || !["COACH", "ADMIN"].includes(requester.role)) {
+      return res.status(403).json({ success: false, error: "تصريح سقف شدة الكارديو متاح للكوتش أو المشرف فقط" });
+    }
+    const targetUserId = req.params?.user_id || req.body?.user_id;
+    if (!targetUserId) {
+      return res.status(400).json({ success: false, error: "user_id is required" });
+    }
+    const targetUser = await User.findByPk(targetUserId).catch(() => null)
+      || await User.findOne({ where: { client_code: String(targetUserId) } }).catch(() => null);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, error: "المتدرب غير موجود" });
+    }
+    const notes = String(req.body?.notes || "").trim();
+    if (!notes) {
+      return res.status(400).json({ success: false, error: "يجب تدوين ملاحظات التصريح قبل تسجيله" });
+    }
+    const program = await Program.findOne({ where: { user_id: targetUser.id }, order: [["id", "DESC"]] });
+    if (!program) {
+      return res.status(404).json({ success: false, error: "لا توجد خطة لهذا المتدرب لتسجيل التصريح عليها" });
+    }
+    const programData = program.program_data && typeof program.program_data === "object" ? program.program_data : {};
+    // The guardrails live under cardio_program (the v2 object) in program_data.
+    if (!programData.cardio_program || typeof programData.cardio_program !== "object") {
+      return res.status(409).json({ success: false, error: "الخطة الحالية لا تحمل برنامج كارديو لتسجيل التصريح عليه" });
+    }
+    const existingClearance = programData.cardio_program?.clinical_guardrails?.coach_intensity_clearance || null;
+    const confirmed = req.body?.confirmed;
+    if (confirmed === true) {
+      const clearance = {
+        cleared_by: requester.id,
+        cleared_by_name: requester.full_name || requester.name || requester.username || null,
+        cleared_at: new Date().toISOString(),
+        notes,
+        level: "MODERATE",
+      };
+      programData.cardio_program = {
+        ...programData.cardio_program,
+        clinical_guardrails: {
+          ...(programData.cardio_program.clinical_guardrails || {}),
+          coach_intensity_clearance: clearance,
+        },
+      };
+      program.program_data = programData;
+      if (typeof program.changed === "function") program.changed("program_data", true);
+      await program.save();
+      recordAuditEvent({
+        event: "COACH_INTENSITY_CAP_CLEARANCE",
+        req,
+        status: "SUCCESS",
+        userId: requester.id,
+        userRole: requester.role,
+        details: {
+          target_user_id: targetUser.id,
+          program_id: program.id,
+          action: "CLEARED",
+          cleared_by_name: clearance.cleared_by_name,
+          notes,
+        },
+      });
+      return res.status(200).json({
+        success: true,
+        message: "تم تسجيل تصريح رفع سقف شدة الكارديو إلى معتدل. تُطبَّق الشدة الجديدة عند إعادة توليد الخطة.",
+        coach_intensity_clearance: clearance,
+      });
+    }
+    if (confirmed === false) {
+      if (!existingClearance?.cleared_by) {
+        return res.status(400).json({ success: false, error: "لا يوجد تصريح مسجل لإلغائه" });
+      }
+      programData.cardio_program = {
+        ...programData.cardio_program,
+        clinical_guardrails: {
+          ...(programData.cardio_program.clinical_guardrails || {}),
+          coach_intensity_clearance: null,
+        },
+      };
+      program.program_data = programData;
+      if (typeof program.changed === "function") program.changed("program_data", true);
+      await program.save();
+      recordAuditEvent({
+        event: "COACH_INTENSITY_CAP_CLEARANCE",
+        req,
+        status: "SUCCESS",
+        userId: requester.id,
+        userRole: requester.role,
+        details: { target_user_id: targetUser.id, program_id: program.id, action: "REVOKED", notes },
+      });
+      return res.status(200).json({
+        success: true,
+        message: "تم إلغاء تصريح رفع سقف شدة الكارديو — عاد السقف إلى منخفض عند إعادة التوليد.",
+        coach_intensity_clearance: null,
+      });
+    }
+    return res.status(400).json({ success: false, error: "confirmed must be true (record) or false (revoke)" });
+  } catch (error) {
+    console.error("Error in setIntensityCapClearance:", error);
+    return res.status(500).json({ success: false, error: error.message });
   }
 };
 
@@ -2798,6 +3069,35 @@ export const updateCustomProgram = async (req, res) => {
           program_data.clinical_guardrails = {
             ...(program_data.clinical_guardrails || {}),
             coach_override_asthma: true,
+          };
+        }
+      }
+    }
+
+    // 5. B23-14: hypertension/asthma cardio LOW-cap check (warn-only, Q7).
+    // The cap lives in the v2 cardio guardrails (program_data.cardio_program
+    // — the engine's cardio_program_v2). Raising the edited cardio to
+    // MODERATE (Zone 3) while the cap is active and no coach clearance is
+    // recorded is allowed but warned, with a flag — the same warn-only
+    // pattern as checks #2/#3, NOT a 409. HIIT stays a hard block (the
+    // HIIT guard above): this check never authorizes it, and a recorded
+    // clearance silences the warning entirely.
+    const capGuardrails = program_data?.cardio_program?.clinical_guardrails
+      || program_data?.cardio_program_v2?.clinical_guardrails
+      || null;
+    const lowCapActive = capGuardrails?.htn_asthma_low_cap_active === true
+      && !capGuardrails?.coach_intensity_clearance?.cleared_by;
+    if (lowCapActive && program_data?.cardio) {
+      const modality = String(program_data.cardio.modality || "");
+      const zone = String(program_data.cardio.target_heart_rate_zone || "");
+      const isHiit = /hiit|sprint|كثافة عالية/i.test(modality) || /hiit|zone 4/i.test(zone);
+      const isModerate = /zone 3|zone3|معتدل|متوسط/i.test(zone) || /moderate|معتدل/i.test(modality);
+      if (isModerate && !isHiit) {
+        clinicalWarnings.push(`تنبيه سريري (سقف شدة الكارديو): تم رفع الكارديو إلى شدة معتدلة (Zone 3) رغم أن سقف الشدة المنخفض ما زال فعالاً لهذا المتدرب (ضغط/ربو/تدخين) ولم يُسجَّل تصريح كوتش برفع السقف. راجع التصريح قبل النشر.`);
+        if (typeof program_data === "object" && program_data !== null) {
+          program_data.clinical_guardrails = {
+            ...(program_data.clinical_guardrails || {}),
+            coach_override_cardio_intensity: true,
           };
         }
       }

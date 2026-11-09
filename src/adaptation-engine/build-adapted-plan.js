@@ -1216,6 +1216,14 @@ export function buildAdaptedPlan(inputs) {
       clinical_safety_shield: (adaptationBiomarkersResult?.has_biomarker_flags ? adaptationBiomarkersResult : currentMasterProgram.clinical_safety_shield) || null,
     }),
     adapted_training_week: adaptedTrainingWeek ? Object.freeze(adaptedTrainingWeek) : null,
+    // B23-26 (Q6): the weekly pattern travels with the adapted plan
+    // unchanged — adaptation deep-clones one week and never rebuilds the
+    // mesocycle, so the field would not flow on its own. A stored program
+    // from before the field existed reads as null (unknown), never as a
+    // fabricated empty pattern.
+    rest_days: currentMasterProgram.training_program?.rest_days
+      ?? currentMasterProgram.training?.rest_days
+      ?? null,
     forward_looking_applied: forwardLookingApplied ? Object.freeze(forwardLookingApplied) : null,
     adapted_cardio: Object.freeze({
       daily_step_target: adaptedDailySteps,

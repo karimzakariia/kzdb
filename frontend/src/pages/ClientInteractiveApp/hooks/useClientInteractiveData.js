@@ -4,6 +4,7 @@ import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
 import { enqueueOfflineAction, flushPendingQueue, getQueueSyncStatus, buildSyncHandler, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
 import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from '../utils/programAdapters.js';
+import { resolveSessionDayInfo, isRestDayForDay } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
 import { applyDeloadToSession, EFFORT_LEVELS } from '../../../utils/progressionEngine.js';
 import { applyFastingToMeals, FASTING_MODES, RAMADAN_CARDIO_GUIDANCE_AR } from '../../../utils/fastingCalendarEngine.js';
@@ -110,9 +111,9 @@ export function useClientInteractiveData() {
   // P1-B11: day-map info. The 7 day buttons map onto N split sessions by
   // modulo, so days past the split repeat a session. The tab must say so:
   // session X of Y, marked repeated when the day index runs past the
-  // split. Rest days cannot be marked from current data: the split
-  // assigns a session to every day, so no rest-day field exists to read
-  // (a true rest-day model is a program-data follow-up, not a label).
+  // split. B23-26: rest days come from the plan's
+  // training_program.rest_days (the complement of the scheduled days,
+  // Saturday-first buttons) — on a rest day no session is shown at all.
   const sessionDayInfo = useMemo(() => {
     const sessions = selectedWeekData?.sessions
       || clientProgram?.training?.sessions
@@ -121,12 +122,10 @@ export function useClientInteractiveData() {
       || clientProgram?.master_program?.training_split?.sessions
       || [];
     if (!Array.isArray(sessions) || sessions.length === 0) return null;
-    const sessionIndex = Math.max(0, (selectedDay - 1) % sessions.length);
-    return {
-      sessionIndex,
-      sessionCount: sessions.length,
-      isRepeat: (selectedDay - 1) >= sessions.length,
-    };
+    const restDays = clientProgram?.master_program?.training_program?.rest_days
+      ?? clientProgram?.training_program?.rest_days
+      ?? null;
+    return resolveSessionDayInfo({ sessions, restDays, selectedDay });
   }, [selectedWeekData, clientProgram, selectedDay]);
 
   // 4. Offline Sync Queue
@@ -333,7 +332,11 @@ export function useClientInteractiveData() {
         || data.master_program.training?.sessions 
         || data.master_program.training_split?.sessions 
         || [];
-      if (sessions.length > 0) {
+      // B23-26: a rest day shows the rest card, never a modulo session.
+      const restDays = data.master_program?.training_program?.rest_days ?? null;
+      if (isRestDayForDay(restDays, selectedDay)) {
+        setWorkoutSession({ is_rest_day: true, title: 'يوم راحة واستشفاء', exercises: [], warmupProtocol: '' });
+      } else if (sessions.length > 0) {
         const currentIdx = Math.max(0, (selectedDay - 1) % sessions.length);
         const adapted = adaptSessionToInteractiveWorkout(sessions[currentIdx], currentIdx, wData);
         if (adapted && adapted.exercises && adapted.exercises.length > 0) {
@@ -426,7 +429,13 @@ export function useClientInteractiveData() {
       || clientProgram.master_program?.training?.sessions
       || clientProgram.master_program?.training_split?.sessions
       || [];
-    if (sessions.length > 0) {
+    // B23-26: a rest day shows the rest card, never a modulo session.
+    const restDays = clientProgram?.master_program?.training_program?.rest_days
+      ?? clientProgram?.training_program?.rest_days
+      ?? null;
+    if (isRestDayForDay(restDays, selectedDay)) {
+      setWorkoutSession({ is_rest_day: true, title: 'يوم راحة واستشفاء', exercises: [], warmupProtocol: '' });
+    } else if (sessions.length > 0) {
       const currentIdx = Math.max(0, (selectedDay - 1) % sessions.length);
       const adapted = adaptSessionToInteractiveWorkout(sessions[currentIdx], currentIdx, wData);
       if (adapted && adapted.exercises && adapted.exercises.length > 0) {

@@ -401,7 +401,10 @@ export function useCoachEditorData() {
       daily_water_target_liters: master.cardio_program?.daily_water_liters || rawCardio?.daily_water_target_liters || 3.5,
       sleep_target_hours: rawCardio?.sleep_target_hours || 8,
       caffeine_cutoff_time: rawCardio?.caffeine_cutoff_time || '04:00 عصراً',
-      supplements: rawCardio?.supplements || []
+      supplements: rawCardio?.supplements || [],
+      // B23-14: the v2 cardio guardrails (LOW-cap flag + coach clearance),
+      // so the cardio tab can show the cap and offer the clearance toggle.
+      clinical_guardrails: master.cardio_program?.clinical_guardrails || rawCardio?.clinical_guardrails || null
     };
 
     return {

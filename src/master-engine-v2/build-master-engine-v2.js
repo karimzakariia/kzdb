@@ -1900,6 +1900,33 @@ export function buildMasterEngineV2(inputs) {
     medical.smokingStatus === "CURRENT" ||
     String(effectiveIntake?.smoking_status || "").toLowerCase() === "current";
   const noHighIntensity = hasAsthma || hasCardiovascular || isCurrentSmoker;
+  // B23-14: the coach's intensity-cap clearance, read from the latest
+  // program by the generate handlers and passed in options (Q2). It raises
+  // the cardio LOW cap to MODERATE steady cardio ONLY — it never unblocks
+  // HIIT (the HIIT->LISS rewrite and hiit_banned below still read
+  // noHighIntensity, not the cap) and it never raises intensity above
+  // MODERATE (HIGH is not a decision-layer value). The clearance stands
+  // until revoked (Q9); the generate handlers carry it forward, so a
+  // fresh generation keeps it.
+  const coachIntensityClearance =
+    options.coach_intensity_clearance ?? options.coachIntensityClearance ?? null;
+  const hasValidIntensityClearance = Boolean(
+    coachIntensityClearance
+    && typeof coachIntensityClearance === "object"
+    && coachIntensityClearance.cleared_by
+    && coachIntensityClearance.cleared_at,
+  );
+  // The cap is the enforced part: LOW while capped, lifted once cleared.
+  // cappedIntensity is the intensity the cap layer writes onto the
+  // sessions and the prescription — LOW, MODERATE once cleared, or null
+  // when the client was never capped (the decision is left alone then).
+  const lowCapActive = noHighIntensity && !hasValidIntensityClearance;
+  const cappedIntensity = lowCapActive
+    ? "LOW"
+    : (hasValidIntensityClearance && noHighIntensity ? "MODERATE" : null);
+  const clearanceNoteAr = hasValidIntensityClearance
+    ? `تم السماح بشدة كارديو معتدلة ومستقرة (MODERATE) بعد تصريح الكوتش${coachIntensityClearance.cleared_by_name ? ` ${coachIntensityClearance.cleared_by_name}` : ""}${coachIntensityClearance.cleared_at ? ` بتاريخ ${String(coachIntensityClearance.cleared_at).slice(0, 10)}` : ""} — الفترات عالية الشدة (HIIT) ما زالت ممنوعة.`
+    : null;
   // The Zone-2 guidance names every reason that caps the client. A client
   // with one reason reads exactly the note he read before (RC1: hypertension
   // only reads the hypertension note); a smoker reads the smoking note too.
@@ -1930,8 +1957,9 @@ export function buildMasterEngineV2(inputs) {
   const BETA_BLOCKER_NOTE_AR = "إرشاد اختبار الكلام فقط: أدوية حاصرات بيتا بتغيّر نبض القلب، فأرقام النبض مش موثوقة — اعتمد على قدرتك على الكلام بجمل كاملة أثناء الكارديو، ولو حسيت بدوخة أو ضيق نفس وقف فوراً وكلم دكتورك.";
   // P0-A16: the HTN/asthma group gets a real LOW cap, not text only. The
   // same group already gets the HIIT->LISS rewrite below; the cap is the
-  // enforced part. Coach clearance of the cap is a future editor toggle,
-  // not invented here — until then the cap stands and the coach is flagged.
+  // enforced part. B23-14: a recorded coach clearance raises the cap to
+  // MODERATE (see lowCapActive above) — until then the cap stands and the
+  // coach is flagged.
   const LOW_CAP_NOTE_AR = "سقف شدة الكارديو: منخفض (LOW) لحد ما المدرب يسمح بغير كده، بسبب الضغط أو الربو.";
   // B23-24: a smoker reads his own reason. The legacy note stays word for
   // word for everyone else (RC1 included).
@@ -1976,9 +2004,15 @@ export function buildMasterEngineV2(inputs) {
       return Object.freeze({
         ...session,
         modality_type: safeModality,
-        ...(noHighIntensity && session.intensity !== undefined ? { intensity: "LOW" } : {}),
+        // B23-14: the cap layer writes LOW while capped, MODERATE once the
+        // coach clears it; an uncapped client keeps the decision's intensity.
+        // The HIIT->LISS rewrite above still keys on noHighIntensity — a
+        // clearance never unblocks HIIT.
+        ...(cappedIntensity !== null && session.intensity !== undefined ? { intensity: cappedIntensity } : {}),
         clinical_guidance_ar: noHighIntensity
-          ? `${lowCapNoteAr}${hasAsthma ? ` ${CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR}` : ""}${isCurrentSmoker ? ` ${CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR}` : ""}`
+          ? (hasValidIntensityClearance
+              ? clearanceNoteAr
+              : `${lowCapNoteAr}${hasAsthma ? ` ${CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR}` : ""}${isCurrentSmoker ? ` ${CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR}` : ""}`)
           : null,
         heart_rate_target: heartRateTarget,
       });
@@ -2011,15 +2045,14 @@ export function buildMasterEngineV2(inputs) {
         : null,
   });
 
-  // P0-A16: the prescription dose carries the same LOW cap as the weekly
-  // sessions (both derive from intensity_start, which the decision layer
-  // still sets to MODERATE for experienced HTN/asthma clients because
-  // conditions never reach the decision input — the served dose is what
-  // is enforced here; the decision-layer rule is a follow-up).
-  const cappedPrescription = noHighIntensity && Array.isArray(baseCardioProgram.prescription?.sessions)
+  // P0-A16: the prescription dose carries the same cap as the weekly
+  // sessions. B23-14: the decision layer now caps at LOW itself, and the
+  // engine enforces the cap here — LOW while capped, MODERATE once the
+  // coach clears it. HIIT is untouched by the clearance either way.
+  const cappedPrescription = cappedIntensity !== null && Array.isArray(baseCardioProgram.prescription?.sessions)
     ? {
         ...baseCardioProgram.prescription,
-        sessions: baseCardioProgram.prescription.sessions.map((s) => (s.intensity !== undefined ? { ...s, intensity: "LOW" } : s)),
+        sessions: baseCardioProgram.prescription.sessions.map((s) => (s.intensity !== undefined ? { ...s, intensity: cappedIntensity } : s)),
       }
     : baseCardioProgram.prescription;
 
@@ -2037,9 +2070,18 @@ export function buildMasterEngineV2(inputs) {
       smoking_guard_active: Boolean(isCurrentSmoker),
       hiit_banned: Boolean(noHighIntensity),
       preferred_modality: noHighIntensity ? "LISS_ZONE_2" : null,
-      guidance_ar: noHighIntensity ? `${lowCapNoteAr}${hasAsthma ? ` ${CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR}` : ""}${isCurrentSmoker ? ` ${CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR}` : ""}` : null,
+      guidance_ar: noHighIntensity
+        ? (hasValidIntensityClearance
+            ? clearanceNoteAr
+            : `${lowCapNoteAr}${hasAsthma ? ` ${CLINICAL_GUIDELINES.RESPIRATORY.SAFETY_GUIDANCE_AR}` : ""}${isCurrentSmoker ? ` ${CLINICAL_GUIDELINES.SMOKING.SAFETY_GUIDANCE_AR}` : ""}`)
+        : null,
       beta_blocker_talk_test_only: Boolean(hasBetaBlocker),
-      htn_asthma_low_cap_active: Boolean(noHighIntensity),
+      htn_asthma_low_cap_active: Boolean(lowCapActive),
+      // B23-14 (Q2/Q3): the coach's clearance record lives here and
+      // nowhere else — no plan-level mirror. Null when never cleared.
+      coach_intensity_clearance: hasValidIntensityClearance
+        ? Object.freeze({ ...coachIntensityClearance, level: "MODERATE" })
+        : null,
     },
     final_preflight: cardioFinalPreflight,
     weekly_schedule: Object.freeze({
@@ -2436,6 +2478,9 @@ export function buildMasterEngineV2(inputs) {
         withheld: true,
         reason_ar: withheldReasonAr,
         review_flag_codes: withheldFlagCodes,
+        // B23-26: a held plan has no decided weekly pattern, so rest days
+        // are unknown — null, never an empty array.
+        rest_days: null,
         weeks: [],
         total_weeks: 0,
       })

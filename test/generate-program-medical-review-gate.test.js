@@ -100,13 +100,27 @@ test("Program.create appears exactly once in the controller — inside the share
   );
 });
 
-test("generateAndSaveProgram demotes an overwritten program to DRAFT when medical review is required", () => {
+test("generateAndSaveProgram no longer overwrites an ACTIVE program on a correction — it creates a NEW DRAFT row with the flag", () => {
   const body = handlerBody(
     "export const generateAndSaveProgram =",
     "export const getUserPrograms ="
   );
+  // B23-13: a correction over ACTIVE creates a new DRAFT row via
+  // createProgramRow (the old overwrite-to-DRAFT pin is retired — the
+  // ACTIVE row is never overwritten on a correction, so there is no
+  // demotion to assert any more). The DRAFT-overwrite path still sets
+  // status DRAFT in place, and the identical-regeneration path still
+  // demotes to DRAFT when a review gate fires.
+  assert.ok(
+    body.includes("createProgramRow") && /"DRAFT"/.test(body),
+    "a correction over an ACTIVE program must create a new DRAFT row via the shared helper"
+  );
+  assert.ok(
+    body.includes("isCorrection"),
+    "the save path must branch on the correction diff"
+  );
   assert.ok(
     /program\.status\s*=\s*"DRAFT"/.test(body),
-    "overwriting an existing program must set status DRAFT for medical-review cases instead of keeping ACTIVE"
+    "the in-place overwrite paths must keep/set status DRAFT"
   );
 });

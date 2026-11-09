@@ -34,6 +34,15 @@ const ADEQUATE_DAILY_ACTIVITY_LEVELS = new Set([
   ActivityLevel.HIGH,
   ActivityLevel.VERY_HIGH,
 ]);
+// B23-14: the conditions that cap the cardio start at LOW. The decision
+// used to never read them, so an experienced HTN/asthma client was promised
+// MODERATE first and the engine had to force LOW afterwards. A current
+// smoker takes the same road (smokingStatus, not a condition code).
+const CARDIO_INTENSITY_CAP_CONDITIONS = new Set([
+  "ASTHMA_OR_RESPIRATORY_CONDITION",
+  "HEART_CONDITION",
+  "HYPERTENSION",
+]);
 const SPORT_INTENSITY_PRIORITY = Object.freeze({
   [SportIntensity.LOW]: 0,
   [SportIntensity.MODERATE]: 1,
@@ -191,6 +200,13 @@ export function decideCardioStrategy(input, safetyContext, conservativeRecoveryS
   const cardioBlockedByMovementConstraint = cardioBlockingMedicalRestriction || cardioBlockingInjury;
   const hasAnyMovementRestriction =
     input.training.medicalMovementRestrictions.length > 0 || input.training.injuries.length > 0;
+  // B23-14: the clinical LOW cap, read from the conditions the decision
+  // used to ignore. Only a recorded coach clearance raises it (in the
+  // engine, never here — the decision never sees the clearance).
+  const hasCardioIntensityCapCondition =
+    (input.medical?.conditions || []).some((condition) =>
+      CARDIO_INTENSITY_CAP_CONDITIONS.has(condition.conditionCode),
+    ) || input.medical?.smokingStatus === "CURRENT";
   const hasModerateOrHighSport = hasModerateOrHighActiveSport(
     input.cardio.additionalSports,
   );
@@ -346,7 +362,11 @@ export function decideCardioStrategy(input, safetyContext, conservativeRecoveryS
       input.training.experience !== TrainingExperience.BEGINNER &&
       input.training.experience !== TrainingExperience.UNKNOWN &&
       !hasAnyMovementRestriction &&
-      !hasModerateOrHighSport;
+      !hasModerateOrHighSport &&
+      // B23-14: asthma, a cardiovascular condition, or current smoking
+      // caps the start at LOW — the engine enforces the same cap, but
+      // the decision must not promise MODERATE first.
+      !hasCardioIntensityCapCondition;
     intensityStart = moderateStartAllowed ? CardioIntensity.MODERATE : CardioIntensity.LOW;
     decisionReasons.push(
       moderateStartAllowed
@@ -355,11 +375,17 @@ export function decideCardioStrategy(input, safetyContext, conservativeRecoveryS
             Scope.CARDIO,
             "Easy walking, acceptable recovery, no restrictions, and no competing sport load allow a moderate start.",
           )
-        : reason(
-            "CARDIO_LOW_INTENSITY_CONSERVATIVE_START",
-            Scope.CARDIO,
-            "A beginner, recovery concern, restriction, or competing sport load requires a low-intensity start.",
-          ),
+        : hasCardioIntensityCapCondition
+          ? reason(
+              "CARDIO_LOW_INTENSITY_CLINICAL_CAP",
+              Scope.CARDIO,
+              "Asthma, a cardiovascular condition, or current smoking caps the cardio start at low intensity — a recorded coach clearance is required to raise it to moderate.",
+            )
+          : reason(
+              "CARDIO_LOW_INTENSITY_CONSERVATIVE_START",
+              Scope.CARDIO,
+              "A beginner, recovery concern, restriction, or competing sport load requires a low-intensity start.",
+            ),
     );
   } else if (input.goals.primary === PrimaryGoal.FAT_LOSS && hasFormalCardioCapacity) {
     // A fat-loss goal with stated cardio capacity gets formal cardio sessions.
@@ -389,7 +415,11 @@ export function decideCardioStrategy(input, safetyContext, conservativeRecoveryS
       input.training.experience !== TrainingExperience.BEGINNER &&
       input.training.experience !== TrainingExperience.UNKNOWN &&
       !hasAnyMovementRestriction &&
-      !hasModerateOrHighSport;
+      !hasModerateOrHighSport &&
+      // B23-14: asthma, a cardiovascular condition, or current smoking
+      // caps the start at LOW — the engine enforces the same cap, but
+      // the decision must not promise MODERATE first.
+      !hasCardioIntensityCapCondition;
     intensityStart = moderateStartAllowed ? CardioIntensity.MODERATE : CardioIntensity.LOW;
     decisionReasons.push(
       moderateStartAllowed
@@ -398,11 +428,17 @@ export function decideCardioStrategy(input, safetyContext, conservativeRecoveryS
             Scope.CARDIO,
             "Easy walking, acceptable recovery, no restrictions, and no competing sport load allow a moderate start.",
           )
-        : reason(
-            "CARDIO_LOW_INTENSITY_CONSERVATIVE_START",
-            Scope.CARDIO,
-            "A beginner, recovery concern, restriction, or competing sport load requires a low-intensity start.",
-          ),
+        : hasCardioIntensityCapCondition
+          ? reason(
+              "CARDIO_LOW_INTENSITY_CLINICAL_CAP",
+              Scope.CARDIO,
+              "Asthma, a cardiovascular condition, or current smoking caps the cardio start at low intensity — a recorded coach clearance is required to raise it to moderate.",
+            )
+          : reason(
+              "CARDIO_LOW_INTENSITY_CONSERVATIVE_START",
+              Scope.CARDIO,
+              "A beginner, recovery concern, restriction, or competing sport load requires a low-intensity start.",
+            ),
     );
   } else if (highSteps || adequateDailyActivity) {
     strategy = CardioStrategy.NO_ADDITIONAL_CARDIO;

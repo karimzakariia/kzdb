@@ -119,6 +119,26 @@ function sequenceSession(
 }
 
 function makeSchedule(overrides = {}) {
+  // B23-26: rest_days is part of the schedule contract, so the fixture
+  // builds it from the (possibly overridden) sessions + mode + status —
+  // the complement of the scheduled days, Monday-first; null in sequence
+  // mode or when the plan is withheld, where no pattern is decided. An
+  // explicit rest_days in the overrides still wins (a test that wants an
+  // invalid schedule can pass one), because ...overrides comes last.
+  const sessions = overrides.sessions ?? [
+    fixedSession(1, DayOfWeek.MONDAY),
+    fixedSession(2, DayOfWeek.THURSDAY),
+  ];
+  const scheduleMode = overrides.schedule_mode ?? ScheduleMode.FIXED_DAYS;
+  const scheduleStatus = overrides.status ?? TrainingPlanStatus.READY;
+  const scheduledDays = new Set(
+    sessions.map((s) => s?.scheduled_day).filter((d) => d !== null && d !== undefined),
+  );
+  const restDays =
+    scheduleMode === ScheduleMode.SESSION_SEQUENCE ||
+    scheduleStatus === TrainingPlanStatus.WITHHELD
+      ? null
+      : Object.values(DayOfWeek).filter((day) => !scheduledDays.has(day));
   return {
     schedule_version: WEEKLY_TRAINING_SCHEDULE_VERSION,
     draft_version: "training-draft-v1",
@@ -137,10 +157,8 @@ function makeSchedule(overrides = {}) {
     volume_start: "NORMAL",
     schedule_review_required: false,
     schedule_reasons: [],
-    sessions: [
-      fixedSession(1, DayOfWeek.MONDAY),
-      fixedSession(2, DayOfWeek.THURSDAY),
-    ],
+    sessions,
+    rest_days: restDays,
     constraints: [],
     reasons: [],
     ...overrides,

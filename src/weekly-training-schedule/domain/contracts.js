@@ -51,6 +51,7 @@ export const WEEKLY_TRAINING_SCHEDULE_VERSION = "weekly-training-schedule-v1";
  * @property {boolean} schedule_review_required
  * @property {Array<{code:ScheduleReasonCodeValue,message:string}>} schedule_reasons
  * @property {ScheduledTrainingSession[]} sessions
+ * @property {DayOfWeekValue[]|null} rest_days
  * @property {Array<Object>} constraints
  * @property {Array<Object>} reasons
  */

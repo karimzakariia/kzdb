@@ -592,10 +592,35 @@ export default function ProgramPdfView() {
         ? program.supplements
         : []);
 
+  // B23-26: rest-day cards from the plan's training_program.rest_days
+  // (the complement of the scheduled days, null when the pattern is
+  // unknown). Appended in day order after the training sessions — the
+  // is_rest_day branch below finally has real entries to render. A
+  // cardio day is still a rest day: the field means "no resistance
+  // session", so the card is a recovery day, not an empty day.
+  const DAY_NAME_AR = {
+    MONDAY: 'الإثنين',
+    TUESDAY: 'الثلاثاء',
+    WEDNESDAY: 'الأربعاء',
+    THURSDAY: 'الخميس',
+    FRIDAY: 'الجمعة',
+    SATURDAY: 'السبت',
+    SUNDAY: 'الأحد',
+  };
+  const restDays = program?.training_program?.rest_days ?? program?.training?.rest_days ?? null;
+  const restEntries = Array.isArray(restDays)
+    ? restDays.filter((day) => DAY_NAME_AR[day]).map((day) => ({
+        is_rest_day: true,
+        session_name: `${DAY_NAME_AR[day]} — يوم راحة`,
+        recovery_guideline_ar: 'يوم مخصص لتعافي الألياف العضلية وتجديد طاقة الجهاز العصبي ومخازن الجليكوجين. احرص على شرب 3-4 لتر ماء والمشي الخفيف 6000-8000 خطوة مع النوم الكافي.',
+      }))
+    : [];
+  const pdfSessions = [...rawSessions, ...restEntries];
+
   // Divide sessions into chunks of 2 per page for ultra-spacious, premium full-width rendering
   const sessionChunks = [];
-  for (let i = 0; i < rawSessions.length; i += 2) {
-    sessionChunks.push(rawSessions.slice(i, i + 2));
+  for (let i = 0; i < pdfSessions.length; i += 2) {
+    sessionChunks.push(pdfSessions.slice(i, i + 2));
   }
 
   // Total pages: Page 1 (Nutrition) + Session Pages (usually 2) + Final Page (Periodization & Swaps) = 4 pages

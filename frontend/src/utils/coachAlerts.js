@@ -38,5 +38,15 @@ export function collectCoachAlerts(programData = {}) {
       }
     }
   });
+  // B23-13: a corrected intake — each changed field and the headline
+  // target move, from the DRAFT row's program_data.correction_flags
+  // (Q4: the flag lives on the DRAFT row, surfaced here in the CoachEditor).
+  const correctionFlags = programData.correction_flags;
+  if (correctionFlags && Array.isArray(correctionFlags.changes)) {
+    for (const change of correctionFlags.changes) {
+      if (change?.message_ar) alerts.push(change.message_ar);
+    }
+    if (correctionFlags.headline_ar) alerts.push(correctionFlags.headline_ar);
+  }
   return [...new Set(alerts)];
 }

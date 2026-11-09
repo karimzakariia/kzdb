@@ -14,6 +14,7 @@
  * @property {number} total_weeks
  * @property {string} split_code
  * @property {string} schedule_mode
+ * @property {import("../weekly-training-schedule/domain/contracts.js").DayOfWeekValue[]|null} rest_days
  * @property {string} strategy
  * @property {string|string[]|null} muscle_bias
  * @property {MesoCycleWeek[]} weeks

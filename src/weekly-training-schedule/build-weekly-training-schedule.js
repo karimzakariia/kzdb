@@ -109,6 +109,22 @@ function buildOutput(
   trainingDraft,
   { status, sessions, scheduleReviewRequired, scheduleReasons },
 ) {
+  // B23-26: the rest days are written down, not recomputed ad hoc.
+  // FIXED_DAYS: the complement of the scheduled days, Monday-first.
+  // SESSION_SEQUENCE / WITHHELD: no weekday pattern is decided, so the
+  // pattern is unknown — null says that honestly (an empty array lies).
+  // Null is decided by MODE or STATUS, not by the session count: a
+  // FIXED_DAYS schedule with zero sessions that is NOT withheld still
+  // has a known pattern (every day is a rest day), so it carries the
+  // full 7-day complement, never null.
+  const scheduledDays = sessions
+    .map((session) => session?.scheduled_day)
+    .filter((day) => day !== null && day !== undefined);
+  const restDays =
+    trainingDraft.schedule_mode === ScheduleMode.SESSION_SEQUENCE ||
+    status === TrainingPlanStatus.WITHHELD
+      ? null
+      : DAYS_OF_WEEK.filter((day) => !scheduledDays.includes(day));
   return {
     schedule_version: WEEKLY_TRAINING_SCHEDULE_VERSION,
     draft_version: trainingDraft.draft_version,
@@ -123,6 +139,7 @@ function buildOutput(
     schedule_review_required: scheduleReviewRequired,
     schedule_reasons: scheduleReasons,
     sessions,
+    rest_days: restDays,
     constraints: trainingDraft.constraints,
     reasons: trainingDraft.reasons,
   };

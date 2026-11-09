@@ -96,6 +96,19 @@ function validateTopLevel(weeklyTrainingSchedule) {
       "weeklyTrainingSchedule.recommended_days must be a non-negative integer.",
     );
   }
+  // B23-26: the rest-day field is mandatory on every schedule. A missing
+  // field is a fail-closed error — it is never silently read as "no rest
+  // days". Null means the pattern is unknown (sequence mode / withheld);
+  // an array must hold only known weekdays.
+  if (
+    weeklyTrainingSchedule.rest_days !== null &&
+    (!Array.isArray(weeklyTrainingSchedule.rest_days) ||
+      weeklyTrainingSchedule.rest_days.some((day) => !knownDays.has(day)))
+  ) {
+    throw new TypeError(
+      "weeklyTrainingSchedule.rest_days must be null or an array of known DayOfWeek values.",
+    );
+  }
 }
 
 function validateContiguousPositiveIntegers(values, label) {
@@ -111,6 +124,11 @@ function validateContiguousPositiveIntegers(values, label) {
 function validateWithheldPlan(weeklyTrainingSchedule) {
   if (weeklyTrainingSchedule.sessions.length !== 0) {
     throw new TypeError("A withheld training plan must not contain sessions.");
+  }
+  // B23-26: a held plan has no decided weekly pattern, so rest days are
+  // unknown — null, never an empty array.
+  if (weeklyTrainingSchedule.rest_days !== null) {
+    throw new TypeError("A withheld training plan must carry rest_days null.");
   }
   if (weeklyTrainingSchedule.schedule_review_required !== false) {
     throw new TypeError(
@@ -199,6 +217,29 @@ function validateWeeklySchedule(weeklyTrainingSchedule) {
       }
     } else {
       validateSessionSequenceSession(session);
+    }
+  }
+
+  // B23-26 (Q7): the fail-closed gate — rest_days must be exactly the
+  // complement of the scheduled days. Sequence mode schedules no weekday,
+  // so its rest_days must be null.
+  if (weeklyTrainingSchedule.schedule_mode === ScheduleMode.SESSION_SEQUENCE) {
+    if (weeklyTrainingSchedule.rest_days !== null) {
+      throw new TypeError(
+        "SESSION_SEQUENCE rest_days must be null: no weekday is scheduled, so the pattern is unknown.",
+      );
+    }
+  } else {
+    const restDays = weeklyTrainingSchedule.rest_days;
+    const expectedRest = [...knownDays].filter((day) => !scheduledDays.has(day));
+    if (
+      !Array.isArray(restDays) ||
+      restDays.length !== expectedRest.length ||
+      restDays.some((day) => scheduledDays.has(day) || !expectedRest.includes(day))
+    ) {
+      throw new TypeError(
+        "rest_days must equal the complement of the scheduled training days.",
+      );
     }
   }
 

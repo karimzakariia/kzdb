@@ -18,6 +18,7 @@ import {
 import { getStandardSupplementCatalog } from '../../../utils/clinicalSupplementSafetyEngine';
 import { evaluateCardioInterferenceDecoupling, evaluateLegDayCardioConflict, CARDIO_INTENSITIES } from '../../../utils/cardioInterferenceEngine';
 import { getPracticalCardioPrescription, CARDIO_TYPES } from '../../../utils/cardioZonesEngine';
+import { API_BASE } from '../../../config/api';
 import CurvedSelect from '../../../components/common/CurvedSelect';
 
 export function CoachCardioHabitsTab({
@@ -74,6 +75,42 @@ export function CoachCardioHabitsTab({
   });
   // HIIT chosen by the coach but blocked by the engine (asthma, cardiovascular, pregnancy, BMI >= 35).
   const hiitBlocked = isHiitCardio && practicalCardio.clinical_guardrails?.hiit_banned === true;
+
+  // B23-14: the cardio LOW-cap flag + coach clearance (read from the v2
+  // guardrails via useCoachEditorData). A clearance raises the cap to
+  // MODERATE steady cardio only — HIIT stays banned regardless.
+  const capGuardrails = program?.cardio?.clinical_guardrails || null;
+  const recordedClearance = capGuardrails?.coach_intensity_clearance || null;
+  const lowCapActive = capGuardrails?.htn_asthma_low_cap_active === true && !recordedClearance?.cleared_by;
+  const [clearanceNotes, setClearanceNotes] = useState('');
+  const [clearanceBusy, setClearanceBusy] = useState(false);
+  const [clearanceMsg, setClearanceMsg] = useState(null);
+  // undefined = trust the program prop; otherwise the result of the last
+  // toggle call in this session (the parent refreshes the program on reload).
+  const [clearanceOverride, setClearanceOverride] = useState(undefined);
+  const shownClearance = clearanceOverride === undefined ? recordedClearance : clearanceOverride;
+  const handleClearanceToggle = async (confirmed) => {
+    const userId = program?.client?.id;
+    if (!userId) { setClearanceMsg('تعذر تحديد المتدرب.'); return; }
+    if (!clearanceNotes.trim()) { setClearanceMsg('اكتب ملاحظات التصريح أولاً.'); return; }
+    setClearanceBusy(true);
+    setClearanceMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/programs/${userId}/intensity-cap-clearance`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmed, notes: clearanceNotes.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setClearanceMsg(data.error || 'تعذر تسجيل التصريح.'); return; }
+      setClearanceOverride(confirmed ? (data.coach_intensity_clearance || null) : null);
+      setClearanceMsg(data.message || 'تم تسجيل التصريح.');
+    } catch (err) {
+      setClearanceMsg('تعذر الاتصال بالخادم.');
+    } finally {
+      setClearanceBusy(false);
+    }
+  };
 
   // Active supplements array
   const currentSupplements = Array.isArray(program?.cardio?.supplements) ? program.cardio.supplements : [];
@@ -495,6 +532,68 @@ export function CoachCardioHabitsTab({
           )}
         </div>
       </div>
+
+      {/* B23-14: cardio LOW-cap clearance — shown only for clients who were
+          ever capped (cap active or a clearance recorded). A clearance raises
+          the cap to MODERATE steady cardio only; HIIT stays banned. */}
+      {(capGuardrails?.htn_asthma_low_cap_active === true || shownClearance) && (
+        <div style={{
+          background: lowCapActive ? '#FFFBEB' : '#F0FDF4',
+          border: lowCapActive ? '1px solid #FDE68A' : '1px solid #BBF7D0',
+          borderRadius: '24px',
+          padding: '14px 16px',
+          boxShadow: '0 1px 3px rgba(16, 24, 40, 0.04)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <ShieldCheck size={18} color={lowCapActive ? '#D97706' : '#166534'} />
+            <strong style={{ fontSize: '14px', color: '#101828', fontWeight: 800 }}>سقف شدة الكارديو</strong>
+          </div>
+          {lowCapActive ? (
+            <div style={{ fontSize: '12.5px', color: '#92400E', lineHeight: 1.7 }}>
+              سقف شدة الكارديو منخفض (LOW) لهذا المتدرب بسبب ضغط/ربو/تدخين — الكارديو المعتدل يحتاج تصريح كوتش مسجَّل. التصريح يرفع السقف إلى معتدل (Zone 3) فقط عند إعادة توليد الخطة، والفترات عالية الشدة (HIIT) تظل ممنوعة.
+            </div>
+          ) : (
+            <div style={{ fontSize: '12.5px', color: '#166534', lineHeight: 1.7 }}>
+              تم التصريح برفع سقف شدة الكارديو إلى معتدل
+              {shownClearance?.cleared_by_name ? ` بواسطة ${shownClearance.cleared_by_name}` : ''}
+              {shownClearance?.cleared_at ? ` بتاريخ ${String(shownClearance.cleared_at).slice(0, 10)}` : ''}
+              {shownClearance?.notes ? ` — ${shownClearance.notes}` : ''}.
+              الفترات عالية الشدة (HIIT) تظل ممنوعة.
+            </div>
+          )}
+          <textarea
+            value={clearanceNotes}
+            onChange={(e) => setClearanceNotes(e.target.value)}
+            placeholder="ملاحظات التصريح (إلزامية) — مثال: ضغط مضبوط بالأدوية، موافقة المتابعة الدورية"
+            rows={2}
+            style={{ width: '100%', marginTop: '10px', padding: '8px 10px', fontSize: '12.5px', border: '1px solid #D0D5DD', borderRadius: '10px', resize: 'vertical' }}
+          />
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
+            {lowCapActive ? (
+              <button
+                type="button"
+                disabled={clearanceBusy}
+                onClick={() => handleClearanceToggle(true)}
+                style={{ padding: '8px 14px', fontSize: '12.5px', fontWeight: 700, color: '#FFFFFF', background: '#B45309', border: 'none', borderRadius: '10px', cursor: clearanceBusy ? 'not-allowed' : 'pointer' }}
+              >
+                {clearanceBusy ? 'جارٍ التسجيل...' : 'تأكيد التصريح ورفع السقف إلى معتدل'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={clearanceBusy}
+                onClick={() => handleClearanceToggle(false)}
+                style={{ padding: '8px 14px', fontSize: '12.5px', fontWeight: 700, color: '#B91C1C', background: '#FFFFFF', border: '1px solid #FECACA', borderRadius: '10px', cursor: clearanceBusy ? 'not-allowed' : 'pointer' }}
+              >
+                {clearanceBusy ? 'جارٍ الإلغاء...' : 'إلغاء التصريح'}
+              </button>
+            )}
+          </div>
+          {clearanceMsg && (
+            <div style={{ marginTop: '8px', fontSize: '12.5px', color: '#475569', lineHeight: 1.6 }}>{clearanceMsg}</div>
+          )}
+        </div>
+      )}
 
       {/* 2. Supplements Schedule Section */}
       <div style={{

@@ -709,6 +709,9 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
       total_weeks: 0,
       split_code: basePlan.split_code,
       schedule_mode: basePlan.schedule_mode,
+      // B23-26: a held plan has no decided weekly pattern, so rest days
+      // are unknown — null, never an empty array.
+      rest_days: null,
       strategy: VolumeProgressionStrategy.LINEAR_RIR_DROP,
       muscle_bias: muscleBias,
       weeks: Object.freeze([]),
@@ -1860,6 +1863,9 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     total_weeks: periodizedWeeks.length,
     split_code: basePlan.split_code,
     schedule_mode: basePlan.schedule_mode,
+    // B23-26: the weekly pattern, carried from the weekly schedule via
+    // basePlan — a cardio day is still a rest day (no resistance session).
+    rest_days: basePlan.rest_days ?? null,
     strategy: VolumeProgressionStrategy.LINEAR_RIR_DROP,
     muscle_bias: muscleBias,
     experience: intakeExperience,
