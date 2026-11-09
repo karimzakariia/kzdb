@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { LogIn, AlertCircle, Smartphone, KeyRound, Loader2, Lock, LayoutDashboard, RotateCw } from 'lucide-react';
 import { API_BASE } from '../config/api';
+import { csrfHeaders } from '../utils/csrfToken.js';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 
 export default function ClientLogin({ onLoginSuccess }) {
@@ -36,7 +37,10 @@ export default function ClientLogin({ onLoginSuccess }) {
 
       const res = await fetch(`${API_BASE}/api/v1/auth/login-email`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // FIX-01: the login request carries the CSRF token explicitly
+        // (fetched first as guest) — it must not depend on the global
+        // fetch interceptor being present on the login page.
+        headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
         body: JSON.stringify({ email: coachEmail.trim(), password: coachPassword })
       });
 
@@ -113,7 +117,10 @@ export default function ClientLogin({ onLoginSuccess }) {
 
       const response = await fetch(`${API_BASE}/api/v1/auth/login-fast`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // FIX-01: the login request carries the CSRF token explicitly
+        // (fetched first as guest) — it must not depend on the global
+        // fetch interceptor being present on the login page.
+        headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
         body: JSON.stringify({ client_code: cleanCode, phone_number: normalizedPhone, password })
       });
 
@@ -166,7 +173,10 @@ export default function ClientLogin({ onLoginSuccess }) {
 
       const response = await fetch(`${API_BASE}/api/v1/auth/set-password`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // FIX-01: the set-password request carries the CSRF token
+        // explicitly (fetched first as guest) — it must not depend on
+        // the global fetch interceptor being present on the login page.
+        headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
         body: JSON.stringify({ client_code: cleanCode, phone_number: normalizedPhone, new_password: password })
       });
 

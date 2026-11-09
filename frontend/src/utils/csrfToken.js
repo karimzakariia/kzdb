@@ -93,6 +93,23 @@ export function clearCsrfToken() {
   clearStoredToken();
 }
 
+/**
+ * FIX-01: headers carrying the CSRF token for a state-changing fetch
+ * that cannot rely on the global interceptor in config/api.js (the
+ * login calls run before any session exists, and the login page must
+ * work even if the interceptor is absent). Returns
+ * { 'X-CSRF-Token': <token> } when a token can be fetched, otherwise
+ * {} — the caller sends the request without a token and the server
+ * refuses it with a CSRF 403 (Q4 hard-fail, same as the interceptor).
+ * Never throws.
+ * @param {string} apiBase - the API base URL, as for getCsrfToken.
+ * @returns {Promise<Object>} the header object (possibly empty).
+ */
+export async function csrfHeaders(apiBase = '') {
+  const token = await getCsrfToken(apiBase);
+  return token ? { 'X-CSRF-Token': token } : {};
+}
+
 export function refreshCsrfToken(apiBase = '') {
   clearCsrfToken();
   return getCsrfToken(apiBase);

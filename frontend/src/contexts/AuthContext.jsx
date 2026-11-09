@@ -1,4 +1,5 @@
 import { API_BASE } from '../config/api';
+import { csrfHeaders } from '../utils/csrfToken.js';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext();
@@ -88,7 +89,10 @@ export const AuthProvider = ({ children }) => {
   const clientLogin = async (clientCode, phoneNumber, password) => {
     const res = await fetch(`${API_BASE}/api/v1/auth/login-fast`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // FIX-01: the login request carries the CSRF token explicitly
+      // (fetched first as guest) — it must not depend on the global
+      // fetch interceptor being present on the login page.
+      headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
       body: JSON.stringify({ client_code: clientCode, phone_number: phoneNumber, password })
     });
     const data = await res.json();
@@ -105,7 +109,10 @@ export const AuthProvider = ({ children }) => {
   const setClientPassword = async (clientCode, phoneNumber, newPassword) => {
     const res = await fetch(`${API_BASE}/api/v1/auth/set-password`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // FIX-01: the set-password request carries the CSRF token
+      // explicitly (fetched first as guest) — it must not depend on
+      // the global fetch interceptor being present on the login page.
+      headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
       body: JSON.stringify({ client_code: clientCode, phone_number: phoneNumber, new_password: newPassword })
     });
     const data = await res.json();
