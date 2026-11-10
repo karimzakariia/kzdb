@@ -14,6 +14,7 @@ import {
 } from "../models/index.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { decryptMedicalData } from "../../utils/crypto.js";
+import { canonicalizePackageCode, normalizePaymentChannel, resolveSubscriptionDays } from "../utils/paymentChannels.js";
 
 // B26-B (K9): the customers list's cardio number, from the published plan.
 //
@@ -61,7 +62,7 @@ export function resolveClientCardioSummary(programData) {
 
 export const addClient = async (req, res) => {
   try {
-    const { phone_number, full_name, subscription_package = 'ELITE_3_PLUS_1', subscription_price, payment_method = 'INSTAPAY' } = req.body;
+    const { phone_number, full_name, subscription_package = 'ELITE_3_PLUS_1', subscription_price, subscription_duration_days, payment_method = 'INSTAPAY' } = req.body;
     
     if (!phone_number) {
       return res.status(400).json({ error: "phone_number is required" });
@@ -89,20 +90,27 @@ export const addClient = async (req, res) => {
     }
     const nextCode = (maxCode + 1).toString();
 
-    // 3 months + 1 month free = 4 months (120 days)
+    // B28 (P13 / K4): creating the code IS the payment — Karim collects the
+    // money first, so the subscription activates at creation with the price
+    // and duration the package carries. The modal sends the marketing code
+    // (MAX_4M ...) and the total days (base + bonus); both are honoured
+    // here instead of a fixed 120 days. The channel is the one the coach
+    // picked at creation; an unknown value keeps the INSTAPAY default.
+    const canonicalPackage = canonicalizePackageCode(subscription_package) || 'ELITE_3_PLUS_1';
+    const durationDays = resolveSubscriptionDays(subscription_duration_days, 120);
     const startDate = new Date();
     const endDate = new Date();
-    endDate.setDate(startDate.getDate() + 120);
+    endDate.setDate(startDate.getDate() + durationDays);
 
-    const newUser = await User.create({ 
-      client_code: nextCode.toString(), 
-      phone_number, 
+    const newUser = await User.create({
+      client_code: nextCode.toString(),
+      phone_number,
       full_name,
       role: 'CLIENT',
-      subscription_package: subscription_package || 'ELITE_3_PLUS_1',
-      subscription_price: subscription_price || (subscription_package === 'MAX_3_PLUS_1' ? 3500 : 2500),
+      subscription_package: canonicalPackage,
+      subscription_price: subscription_price || (canonicalPackage === 'MAX_3_PLUS_1' ? 3500 : 2500),
       payment_status: 'PAID',
-      payment_method,
+      payment_method: normalizePaymentChannel(payment_method) || 'INSTAPAY',
       subscription_start_date: startDate,
       subscription_end_date: endDate,
       subscription_status: 'ACTIVE'

@@ -60,7 +60,13 @@ test('Milestone 11: Full Mesocycle Clinical PDF Audit Suite', async (suite) => {
   await suite.test('2. Static Hydration Standard: Prescribes static water guidance without interactive cups', () => {
     const hydrationRule = SMART_GUIDELINES_MATRIX.find(g => g.id === 'HYDRATION_RULE');
     assert.ok(hydrationRule, 'Hydration rule must exist in SMART_GUIDELINES_MATRIX');
-    assert.ok(hydrationRule.instruction_ar.includes('3 إلى 5 لتر ماء يومياً'));
+    // B28 (P11 / C13, intended change): the fixed "3 إلى 5 لتر" range was
+    // removed on purpose — it contradicted the plan tab, which shows the
+    // engine range computed from the client's weight. The rule now states
+    // the same weight formula the tabs render.
+    assert.ok(hydrationRule.instruction_ar.includes('المحسوب من وزنك'));
+    assert.ok(hydrationRule.instruction_ar.includes('0.040'));
+    assert.equal(hydrationRule.instruction_ar.includes('3 إلى 5 لتر'), false);
 
     const renderedHtml = generatePrintablePlanHTML({
       client: { name: 'طارق علي' },

@@ -4,7 +4,7 @@ import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
 import { enqueueOfflineAction, flushPendingQueue, getQueueSyncStatus, buildSyncHandler, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
 import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from '../utils/programAdapters.js';
-import { resolveSessionDayInfo, isRestDayForDay } from '../utils/sessionDayInfo.js';
+import { resolveSessionDayInfo, isRestDayForDay, todayClientDayNumber } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
 import { applyDeloadToSession, resolveIncrementKg } from '../../../utils/progressionEngine.js';
 import { applyFastingToMeals, FASTING_MODES, RAMADAN_CARDIO_GUIDANCE_AR } from '../../../utils/fastingCalendarEngine.js';
@@ -44,7 +44,8 @@ export function computeProgramVersionKey(data) {
 
 export function useClientInteractiveData() {
   // 1. Day & Week Selection
-  const [selectedDay, setSelectedDay] = useState(1); // 1 to 7
+  // B28 (P11 / C14): the day strip opens on TODAY, not always Saturday.
+  const [selectedDay, setSelectedDay] = useState(() => todayClientDayNumber()); // 1 to 7
   const [currentTrainingWeek, setCurrentTrainingWeek] = useState(1); // 1 to 5
 
   // 2. Client Profile State

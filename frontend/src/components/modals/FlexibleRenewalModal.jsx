@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { RENEWAL_PRICING_MATRIX } from '../../config/renewalPricing';
+import { PAYMENT_CHANNELS, paymentChannelLabel } from '../../config/payment-channels';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
 
 // Renewal prices live in the single shared table (B16-1); re-exported here
@@ -25,16 +26,12 @@ export const CURRENCIES = [
   { id: 'USD', symbol: '$', label: '$ (دولار أمريكي)' },
 ];
 
+// B28 (P13 / K4): the four canonical channels from the shared list — the
+// same ones offered at creation. Older stored values (BANK, ONLINE, OTHER)
+// are read through paymentChannelLabel, never offered again.
 // مقصود: ثابت أو دالة مشتركة بجوار المكوّن. تحذير Fast Refresh في بيئة التطوير فقط ولا أثر له على الإنتاج.
 // eslint-disable-next-line react/only-export-components
-export const PAYMENT_METHODS = [
-  { id: 'INSTAPAY', label: 'إنستاباي (InstaPay)' },
-  { id: 'VCASH', label: 'فودافون كاش' },
-  { id: 'BANK', label: 'تحويل بنكي' },
-  { id: 'ONLINE', label: 'دفع إلكتروني (الموقع)' },
-  { id: 'CASH', label: 'كاش نقدي' },
-  { id: 'OTHER', label: 'طريقة أخرى' },
-];
+export const PAYMENT_METHODS = PAYMENT_CHANNELS;
 
 function formatArabicDate(isoDateStr) {
   if (!isoDateStr) return '';
@@ -68,7 +65,7 @@ export default function FlexibleRenewalModal({
   const [startMode, setStartMode] = useState('AFTER_REMAINING'); // AFTER_REMAINING | FROM_TODAY
   const [amountEgp, setAmountEgp] = useState(RENEWAL_PRICING_MATRIX['4_MONTHS'].MAX);
   const [currency, setCurrency] = useState('EGP'); // EGP | SAR | AED | KWD | USD
-  const [paymentMethod, setPaymentMethod] = useState('INSTAPAY'); // INSTAPAY | VCASH | BANK | CASH | ONLINE | OTHER
+  const [paymentMethod, setPaymentMethod] = useState('INSTAPAY'); // CASH | VCASH | INSTAPAY | VISA — the four canonical channels (B28 P13)
   const [paymentType, _setPaymentType] = useState('FULL'); // FULL | DEPOSIT
   const [saving, setSaving] = useState(false);
 
@@ -166,11 +163,7 @@ export default function FlexibleRenewalModal({
                          currency === 'KWD' ? 'د.ك' : 
                          currency === 'USD' ? '$' : 'ج.م';
 
-  const methodLabel = paymentMethod === 'INSTAPAY' ? 'إنستاباي (InstaPay)' :
-                      paymentMethod === 'VCASH' ? 'فودافون كاش' :
-                      paymentMethod === 'BANK' ? 'تحويل بنكي' : 
-                      paymentMethod === 'ONLINE' ? 'الدفع الإلكتروني' : 
-                      paymentMethod === 'CASH' ? 'كاش نقدي' : 'تحويل مباشر';
+  const methodLabel = paymentChannelLabel(paymentMethod);
 
   // Clean WhatsApp confirmation text
   const waMessage = `${greetingText}\nتم تأكيد استلام تحويلك بنجاح لمبلغ ${Number(amountEgp).toLocaleString('en-US')} ${currencySymbol} عن طريق ${methodLabel}.\nتم تفعيل اشتراكك في المنظومة التدريبية (باقة ${targetTier}) لمدة ${durationLabel} حتى ${displayEndDate}.\nبالتوفيق ومستمرون معاً لتحقيق أفضل نتيجة.\nكابتن كريم زكريا.`;
@@ -722,7 +715,7 @@ export default function FlexibleRenewalModal({
                 }}
               >
                 <span style={{ fontSize: '12px', fontWeight: 700, fontFamily: 'Cairo, sans-serif', color: '#0F172A' }}>
-                  {PAYMENT_METHODS.find(m => m.id === paymentMethod)?.label || paymentMethod}
+                  {paymentChannelLabel(paymentMethod)}
                 </span>
                 <ChevronDown 
                   size={14} 

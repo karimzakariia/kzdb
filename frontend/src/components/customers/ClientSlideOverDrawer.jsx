@@ -446,9 +446,12 @@ export default function ClientSlideOverDrawer({
             </button>
 
             {/* Action 6: Timeline Progress */}
+            {/* B28 (P11 / K7): the client profile route is /customers/:id —
+                /coach/timeline never existed, so this used to land on the
+                home page through the catch-all. */}
             <button
               type="button"
-              onClick={() => window.open(`/coach/timeline/${cleanCode}`, '_blank')}
+              onClick={() => window.open(`/customers/${cleanCode}`, '_blank')}
               style={{
                 height: '38px',
                 padding: '0 12px',

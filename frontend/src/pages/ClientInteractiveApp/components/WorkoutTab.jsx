@@ -197,7 +197,11 @@ export default function WorkoutTab({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#0369A1', fontSize: '0.7rem', fontWeight: 800 }}>
             <Dumbbell style={{ width: '14px', height: '14px', color: '#0284C7' }} />
-            <span>{isRestDay ? 'يوم راحة واستشفاء' : 'جدول تمارين اليوم (دليل استرشادي سريع)'}</span>
+            {/* B28 (P11 / C18): an approved plan is not "استرشادية" — the
+                old subtitle called the approved workout table merely
+                indicative. The table itself stays the prescription
+                reference it always was. */}
+            <span>{isRestDay ? 'يوم راحة واستشفاء' : 'جدول تمارين اليوم'}</span>
           </div>
           <span style={{ 
             fontSize: '0.72rem', 

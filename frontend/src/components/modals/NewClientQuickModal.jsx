@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { X, CheckCircle2, MessageCircle, Copy, Check, Edit3, AlertCircle, UserPlus } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { SUBSCRIPTION_TIERS } from '../../config/subscription-tiers';
+import { PAYMENT_CHANNELS, paymentChannelLabel } from '../../config/payment-channels';
 import { copyToClipboard } from '../../utils/clipboardUtils';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
 
@@ -12,6 +13,9 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
   const [durationKey, setDurationKey] = useState('FOUR_MONTHS'); // 'FOUR_MONTHS' | 'EIGHT_MONTHS'
   const [bonusWeeks, setBonusWeeks] = useState(0); // 0, 1, 2, 3 أسابيع إضافية
   const [bonusMonths, setBonusMonths] = useState(0); // 0, 1, 2 شهور إضافية
+  // B28 (P13 / K4): creating the code means the client paid, so the channel
+  // the money arrived on is recorded here, under package + duration.
+  const [paymentChannel, setPaymentChannel] = useState('INSTAPAY');
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [loading, setLoading] = useState(false);
@@ -40,6 +44,7 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
     setDurationKey('FOUR_MONTHS');
     setBonusWeeks(0);
     setBonusMonths(0);
+    setPaymentChannel('INSTAPAY');
     setNewClient(null);
     setError('');
     setCopied(false);
@@ -64,7 +69,8 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
           full_name: clientName.trim() || undefined,
           subscription_package: packageCode,
           subscription_price: currentDurationData.priceEgp,
-          subscription_duration_days: finalTotalDays
+          subscription_duration_days: finalTotalDays,
+          payment_method: paymentChannel
         })
       });
 
@@ -507,6 +513,48 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                 </div>
               </div>
 
+              {/* 5. Payment Channel — B28 (P13 / K4): the code is created only
+                  after the client paid, so the channel the money arrived on
+                  is recorded at creation, under package + duration. */}
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '6px', display: 'block' }}>
+                  قناة الدفع <span style={{ color: '#DC2626' }}>*</span>
+                </label>
+                <div style={{ fontSize: '11px', color: '#667085', marginBottom: '8px' }}>
+                  القناة اللي وصل بيها المبلغ — إنشاء الكود نفسه معناه إن العميل دفع.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  {PAYMENT_CHANNELS.map((channel) => {
+                    const isSel = paymentChannel === channel.id;
+                    return (
+                      <div
+                        key={channel.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setPaymentChannel(channel.id)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setPaymentChannel(channel.id); }}
+                        style={{
+                          cursor: 'pointer',
+                          padding: '10px 14px',
+                          borderRadius: '10px',
+                          textAlign: 'center',
+                          fontSize: '12.5px',
+                          fontWeight: 700,
+                          border: isSel ? '2px solid #673DE6' : '1px solid #EAECF0',
+                          background: isSel ? '#F4F0FD' : '#FFFFFF',
+                          color: isSel ? '#673DE6' : '#101828',
+                          boxShadow: isSel ? '0 2px 6px rgba(103, 61, 230, 0.12)' : 'none',
+                          transition: 'all 0.15s ease',
+                          boxSizing: 'border-box'
+                        }}
+                      >
+                        {channel.label}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
             </div>
 
             {/* Footer - Exactly Matching EditPackageModal & System Architecture */}
@@ -614,7 +662,7 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
               </span>
               
               <div style={{ fontSize: '12px', color: '#64748B', borderTop: '1px solid #EAECF0', paddingTop: '8px' }}>
-                الباقة: <strong style={{ color: '#101828' }}>{tierNameLabel}</strong> • إجمالي المدة: <strong style={{ color: '#027A48' }}>{durationText}</strong>
+                الباقة: <strong style={{ color: '#101828' }}>{tierNameLabel}</strong> • إجمالي المدة: <strong style={{ color: '#027A48' }}>{durationText}</strong> • قناة الدفع: <strong style={{ color: '#101828' }}>{paymentChannelLabel(newClient.payment_method || paymentChannel)}</strong>
               </div>
             </div>
 

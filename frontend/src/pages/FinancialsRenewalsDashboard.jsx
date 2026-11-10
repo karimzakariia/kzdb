@@ -15,6 +15,26 @@ import { calculateClientRetentionHealth, batchEvaluateRetentionRadar } from '../
 import { generateWhatsAppUrl, MESSAGE_TEMPLATES, compileReminderMessage, REMINDER_CATEGORIES } from '../utils/whatsappRemindersEngine';
 import { computeMultiCurrencyFinancialLedger, resolveTransactionCurrency } from '../utils/financialLedgerEngine';
 import { getFreezeAllowanceForPackage, parseFreezeHistory } from '../utils/subscriptionFreezeEngine';
+import { paymentChannelLabel } from '../config/payment-channels';
+
+// B28 (P11 / K10): loading skeletons for the financial numbers. While the
+// overview is still fetching, the KPI and radar cards used to render their
+// computed zeros as if they were real data ("0 subscribers, 0 EGP" for
+// ~10s). A skeleton shows that data is on its way and shows no number.
+function FinancialsSkeleton({ cards = 4 }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }} aria-busy="true" aria-label="جارٍ تحميل البيانات المالية">
+      {Array.from({ length: cards }, (_, i) => (
+        <div key={i} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '24px', padding: '12px 14px' }}>
+          <div style={{ height: '12px', width: '55%', background: '#E2E8F0', borderRadius: '6px', marginBottom: '10px' }} />
+          <div style={{ height: '22px', width: '40%', background: '#E2E8F0', borderRadius: '6px', marginBottom: '8px' }} />
+          <div style={{ height: '10px', width: '75%', background: '#F1F5F9', borderRadius: '6px' }} />
+        </div>
+      ))}
+      <div style={{ gridColumn: '1 / -1', fontSize: '11px', color: '#64748B', fontWeight: 700 }}>جارٍ تحميل البيانات المالية…</div>
+    </div>
+  );
+}
 
 export default function FinancialsRenewalsDashboard() {
   const [searchParams] = useSearchParams();
@@ -133,7 +153,9 @@ export default function FinancialsRenewalsDashboard() {
               daysRemaining,
               status,
               formattedExpiry,
-              paymentMethod: c.payment_method || 'فودافون كاش / إنستاباي',
+              // B28 (P13 / K4): never invent a channel — an empty field is
+              // shown as "غير محددة" by paymentChannelLabel at render time.
+              paymentMethod: c.payment_method || null,
               retentionEvaluation
             };
           });
@@ -192,11 +214,23 @@ export default function FinancialsRenewalsDashboard() {
     return financialsData.filter(c => c.daysRemaining < 0 && c.status === 'OVERDUE').length;
   }, [financialsData]);
 
+  // B28 (P11 / K11): retention counts RENEWALS only. The old formula
+  // counted ACTIVE || RENEWED, so two first-cycle clients with zero
+  // renewals read as "100% — 2 active and renewed". RENEWED is only ever
+  // a recorded renewal (the server itself never emits it); active
+  // first-cycle clients are counted separately and never called renewed.
+  const renewedCount = useMemo(() => {
+    return financialsData.filter(c => c.status === 'RENEWED').length;
+  }, [financialsData]);
+
+  const activeCount = useMemo(() => {
+    return financialsData.filter(c => c.status === 'ACTIVE').length;
+  }, [financialsData]);
+
   const retentionRate = useMemo(() => {
     if (financialsData.length === 0) return 0;
-    const renewedOrActive = financialsData.filter(c => c.status === 'ACTIVE' || c.status === 'RENEWED').length;
-    return Math.round((renewedOrActive / financialsData.length) * 100);
-  }, [financialsData]);
+    return Math.round((renewedCount / financialsData.length) * 100);
+  }, [financialsData, renewedCount]);
 
   const filteredClients = useMemo(() => {
     return financialsData.filter(c => {
@@ -428,7 +462,11 @@ export default function FinancialsRenewalsDashboard() {
         </div>
 
         {/* 1.5. Client Retention & Renewal Radar Studio (Cohort Analytics) */}
-        {showRadarStudio && (
+        {/* B28 (P11 / K10): skeletons while the overview loads — the radar
+            pills and counts render from empty data as zeros otherwise. */}
+        {showRadarStudio && (loading ? (
+          <FinancialsSkeleton cards={4} />
+        ) : (
           <div style={{
             background: '#FFFFFF',
             border: '1px solid #EAECF0',
@@ -586,11 +624,16 @@ export default function FinancialsRenewalsDashboard() {
 
             </div>
           </div>
-        )}
+        ))}
 
         {/* 2. Executive Financial KPI Cards (Interactive Filters) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-          
+          {/* B28 (P11 / K10): skeletons while the overview loads — the cards
+              must never present computed zeros as real data. */}
+          {loading ? (
+            <FinancialsSkeleton cards={4} />
+          ) : (
+            <>
           {/* Card 1: Total MRR -> Filter Paid */}
           <div 
             onClick={() => setRenewalFilter(renewalFilter === 'PAID' ? 'ALL' : 'PAID')}
@@ -655,6 +698,8 @@ export default function FinancialsRenewalsDashboard() {
               </strong>
               {financialsData.length === 0 ? (
                 <span style={{ fontSize: '11px', color: '#94A3B8', fontWeight: 700, fontFamily: 'Cairo, sans-serif' }}>لا توجد بيانات</span>
+              ) : renewedCount === 0 ? (
+                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 700, fontFamily: 'Cairo, sans-serif' }}>لا توجد تجديدات بعد</span>
               ) : retentionRate >= 80 ? (
                 <span style={{ fontSize: '11px', color: '#059669', fontWeight: 700, fontFamily: 'Cairo, sans-serif' }}>ممتاز جداً</span>
               ) : retentionRate >= 50 ? (
@@ -664,9 +709,11 @@ export default function FinancialsRenewalsDashboard() {
               )}
             </div>
             <div style={{ fontSize: '10px', color: '#64748B', marginTop: '4px', fontFamily: 'Cairo, sans-serif' }}>
-              {financialsData.length === 0 
-                ? 'في انتظار تسجيل أول اشتراك (عرض الكل)' 
-                : `${financialsData.filter(c => c.status === 'ACTIVE' || c.status === 'RENEWED').length} مشترك نشط ومجدد من أصل ${financialsData.length}`}
+              {financialsData.length === 0
+                ? 'في انتظار تسجيل أول اشتراك (عرض الكل)'
+                : renewedCount === 0
+                  ? `لا توجد تجديدات بعد — ${activeCount} مشترك نشط في أول دورة من أصل ${financialsData.length}`
+                  : `${renewedCount} مشترك مجدد من أصل ${financialsData.length}`}
             </div>
           </div>
 
@@ -733,7 +780,8 @@ export default function FinancialsRenewalsDashboard() {
               {overdueCount === 0 ? 'لا توجد اشتراكات منتهية' : 'تحتاج متابعة هاتفية (انقر للفلترة)'}
             </div>
           </div>
-
+            </>
+          )}
         </div>
 
         {/* 3. Tier Revenue Breakdown Bar (Interactive) */}
@@ -1108,7 +1156,7 @@ export default function FinancialsRenewalsDashboard() {
                         {/* 7. Payment Method */}
                         <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                           <span style={{ fontSize: '11.5px', color: '#475467', fontWeight: 500 }}>
-                            {client.paymentMethod || 'إنستاباي'}
+                            {paymentChannelLabel(client.paymentMethod)}
                           </span>
                         </td>
 

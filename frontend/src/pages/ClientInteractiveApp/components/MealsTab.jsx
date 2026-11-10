@@ -38,8 +38,10 @@ export default function MealsTab({
               {targetMacros.cal} <span style={{ fontSize: '0.76rem', color: '#64748B', fontWeight: 500 }}>سعرة حرارية</span>
             </strong>
           </div>
+          {/* B28 (P11 / C18): an approved plan is not "استرشادية" — the badge
+              used to call the approved prescription merely indicative. */}
           <span style={{ fontSize: '0.67rem', color: '#0284C7', fontWeight: 700, background: '#F0F9FF', border: '1px solid #BAE6FD', padding: '2px 8px', borderRadius: '6px' }}>
-            خطة استرشادية معتمدة
+            خطة معتمدة
           </span>
         </div>
 

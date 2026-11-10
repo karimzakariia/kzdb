@@ -245,7 +245,10 @@ export default function IntakeSubmissions() {
   const filteredSubmissions = submissions.filter(sub => {
     if (filter === 'IN_PROGRESS' && sub.status !== 'IN_PROGRESS' && (sub.progress_percent || 100) === 100) return false;
     if (filter === 'PENDING' && sub.status !== 'PENDING_COACH_REVIEW') return false;
-    if (filter === 'PAID' && sub.status !== 'PAYMENT_CONFIRMED') return false;
+    // B28 (P13 / K4): paid means the CLIENT's payment status is PAID. Creating
+    // the code is the payment, so the Financials paid/active view is the
+    // truth — the intake row's own status never carried a payment field.
+    if (filter === 'PAID' && sub.user?.payment_status !== 'PAID') return false;
     if (filter === 'DRAFT' && sub.status !== 'DRAFT_GENERATED') return false;
     if (filter === 'APPROVED' && sub.status !== 'APPROVED') return false;
 
@@ -272,7 +275,7 @@ export default function IntakeSubmissions() {
 
   const inProgressCount = submissions.filter(s => s.status === 'IN_PROGRESS' || ((s.progress_percent || 100) < 100 && s.status !== 'APPROVED')).length;
   const pendingCount = submissions.filter(s => s.status === 'PENDING_COACH_REVIEW').length;
-  const paidCount = submissions.filter(s => s.status === 'PAYMENT_CONFIRMED').length;
+  const paidCount = submissions.filter(s => s.user?.payment_status === 'PAID').length;
   const draftCount = submissions.filter(s => s.status === 'DRAFT_GENERATED').length;
   const approvedCount = submissions.filter(s => s.status === 'APPROVED').length;
 
@@ -653,7 +656,7 @@ export default function IntakeSubmissions() {
                               مسودة جاهزة
                             </span>
                           ) : sub.status === 'PENDING_COACH_REVIEW' ? (
-                            sub.payment_status === 'PAID' ? (
+                            sub.user?.payment_status === 'PAID' ? (
                               <span style={{ background: '#EFF8FF', border: '1px solid #B2DDFF', color: '#175CD3', padding: '4px 12px', borderRadius: '9999px', fontSize: '11px', fontWeight: 600, display: 'inline-block' }}>
                                 بانتظار المراجعة
                               </span>
@@ -741,7 +744,7 @@ export default function IntakeSubmissions() {
                             </button>
 
                             {/* Direct Verify Payment trigger if not paid */}
-                            {sub.status !== 'APPROVED' && sub.payment_status !== 'PAID' && (
+                            {sub.status !== 'APPROVED' && sub.user?.payment_status !== 'PAID' && (
                               <button
                                 type="button"
                                 disabled={verifyingPaymentId === sub.id}

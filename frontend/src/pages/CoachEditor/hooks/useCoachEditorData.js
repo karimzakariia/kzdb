@@ -1,4 +1,5 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
+import { resolveGoalLabelFromSources } from '../../../utils/goalLabel.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../../../config/api';
@@ -434,8 +435,17 @@ export function useCoachEditorData() {
         height_cm: realMeasurement(clientProfile?.height_cm ?? clientInfo.height_cm ?? user.height_cm ?? user.height, 50, 260),
         weight_kg: realMeasurement(clientProfile?.weight_kg ?? clientInfo.weight_kg ?? user.weight_kg ?? user.weight, 20, 350, 1),
         primary_goal: user.primary_goal || clientInfo.primary_goal || 'fat_loss',
-        // The plan's effective goal (after a redirect or a coach-decides suggestion), in the intake's plain names.
-        goal_label: clientInfo.goal_label || ({ FAT_LOSS: 'نزول دهون ووزن', MUSCLE_GAIN: 'زيادة عضل ووزن', BODY_RECOMPOSITION: 'نزول دهون مع شد وبناء عضل' }[master.nutrition_program?.targets?.effective_goal]) || (user.primary_goal === 'muscle_gain' ? 'زيادة عضل ووزن' : 'نزول دهون ووزن'),
+        // B28 (P10 / C4): the goal must read in full (recomposition keeps
+        // its "شد وبناء عضل" half). The engine only fills `effective_goal`
+        // on a redirect, so a direct recomposition goal leaves it empty —
+        // `resolved_goal` is always present and is the fallback that makes
+        // the label survive. One shared resolver spells it everywhere.
+        goal_label: resolveGoalLabelFromSources({
+          goal_label: clientInfo.goal_label,
+          effective_goal: master.nutrition_program?.targets?.effective_goal,
+          resolved_goal: master.nutrition_program?.targets?.resolved_goal,
+          primary_goal: user.primary_goal || clientInfo.primary_goal,
+        }) || (user.primary_goal === 'muscle_gain' ? 'زيادة عضل ووزن' : 'نزول دهون ووزن'),
         neat_level: user.neat_level || clientInfo.neat_level || 'sedentary',
         neat_label: clientInfo.neat_label || 'خامل / مكتبي (< 5,000 خطوة)',
         package_name: clientInfo.package_name || pkg,

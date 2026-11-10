@@ -181,6 +181,9 @@ export default function ClientTimelineProfile() {
   const prevClient = currentIndex > 0 ? clientsList[currentIndex - 1] : null;
   const nextClient = currentIndex >= 0 && currentIndex < clientsList.length - 1 ? clientsList[currentIndex + 1] : null;
 
+  // B28 (P11 / K7): prev/next navigate to /customers/:id — the real
+  // profile route in App.jsx. The old /coach/timeline path never existed,
+  // so every tap fell through the catch-all to the home page.
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) return;
@@ -190,12 +193,12 @@ export default function ClientTimelineProfile() {
       } else if (e.key === '[') {
         if (prevClient) {
           const prevCode = prevClient.client_code || prevClient.id;
-          navigate(`/coach/timeline/${prevCode}`);
+          navigate(`/customers/${prevCode}`);
         }
       } else if (e.key === ']') {
         if (nextClient) {
           const nextCode = nextClient.client_code || nextClient.id;
-          navigate(`/coach/timeline/${nextCode}`);
+          navigate(`/customers/${nextCode}`);
         }
       }
     };
@@ -383,7 +386,7 @@ export default function ClientTimelineProfile() {
                 }}>
                   <button
                     type="button"
-                    onClick={() => prevClient && navigate(`/coach/timeline/${prevClient.client_code || prevClient.id}`)}
+                    onClick={() => prevClient && navigate(`/customers/${prevClient.client_code || prevClient.id}`)}
                     disabled={!prevClient}
                     title={prevClient ? `المشترك السابق: ${prevClient.full_name || prevClient.name} (اختصار [)` : 'لا يوجد مشترك سابق'}
                     style={{
@@ -415,7 +418,7 @@ export default function ClientTimelineProfile() {
 
                   <button
                     type="button"
-                    onClick={() => nextClient && navigate(`/coach/timeline/${nextClient.client_code || nextClient.id}`)}
+                    onClick={() => nextClient && navigate(`/customers/${nextClient.client_code || nextClient.id}`)}
                     disabled={!nextClient}
                     title={nextClient ? `المشترك التالي: ${nextClient.full_name || nextClient.name} (اختصار ])` : 'لا يوجد مشترك تالي'}
                     style={{

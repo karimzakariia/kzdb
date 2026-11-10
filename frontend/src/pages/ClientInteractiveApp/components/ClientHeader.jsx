@@ -17,7 +17,10 @@ export default function ClientHeader({
   isOffline,
   syncStatus,
   isSyncing,
-  handleTriggerSync
+  handleTriggerSync,
+  // B28 (P11 / C24): opens the profile stage. The avatar used to be a
+  // dead box and the name plain text; both now navigate to the plan tab.
+  onOpenProfile
 }) {
   if (!clientData) return null;
 
@@ -47,9 +50,13 @@ export default function ClientHeader({
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {/* Identity & Badges */}
+          {/* Identity & Badges — the avatar and name open the profile stage. */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <div 
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              aria-label="ملف الخطة"
+              title="ملف الخطة"
               style={{
                 width: '36px',
                 height: '36px',
@@ -62,15 +69,24 @@ export default function ClientHeader({
                 justifyContent: 'center',
                 fontWeight: 900,
                 fontSize: '0.82rem',
-                flexShrink: 0
+                flexShrink: 0,
+                cursor: 'pointer',
+                padding: 0
               }}
             >
               KZ
-            </div>
+            </button>
             <div style={{ minWidth: 0 }}>
-              <h1 style={{ fontSize: '0.88rem', fontWeight: 800, margin: 0, color: '#0F172A', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {clientData.name}
-              </h1>
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                aria-label="ملف الخطة"
+                style={{ background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'right', display: 'block' }}
+              >
+                <h1 style={{ fontSize: '0.88rem', fontWeight: 800, margin: 0, color: '#0F172A', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', textAlign: 'right' }}>
+                  {clientData.name}
+                </h1>
+              </button>
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', marginTop: '2px', flexWrap: 'wrap' }}>
                 <span style={{ 
                   fontSize: '9.5px', 

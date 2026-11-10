@@ -51,16 +51,19 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
   let targetCalories = tdee;
   let effectiveGoalLabel = 'صحة ولياقة عامة';
 
-  if (rawGoal.includes('fat') || rawGoal.includes('loss') || (rawGoal.includes('coach') && bmi >= 28)) {
+  // B28 (P10 / C4): recomposition is checked FIRST — its wording also
+  // mentions fat loss, so the fat-loss branch used to swallow it whenever
+  // the stored goal string mentioned fat (e.g. a 'fat_loss_recomp' id).
+  if (rawGoal.includes('recomp')) {
+    targetCalories = Math.round(tdee - 150);
+    effectiveGoalLabel = 'نزول دهون مع شد وبناء عضل';
+  } else if (rawGoal.includes('fat') || rawGoal.includes('loss') || (rawGoal.includes('coach') && bmi >= 28)) {
     const deficit = Math.min(650, Math.max(350, Math.round(tdee * 0.22)));
     targetCalories = Math.max(isMale ? 1500 : 1200, tdee - deficit);
     effectiveGoalLabel = 'نزول دهون ووزن';
   } else if (rawGoal.includes('bulk') || rawGoal.includes('muscle') || rawGoal.includes('lean')) {
     targetCalories = Math.round(tdee + 250);
     effectiveGoalLabel = 'زيادة عضل ووزن';
-  } else if (rawGoal.includes('recomp')) {
-    targetCalories = Math.round(tdee - 150);
-    effectiveGoalLabel = 'نزول دهون مع شد وبناء عضل';
   }
 
   // Protein, Carbs, Fats calculation

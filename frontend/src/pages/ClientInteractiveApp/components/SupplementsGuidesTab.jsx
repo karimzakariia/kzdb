@@ -8,7 +8,9 @@ export default function SupplementsGuidesTab({
   supplementsTaken = {},
   toggleSupplementTaken,
   setFreeGuideModalOpen,
-  setFreeGuideTab
+  setFreeGuideTab,
+  // B28 (P11 / C13): the engine's hydration range — the one water value.
+  hydrationRange = null
 }) {
   const [diningBlueprints] = useState(() => getTravelDiningBlueprints());
   const [guidelinesOpen, setGuidelinesOpen] = useState(true);
@@ -357,7 +359,12 @@ export default function SupplementsGuidesTab({
                   {guide.title_ar}
                 </strong>
                 <span style={{ fontSize: '0.7rem', color: '#64748B', lineHeight: 1.4 }}>
-                  {guide.instruction_ar}
+                  {/* B28 (P11 / C13): the hydration rule shows the engine's
+                      own range for this client — the same value the plan
+                      tab shows — instead of a second fixed range. */}
+                  {guide.id === 'HYDRATION_RULE' && hydrationRange
+                    ? `احتياجك اليومي من الماء: ${hydrationRange} (محسوبة من وزنك: الوزن × 0.040 لتر في أيام الراحة، +0.5 لتر في أيام التمرين)، موزعة على مدار اليوم للحفاظ على حجم البلازما، قوة العضلات، ومنع احتباس السوائل.`
+                    : guide.instruction_ar}
                 </span>
               </div>
             ))}

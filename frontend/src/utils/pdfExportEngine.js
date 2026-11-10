@@ -36,7 +36,12 @@ export const SMART_GUIDELINES_MATRIX = Object.freeze([
   {
     id: 'HYDRATION_RULE',
     title_ar: 'المعيار الذهبي للسوائل (Hydration Standard)',
-    instruction_ar: 'احرص على شرب 3 إلى 5 لتر ماء يومياً موزعاً على مدار اليوم للحفاظ على حجم البلازما، قوة العضلات، ومنع احتباس السوائل.'
+    // B28 (P11 / C13): one water value everywhere. The old fixed "3 إلى 5
+    // لتر" contradicted the plan tab, which shows the engine range computed
+    // from the client's weight (weight × 0.040 L on rest days, +0.5 L on
+    // training days). This rule now states the same formula, and the app
+    // tabs render the engine's own range string when it is available.
+    instruction_ar: 'احرص على شرب احتياجك اليومي من الماء المحسوب من وزنك (الوزن × 0.040 لتر في أيام الراحة، +0.5 لتر في أيام التمرين)، موزعاً على مدار اليوم للحفاظ على حجم البلازما، قوة العضلات، ومنع احتباس السوائل.'
   },
   {
     id: 'RIR_INTENSITY_RULE',

@@ -2928,6 +2928,22 @@ export const updateCustomProgram = async (req, res) => {
 
     const shouldPublish = Boolean(is_published || publish);
 
+    // B28 (P13 / K4): a subscription past its end date publishes nothing
+    // new until the coach renews it. The reminder to renew lives in the
+    // attention queue; this gate enforces it at the moment of publishing.
+    // Draft saves still pass, the paid plan already served stays visible,
+    // and a missing end date never blocks (it is incomplete data, not an
+    // expiry). A frozen subscription is paused, not expired.
+    if (shouldPublish) {
+      const subEnd = user.subscription_end_date ? new Date(user.subscription_end_date).getTime() : NaN;
+      if (Number.isFinite(subEnd) && subEnd < Date.now() && user.subscription_status !== "FROZEN") {
+        return res.status(409).json({
+          code: "SUBSCRIPTION_EXPIRED",
+          error: "انتهى اشتراك هذا المتدرب؛ جدّد الاشتراك أولاً قبل نشر خطة جديدة.",
+        });
+      }
+    }
+
     // A case outside the service (pregnancy, kidney disease, a diagnosed heart condition...) is not
     // published from the editor either, with or without a medical confirmation.
     // P0-A2: fail closed — an intake that cannot be loaded never passes this

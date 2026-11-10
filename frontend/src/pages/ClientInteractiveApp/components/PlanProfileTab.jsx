@@ -1,5 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
+import { resolveGoalLabelFromSources } from '../../../utils/goalLabel';
 import { 
   FileDown, 
   Zap, 
@@ -34,6 +35,23 @@ const ACTIVE_SCENARIO_LABEL_AR = {
 
 export default function PlanProfileTab({
   clientData,
+  // B28 (P10 / C4 + P11 / C13 + P11 / C24): the full program object. The tab
+  // derives the goal, the hydration range and the measurements from the
+  // engine's own values in the program when no explicit prop is passed —
+  // explicit props still win when a caller passes them directly.
+  program = null,
+  // The plan goal in full, resolved from the program when not passed
+  // directly. Shown in the account card; null hides the row instead of
+  // showing a guessed goal.
+  goalLabel = null,
+  // The engine's own hydration range string (e.g. "3.7 - 4.2 لتر/يوم").
+  // When present it is the one water value shown here; otherwise the same
+  // formula is computed locally from the weight.
+  hydrationRange = null,
+  // Body measurements for the profile card. Null means the plan does not
+  // carry the measurement — it is hidden, never guessed.
+  heightCm = null,
+  ageYears = null,
   setEmergencyModalOpen,
   _setPdfModalOpen,
   // P1-B11: derived values passed in by the app shell. Both are optional:
@@ -46,6 +64,20 @@ export default function PlanProfileTab({
   const navigate = useNavigate();
 
   if (!clientData) return null;
+
+  // B28: derive from the program when the caller did not pass a value
+  // directly. The engine's resolved goal is the source of truth, so a
+  // recomposition goal never reads as plain fat loss here.
+  const shownGoalLabel = goalLabel ?? (program ? resolveGoalLabelFromSources({
+    effective_goal: program?.nutrition_program?.targets?.effective_goal,
+    resolved_goal: program?.nutrition_program?.targets?.resolved_goal,
+    goal_label: program?.client?.goal_label,
+    primary_goal: program?.client?.primary_goal,
+  }) : null);
+  const shownHydrationRange = hydrationRange
+    ?? program?.nutrition_program?.targets?.hydration?.recommended_range_liters ?? null;
+  const shownHeightCm = heightCm ?? program?.client?.height_cm ?? null;
+  const shownAgeYears = ageYears ?? program?.client?.age ?? null;
 
   const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
   const caffeineCutoff = getCaffeineCutoffTime(clientData?.sleep_schedule?.bedtime_hour || clientData?.bedtime_hour || '23:00');
@@ -166,8 +198,45 @@ export default function PlanProfileTab({
             </strong>
           </div>
 
+          {/* B28 (P10 / C4): the plan goal, spelled in full — never the
+              shortened "نزول دهون ووزن" for a recomposition plan. */}
+          {shownGoalLabel ? (
+            <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+              <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>هدف الخطة</span>
+              <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>
+                {shownGoalLabel}
+              </strong>
+            </div>
+          ) : null}
+
           {/* P0-A14: streak card removed — no real-data streak source exists, so nothing is shown instead of a fake "1 day". */}
         </div>
+
+        {/* B28 (P11 / C24): body measurements from the plan itself. The
+            profile stage used to show no measurements at all. A missing
+            measurement is hidden, never a guessed number. */}
+        {(weightKg || shownHeightCm || shownAgeYears) ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginTop: '8px' }}>
+            {weightKg && Number(weightKg) > 0 ? (
+              <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>الوزن</span>
+                <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(weightKg)} كجم</strong>
+              </div>
+            ) : null}
+            {shownHeightCm && Number(shownHeightCm) > 0 ? (
+              <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>الطول</span>
+                <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(shownHeightCm)} سم</strong>
+              </div>
+            ) : null}
+            {shownAgeYears && Number(shownAgeYears) > 0 ? (
+              <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>العمر</span>
+                <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(shownAgeYears)} سنة</strong>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {/* 2. Official Documents & Daily Flexibility Actions */}
@@ -285,9 +354,11 @@ export default function PlanProfileTab({
               </div>
             </div>
             <strong style={{ fontSize: '0.82rem', color: '#0284C7', fontWeight: 800 }}>
-              {weightKg && Number(weightKg) > 0
-                ? `${(Number(weightKg) * 0.040).toFixed(1)} - ${(Number(weightKg) * 0.040 + 0.5).toFixed(1)} لتر/اليوم (محسوبة من الوزن)`
-                : 'غير محدد'}
+              {shownHydrationRange
+                ? `${shownHydrationRange} (محسوبة من الوزن)`
+                : (weightKg && Number(weightKg) > 0
+                  ? `${(Number(weightKg) * 0.040).toFixed(1)} - ${(Number(weightKg) * 0.040 + 0.5).toFixed(1)} لتر/اليوم (محسوبة من الوزن)`
+                  : 'غير محدد')}
             </strong>
           </div>
 

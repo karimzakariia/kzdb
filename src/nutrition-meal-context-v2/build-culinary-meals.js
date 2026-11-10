@@ -4858,6 +4858,79 @@ export function diversifyDailyProteins(meals = []) {
   const mealsWith = (code) => out.filter((meal) => meal.items.some((item) => item.food_code === code)).length;
   const noOilChange = (swap) => !(Number(swap?.oil_deduction_g) > 0) && !(Number(swap?.oil_addition_g) > 0);
 
+  // C18 (Batch 28): the same anchor protein must not fill both cooked mains
+  // (lunch meal 2 and dinner meal 3) — chicken at lunch and chicken again at
+  // dinner is a repeated plate, not variety. The later main is swapped for a
+  // macro-equivalent of its own (protein and fat within 2 g, so the day's
+  // totals do not move), chosen for the smallest calorie disturbance; when no
+  // swap qualifies, the original stays. Canned tuna and kingfish are never
+  // picked here: as the everyday dinner protein they would repeat a
+  // high-mercury fish daily. The original stays first in the swap list, so
+  // the client can switch back.
+  const DAILY_HIGH_MERCURY_SWAPS = new Set(["CANNED_TUNA", "KANAAD_KINGFISH"]);
+  const EQUIVALENT_MACRO_G = 2;
+  const lunch = out.find((meal) => Number(meal.meal_number) === 2);
+  const dinner = out.find((meal) => Number(meal.meal_number) === 3);
+  if (lunch && dinner) {
+    const lunchProteins = new Set((lunch.items || [])
+      .filter((i) => String(i?.category).toUpperCase() === "PROTEIN")
+      .map((i) => i.food_code));
+    dinner.items.forEach((item, index) => {
+      if (String(item?.category).toUpperCase() !== "PROTEIN" || isNoSwapFood(item.food_code)) return;
+      if (!lunchProteins.has(item.food_code)) return;
+      // B23-32 guard: a small anchor is portion-critical — a dinner protein
+      // sized by the 50 g minimum floor (a small remaining-protein top-up, not
+      // a full main serving) keeps its food. Variety swaps apply to full main
+      // servings (100 g or more) only, so the floor tests keep their chicken.
+      if (Number(item.portion_g) < 100) return;
+      const onPlate = new Set(dinner.items.map((i) => i.food_code));
+      const mealFat = dinner.items.reduce((sum, i) => sum + (Number(i.fat_g) || 0), 0);
+      const fatTarget = Number(dinner.target_macros?.fat_g);
+      const fatBand = fatTarget > 0 ? Math.max(fatTarget * (1 + DIVERSIFY_FAT_BAND_RATE), mealFat) : Infinity;
+      const choices = (Array.isArray(item.swaps) ? item.swaps : [])
+        .filter((swap) => swap?.food_code && FOOD_SWAP_DATABASE[swap.food_code] && noOilChange(swap)
+          && !DAILY_HIGH_MERCURY_SWAPS.has(swap.food_code)
+          && !onPlate.has(swap.food_code) && mealsWith(swap.food_code) < MAX_MEALS_PER_PROTEIN_FOOD)
+        .filter((swap) => Math.abs((Number(swap.protein_g) || 0) - (Number(item.protein_g) || 0)) <= EQUIVALENT_MACRO_G
+          && Math.abs((Number(swap.fat_g) || 0) - (Number(item.fat_g) || 0)) <= EQUIVALENT_MACRO_G)
+        .filter((swap) => mealFat - (Number(item.fat_g) || 0) + (Number(swap.fat_g) || 0) <= fatBand)
+        .sort((a, b) => Math.abs((Number(a.calories_kcal) || 0) - (Number(item.calories_kcal) || 0))
+          - Math.abs((Number(b.calories_kcal) || 0) - (Number(item.calories_kcal) || 0))
+          || Math.abs((Number(a.fat_g) || 0) - (Number(item.fat_g) || 0))
+          - Math.abs((Number(b.fat_g) || 0) - (Number(item.fat_g) || 0))
+          || mealsWith(a.food_code) - mealsWith(b.food_code));
+      const chosen = choices[0];
+      if (!chosen) return;
+      const back = {
+        food_code: item.food_code,
+        name_ar: item.name_ar,
+        name_en: item.name_en,
+        equivalent_grams: item.portion_g,
+        household_desc: item.household_measurement,
+        oil_deduction_g: 0,
+        oil_addition_g: 0,
+        protein_g: item.protein_g,
+        carb_g: item.carb_g,
+        fat_g: item.fat_g,
+        calories_kcal: item.calories_kcal,
+      };
+      dinner.items[index] = {
+        ...item,
+        food_code: chosen.food_code,
+        name_ar: chosen.name_ar,
+        name_en: chosen.name_en,
+        portion_g: chosen.equivalent_grams ?? item.portion_g,
+        household_measurement: chosen.household_desc ?? item.household_measurement,
+        protein_g: chosen.protein_g,
+        carb_g: chosen.carb_g,
+        fat_g: chosen.fat_g,
+        calories_kcal: chosen.calories_kcal,
+        swaps: [back, ...item.swaps.filter((swap) => swap !== chosen)],
+        replaced_for_variety_from: item.food_code,
+      };
+    });
+  }
+
   for (let m = out.length - 1; m >= 0; m -= 1) {
     const meal = out[m];
     meal.items.forEach((item, index) => {

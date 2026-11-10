@@ -357,7 +357,13 @@ export default function ProgramPdfView() {
   const neckCm = program?.intake_summary?.neck || null;
   const waistCm = program?.intake_summary?.waist || null;
   const hipsCm = program?.intake_summary?.hips || null;
-  const rawGoal = program?.client?.goal_label || program?.client?.primary_goal || user?.primary_goal || program?.intake_summary?.primary_goal || null;
+  // B28 (P10 / C4): the engine's goals come first — a `goal_label` baked
+  // by the old bug ("نزول دهون ووزن" for a recomposition plan) must not
+  // win over `resolved_goal`, which is the goal that always survives.
+  // `effective_goal` is only a redirect record, and the stored
+  // `primary_goal` falls back to 'fat_loss'. `sanitizeGoalLabel` already
+  // spells RECOMP in full once the code actually reaches it.
+  const rawGoal = program?.nutrition_program?.targets?.effective_goal || program?.nutrition_program?.targets?.resolved_goal || program?.client?.goal_label || program?.client?.primary_goal || user?.primary_goal || program?.intake_summary?.primary_goal || null;
   const primaryGoal = rawGoal ? sanitizeGoalLabel(rawGoal) : null;
 
   // Energy & Macros. P0-A13: first finite stored value, else null ('—').

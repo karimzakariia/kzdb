@@ -2,6 +2,7 @@ import { User, IntakeSubmission, CheckinSubmission } from "../models/index.js";
 import { computeRenewalDates, resolveTraineeOverallState } from "../../execution-engines/subscription-state-engine.js";
 import { computeMultiCurrencyFinancialLedger } from "../../execution-engines/financial-ledger-engine.js";
 import { parseFreezeHistory, getFreezeAllowanceForPackage } from "../../execution-engines/subscription-freeze-engine.js";
+import { normalizePaymentChannel } from "../utils/paymentChannels.js";
 
 export const PACKAGE_CONFIG = {
   "MAX_3_PLUS_1": {
@@ -223,7 +224,10 @@ export const renewSubscription = async (req, res) => {
     user.subscription_price = actualPrice;
     user.subscription_start_date = user.subscription_start_date || now;
     user.subscription_end_date = endDate;
-    user.payment_method = payment_method || user.payment_method || "INSTAPAY";
+    // B28 (P13 / K4): the renewal records the channel the coach picked, in
+    // the same four canonical values as creation; an older stored value is
+    // read as its canonical twin (VODAFONE_CASH -> VCASH, CARD -> VISA).
+    user.payment_method = normalizePaymentChannel(payment_method) || payment_method || user.payment_method || "INSTAPAY";
     user.payment_status = "PAID";
     user.subscription_status = "ACTIVE";
     

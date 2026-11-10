@@ -335,9 +335,12 @@ export async function submitCheckin(req, res) {
 
     // 2. Evaluate with Auto-Regulation Engine
     // The plan's own goal wins when the engine changed it (bulking with high body fat -> recomposition).
+    // B28 (P10 / C4): `effective_goal` is only a redirect record, so a
+    // direct recomposition plan leaves it empty — fall back to the
+    // always-present `resolved_goal` before the intake goal.
     const planForGoal = await findPlanInUse(targetUserId);
     const primaryGoal = await resolveClientPrimaryGoal(targetUserId)
-      .then((intakeGoal) => planForGoal?.program_data?.nutrition_program?.targets?.effective_goal || intakeGoal);
+      .then((intakeGoal) => planForGoal?.program_data?.nutrition_program?.targets?.effective_goal || planForGoal?.program_data?.nutrition_program?.targets?.resolved_goal || intakeGoal);
     const evalInput = {
       primary_goal: primaryGoal,
       weight_kg: weeklyWeight,

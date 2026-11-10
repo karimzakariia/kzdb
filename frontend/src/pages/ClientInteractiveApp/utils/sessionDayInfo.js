@@ -30,6 +30,16 @@ export function weekdayForClientDay(selectedDay) {
   return CLIENT_WEEKDAYS[n - 1];
 }
 
+// B28 (P11 / C14): the client day number for a calendar date. The buttons
+// are Saturday-first (1 Sat … 7 Fri) while `Date.getDay()` is Sunday-first
+// (0 Sun … 6 Sat), so today maps as ((getDay() + 1) % 7) + 1. The workout
+// tab used to always open on day 1 (Saturday) instead of today.
+export function todayClientDayNumber(date = new Date()) {
+  const jsDay = date.getDay();
+  if (!Number.isInteger(jsDay) || jsDay < 0 || jsDay > 6) return 1;
+  return ((jsDay + 1) % 7) + 1;
+}
+
 export function isRestDayForDay(restDays, selectedDay) {
   if (!Array.isArray(restDays) || restDays.length === 0) return false;
   const weekday = weekdayForClientDay(selectedDay);

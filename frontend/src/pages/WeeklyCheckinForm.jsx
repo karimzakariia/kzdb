@@ -26,6 +26,59 @@ function cleanArabicNumStr(val) {
     .replace(/[^\d.]/g, '');
 }
 
+// B28 (P11 / C22): a typed number next to a range slider. The sliders
+// used to be settable only by tapping the track — in RTL the tap lands on
+// the opposite side of the intended value (the trial's adherence slider
+// first landed on 95% before a correction tap reached 90%). Typing the
+// number sets the exact value; the slider stays as the quick way. Empty
+// means "not chosen" (null), never 0; out-of-range input is clamped and
+// the adherence value snaps to its step of 5.
+function SliderNumberInput({ value, min, max, step = 1, unit = '', onCommit, ariaLabel, color = '#0F172A' }) {
+  const commit = (raw) => {
+    const text = cleanArabicNumStr(raw);
+    if (text === '') {
+      onCommit(null);
+      return;
+    }
+    let n = Number(text);
+    if (!Number.isFinite(n)) return;
+    n = Math.min(max, Math.max(min, n));
+    if (step > 1) n = Math.round(n / step) * step;
+    onCommit(n);
+  };
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        step={step}
+        value={value === null || value === undefined ? '' : value}
+        onChange={(e) => commit(e.target.value)}
+        aria-label={ariaLabel}
+        placeholder="—"
+        style={{
+          width: '58px',
+          height: '26px',
+          borderRadius: '8px',
+          border: '1px solid #CBD5E1',
+          padding: '0 6px',
+          fontSize: '12px',
+          fontWeight: 700,
+          fontFamily: 'JetBrains Mono',
+          color,
+          outline: 'none',
+          background: '#FFFFFF',
+          textAlign: 'center',
+          boxSizing: 'border-box'
+        }}
+      />
+      {unit ? <span style={{ fontSize: '11px', fontWeight: 700, color }}>{unit}</span> : null}
+    </span>
+  );
+}
+
 export default function WeeklyCheckinForm() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -474,8 +527,17 @@ export default function WeeklyCheckinForm() {
 
                 {isEditingCode ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {/* B28 (P11 / C23): the example shows the CLIENT'S OWN code
+                        when it is known — never another client's code. The
+                        old "#1001" example confused client 1002. Unknown
+                        code falls back to generic wording, not a sample code. */}
                     <label style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-                      أدخل كود اشتراكك (مثال: #1001) أو رقم الهاتف المسجل لربط التقييم بملفك لدى الكوتش *
+                      {(() => {
+                        const own = String(initialClientCode || '').replace(/^#+/, '').trim();
+                        return /^\d{3,}$/.test(own)
+                          ? `أدخل كود اشتراكك (مثال: #${own}) أو رقم الهاتف المسجل لربط التقييم بملفك لدى الكوتش *`
+                          : 'أدخل كود اشتراكك أو رقم الهاتف المسجل لربط التقييم بملفك لدى الكوتش *';
+                      })()}
                     </label>
                     <input
                       type="text"
@@ -484,7 +546,10 @@ export default function WeeklyCheckinForm() {
                         setClientIdentifier(e.target.value);
                         if (error) setError('');
                       }}
-                      placeholder="مثال: #1001 أو 010XXXXXXXX"
+                      placeholder={(() => {
+                        const own = String(initialClientCode || '').replace(/^#+/, '').trim();
+                        return /^\d{3,}$/.test(own) ? `مثال: #${own} أو 010XXXXXXXX` : 'مثال: كود اشتراكك أو 010XXXXXXXX';
+                      })()}
                       style={{
                         width: '100%',
                         height: '38px',
@@ -593,7 +658,10 @@ export default function WeeklyCheckinForm() {
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                   <span style={{ color: '#0F172A' }}>نسبة الالتزام بالدايت والماكروز</span>
-                  <strong style={{ color: '#16A34A', fontFamily: 'JetBrains Mono' }}>{formData.nutrition_adherence_percent === null ? 'غير محدد — حرّك المؤشر لاختيار القيمة' : `${formData.nutrition_adherence_percent}%`}</strong>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    {formData.nutrition_adherence_percent === null ? <span style={{ color: '#64748B', fontSize: '11px' }}>غير محدد — اكتب الرقم أو حرّك المؤشر</span> : null}
+                    <SliderNumberInput value={formData.nutrition_adherence_percent} min={0} max={100} step={5} unit="%" onCommit={(v) => setFormData({ ...formData, nutrition_adherence_percent: v })} ariaLabel="اكتب نسبة الالتزام" color="#16A34A" />
+                  </span>
                 </div>
                 <input 
                   type="range" 
@@ -614,7 +682,10 @@ export default function WeeklyCheckinForm() {
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                   <span style={{ color: '#0F172A' }}>جودة وعمق النوم</span>
-                  <strong style={{ color: '#0284C7', fontFamily: 'JetBrains Mono' }}>{formData.biofeedback.sleepQuality === null ? 'غير محدد — حرّك المؤشر لاختيار القيمة' : `${formData.biofeedback.sleepQuality} / 10`}</strong>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    {formData.biofeedback.sleepQuality === null ? <span style={{ color: '#64748B', fontSize: '11px' }}>غير محدد — اكتب الرقم أو حرّك المؤشر</span> : null}
+                    <SliderNumberInput value={formData.biofeedback.sleepQuality} min={1} max={10} unit="/ 10" onCommit={(v) => setFormData({ ...formData, biofeedback: { ...formData.biofeedback, sleepQuality: v } })} ariaLabel="اكتب جودة النوم من 1 إلى 10" color="#0284C7" />
+                  </span>
                 </div>
                 <input 
                   type="range" 
@@ -634,7 +705,10 @@ export default function WeeklyCheckinForm() {
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                   <span style={{ color: '#0F172A' }}>مستوى الطاقة في التمرين واليوم</span>
-                  <strong style={{ color: '#D97706', fontFamily: 'JetBrains Mono' }}>{formData.biofeedback.energyLevel === null ? 'غير محدد — حرّك المؤشر لاختيار القيمة' : `${formData.biofeedback.energyLevel} / 10`}</strong>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    {formData.biofeedback.energyLevel === null ? <span style={{ color: '#64748B', fontSize: '11px' }}>غير محدد — اكتب الرقم أو حرّك المؤشر</span> : null}
+                    <SliderNumberInput value={formData.biofeedback.energyLevel} min={1} max={10} unit="/ 10" onCommit={(v) => setFormData({ ...formData, biofeedback: { ...formData.biofeedback, energyLevel: v } })} ariaLabel="اكتب مستوى الطاقة من 1 إلى 10" color="#D97706" />
+                  </span>
                 </div>
                 <input 
                   type="range" 
@@ -681,7 +755,10 @@ export default function WeeklyCheckinForm() {
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                       <span style={{ color: '#0F172A' }}>شدة الألم</span>
-                      <strong style={{ color: '#DC2626', fontFamily: 'JetBrains Mono' }}>{formData.pain_level === null ? 'غير محدد — حرّك المؤشر لاختيار الشدة' : `${formData.pain_level} / 10`}</strong>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        {formData.pain_level === null ? <span style={{ color: '#64748B', fontSize: '11px' }}>غير محدد — اكتب الرقم أو حرّك المؤشر</span> : null}
+                        <SliderNumberInput value={formData.pain_level} min={1} max={10} unit="/ 10" onCommit={(v) => setFormData({ ...formData, pain_level: v })} ariaLabel="اكتب شدة الألم من 1 إلى 10" color="#DC2626" />
+                      </span>
                     </div>
                     <input
                       type="range"
@@ -943,7 +1020,10 @@ export default function WeeklyCheckinForm() {
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                   <span style={{ color: '#0F172A' }}>مستوى الشبع والجوع</span>
-                  <strong style={{ color: '#DC2626', fontFamily: 'JetBrains Mono' }}>{formData.biofeedback.hungerLevel === null ? 'غير محدد — حرّك المؤشر لاختيار القيمة' : `${formData.biofeedback.hungerLevel} / 10`}</strong>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    {formData.biofeedback.hungerLevel === null ? <span style={{ color: '#64748B', fontSize: '11px' }}>غير محدد — اكتب الرقم أو حرّك المؤشر</span> : null}
+                    <SliderNumberInput value={formData.biofeedback.hungerLevel} min={1} max={10} unit="/ 10" onCommit={(v) => setFormData({ ...formData, biofeedback: { ...formData.biofeedback, hungerLevel: v } })} ariaLabel="اكتب مستوى الجوع من 1 إلى 10" color="#DC2626" />
+                  </span>
                 </div>
                 <input 
                   type="range" 

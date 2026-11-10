@@ -1,5 +1,6 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator.js';
+import { isCompoundExercise } from '../../../utils/trainingCouplingUtils.js';
 
 export function cleanMealTitle(rawTitle, mealNumber) {
   const num = Number(mealNumber) || 1;
@@ -174,7 +175,12 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
       name: names.nameEn,
       nameEn: names.nameEn,
       nameAr: names.nameAr,
-      isCompound: Boolean(ex.isCompound ?? (ex.muscle === 'CHEST' || ex.muscle === 'BACK' || ex.muscle === 'LEGS')),
+      // B28 (P11 / C16): the old check read `ex.muscle`, a field the served
+      // exercises do not carry — and the engine never ships `isCompound` —
+      // so every exercise fell through to "تمرين عزل", even squats and
+      // bench presses. The shared classifier reads the exercise code
+      // (compound lists + pattern fallback) and spells it correctly.
+      isCompound: Boolean(ex.isCompound ?? isCompoundExercise(ex)),
       restDurationSec: restSec,
       targetRir: targetRir,
       prescription: presc,

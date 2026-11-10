@@ -151,7 +151,7 @@ export default function ClientInteractiveApp() {
           isOffline={isOffline}
           syncStatus={syncStatus}
           isSyncing={isSyncing}
-          handleTriggerSync={handleTriggerSync}
+          handleTriggerSync={handleTriggerSync} onOpenProfile={() => handleSwitchTab('plan')}
         />
 
         {/* P2-C7: the client's own inbox. Renders only when a real client code
@@ -238,7 +238,7 @@ export default function ClientInteractiveApp() {
                 supplementsTaken={supplementsTaken}
                 toggleSupplementTaken={toggleSupplementTaken}
                 setFreeGuideModalOpen={setFreeGuideModalOpen}
-                setFreeGuideTab={setFreeGuideTab}
+                setFreeGuideTab={setFreeGuideTab} hydrationRange={clientProgram?.nutrition_program?.targets?.hydration?.recommended_range_liters ?? null}
               />
             ) : (
               <PendingPlanNotice
@@ -256,7 +256,7 @@ export default function ClientInteractiveApp() {
           {activeTab === 'plan' && (
             (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
               <PlanProfileTab
-                clientData={clientData}
+                clientData={clientData} program={clientProgram}
                 setEmergencyModalOpen={setEmergencyModalOpen}
                 setPdfModalOpen={setPdfModalOpen}
                 dailyStepsTarget={clientStepsTarget ?? cardioPrescription?.daily_steps_target ?? null}

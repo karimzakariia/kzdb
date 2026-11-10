@@ -77,7 +77,7 @@ const User = sequelize.define("User", {
   },
   payment_method: {
     type: DataTypes.STRING,
-    defaultValue: "INSTAPAY", // INSTAPAY | VODAFONE_CASH | BANK_TRANSFER | CASH
+    defaultValue: "INSTAPAY", // B28 (P13 / K4) canonical: CASH | VCASH | INSTAPAY | VISA; legacy reads: VODAFONE_CASH -> VCASH, CARD -> VISA
     allowNull: true,
   },
   plan_approval_status: {

@@ -17,6 +17,7 @@ import {
 import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar';
 import { generateWhatsAppUrl } from '../../../utils/whatsappRemindersEngine';
 import { getClientTier, ClientCodeBadge } from '../../../utils/tierBadgeHelper';
+import { resolveGoalLabelFromSources } from '../../../utils/goalLabel';
 
 export function CoachHeaderBar({
   program,
@@ -117,7 +118,10 @@ export function CoachHeaderBar({
             <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
             <span>{program?.client?.height_cm || '—'} سم</span>
             <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
-            <span style={{ color: '#101828', fontWeight: 600 }}>{program?.client?.goal_label || 'خسارة دهون وتنشيف'}</span>
+            {/* B28 (P10 / C4): the header used to fall back to plain fat loss
+                whenever the stored label was missing — the engine's resolved
+                goal spells a recomposition goal in full. */}
+            <span style={{ color: '#101828', fontWeight: 600 }}>{resolveGoalLabelFromSources({ effective_goal: program?.nutrition_program?.targets?.effective_goal, resolved_goal: program?.nutrition_program?.targets?.resolved_goal, goal_label: program?.client?.goal_label, primary_goal: program?.client?.primary_goal }) || 'خسارة دهون وتنشيف'}</span>
           </div>
 
           {/* Row 3: Compact Badges (Health, Injuries, Allergies, Fasting) */}
