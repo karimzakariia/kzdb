@@ -573,6 +573,7 @@ export function auditWeeklyMuscleVolume(sessions = [], experienceLevel = "INTERM
 
     let status = 'OPTIMAL_MAV';
     let statusLabelAr = 'حجم تدريبي مثالي (MAV)';
+    const effectiveSets = +(sets + (synergistMap[key] || 0)).toFixed(1);
 
     // No direct sets at all used to read as an optimal volume, so a plan with no triceps work and
     // a plan with twelve sets of it looked the same to the coach. The glutes sit here in every
@@ -580,10 +581,19 @@ export function auditWeeklyMuscleVolume(sessions = [], experienceLevel = "INTERM
     if (sets === 0) {
       status = 'NOT_TRAINED_DIRECTLY';
       statusLabelAr = 'لا توجد جولات مباشرة (بتشتغل بشكل غير مباشر في التمارين المركبة)';
-    } else if (sets < landmark.mev && sets > 0) {
-      status = 'BELOW_MEV';
-      statusLabelAr = `أقل من الحد الأدنى للتحفيز البنائي (${sets}/${landmark.mev} جولة)`;
-      warnings.push(`عضلة ${landmark.name_ar}: الحجم الحالي (${sets} جولات) دون الحد الأدنى الفعال (MEV: ${landmark.mev} جولة).`);
+    } else if (sets < landmark.mev) {
+      if (effectiveSets >= landmark.mev) {
+        // Direct sets are short, but the minimum is already covered by the
+        // compound work: the coach sees an explanation, not a false alarm.
+        // Biceps and triceps sit here in every full-body week (3 direct
+        // sets, the rest from presses and rows).
+        status = 'COVERED_BY_SYNERGISTS';
+        statusLabelAr = `الحد الأدنى مغطّى بشغل غير مباشر (${sets} مباشرة + ${effectiveSets} فعالة)`;
+      } else {
+        status = 'BELOW_MEV';
+        statusLabelAr = `أقل من الحد الأدنى للتحفيز البنائي (${sets}/${landmark.mev} جولة)`;
+        warnings.push(`عضلة ${landmark.name_ar}: الحجم الحالي (${sets} جولات) دون الحد الأدنى الفعال (MEV: ${landmark.mev} جولة).`);
+      }
     } else if (sets > landmark.mrv) {
       status = 'EXCEEDS_MRV';
       statusLabelAr = `تجاوز الحد الأقصى للاستشفاء (${sets}/${landmark.mrv} جولة)`;
@@ -591,9 +601,14 @@ export function auditWeeklyMuscleVolume(sessions = [], experienceLevel = "INTERM
     } else if (sets >= landmark.mav_min && sets <= landmark.mav_max) {
       status = 'OPTIMAL_MAV';
       statusLabelAr = `النطاق البنائي الفعال الأقصى (${sets} جولة)`;
-    } else if (sets > 0) {
-      status = 'ACCEPTABLE_PROGRESSION';
-      statusLabelAr = `نطاق فعال مقبول (${sets} جولة)`;
+    } else if (sets < landmark.mav_min) {
+      // Above the minimum but under the building range: a real gap, so it
+      // is named as one — "مقبول" is reserved for sets inside the range.
+      status = 'BELOW_MAV';
+      statusLabelAr = `تحت النطاق البنائي الأمثل (${sets} جولة — المطلوب ${landmark.mav_min}–${landmark.mav_max})`;
+    } else {
+      status = 'ABOVE_MAV';
+      statusLabelAr = `فوق النطاق البنائي الأمثل (${sets} جولة — المطلوب ${landmark.mav_min}–${landmark.mav_max})`;
     }
 
     analysis[key] = {
@@ -606,7 +621,7 @@ export function auditWeeklyMuscleVolume(sessions = [], experienceLevel = "INTERM
       compound_sets: compoundMap[key] || 0,
       isolation_sets: isolationMap[key] || 0,
       synergist_sets: +(synergistMap[key] || 0).toFixed(1),
-      effective_sets: +(sets + (synergistMap[key] || 0)).toFixed(1),
+      effective_sets: effectiveSets,
       status: status,
       status_label_ar: statusLabelAr,
     };
@@ -740,9 +755,14 @@ export function auditDeficitVolumeShield({ sessions = [], targetCalories = 2000,
     } else if (sets >= landmark.mav_min && sets <= landmark.mav_max) {
       status = 'OPTIMAL_MAV';
       statusLabelAr = `نطاق بنائي مثالي في العجز (${sets} جولة)`;
+    } else if (sets < landmark.mav_min) {
+      // Above the minimum but under the building range: named as a gap,
+      // never "مقبول" — that word is reserved for sets inside the range.
+      status = 'BELOW_MAV';
+      statusLabelAr = `تحت النطاق البنائي الأمثل في العجز (${sets} جولة — المطلوب ${landmark.mav_min}–${landmark.mav_max})`;
     } else if (sets > 0) {
-      status = 'ACCEPTABLE';
-      statusLabelAr = `نطاق فعال مقبول (${sets} جولة)`;
+      status = 'ABOVE_MAV';
+      statusLabelAr = `فوق النطاق البنائي الأمثل في العجز (${sets} جولة — المطلوب ${landmark.mav_min}–${landmark.mav_max})`;
     }
 
     analysis[key] = {

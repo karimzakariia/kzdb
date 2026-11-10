@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
+import { readCoachSession, restoreCoachSession, decideStaffRoute } from './utils/coachSession';
 // Global Modal Escape Key Listener Component
 function GlobalModalEscapeHandler() {
   React.useEffect(() => {
@@ -149,17 +150,29 @@ function RequireAuth({ children, allowedRoles }) {
     user = userStr ? JSON.parse(userStr) : null;
   } catch {}
 
-  if (!token && !user) {
+  // B26-B (K8): a staff route never traps a coach in the client app.
+  // After a client preview the shared keys hold the CLIENT identity, but
+  // the coach login preserved itself under z_coach_user / z_auth_token —
+  // restore it and render the staff page. A real client with no coach
+  // session behind them still goes to their own app.
+  const decision = decideStaffRoute({
+    token,
+    user,
+    allowedRoles,
+    coachSession: readCoachSession(typeof window !== 'undefined' ? localStorage : null),
+  });
+  if (decision === 'login') {
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
-
-  if (allowedRoles && allowedRoles.length > 0 && user?.role) {
-    if (!allowedRoles.includes(user.role)) {
-      if (user.role === 'CLIENT') {
-        return <Navigate to="/client/today" replace />;
-      }
-      return <Navigate to="/" replace />;
-    }
+  if (decision === 'restore-coach') {
+    restoreCoachSession(typeof window !== 'undefined' ? localStorage : null);
+    return children;
+  }
+  if (decision === 'client-today') {
+    return <Navigate to="/client/today" replace />;
+  }
+  if (decision === 'home') {
+    return <Navigate to="/" replace />;
   }
 
   return children;

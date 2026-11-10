@@ -6,9 +6,17 @@ export default function EmergencyScenarioModal({
   isOpen,
   onClose,
   setActiveScenario,
-  setMeals
+  setMeals,
+  // B26-B (P12): the client's own plan targets, passed in by the app shell.
+  // The old hardcoded 1870 / 155 matched no client — a travel adaptation
+  // computed from them was wrong for everyone. Missing values fall back to
+  // the engine's own defaults (2000 / 160), never to an invented number.
+  targetMacros = null
 }) {
   if (!isOpen) return null;
+
+  const scenarioCalories = Number(targetMacros?.cal) > 0 ? Number(targetMacros.cal) : 2000;
+  const scenarioProtein = Number(targetMacros?.p) > 0 ? Number(targetMacros.p) : 160;
 
   return (
     <div 
@@ -74,8 +82,8 @@ export default function EmergencyScenarioModal({
               const adaptation = applyEmergencyScenarioAdaptation({
                 scenario_type: 'TRAVEL',
                 equipment_tier: TRAVEL_EQUIPMENT_TYPES.HOTEL_LIMITED_GYM,
-                base_calories: 1870,
-                base_protein_g: 155
+                base_calories: scenarioCalories,
+                base_protein_g: scenarioProtein
               });
               setActiveScenario(adaptation);
               onClose();
@@ -102,8 +110,8 @@ export default function EmergencyScenarioModal({
               const adaptation = applyEmergencyScenarioAdaptation({
                 scenario_type: 'TRAVEL',
                 equipment_tier: TRAVEL_EQUIPMENT_TYPES.NO_GYM_ROOM,
-                base_calories: 1870,
-                base_protein_g: 155
+                base_calories: scenarioCalories,
+                base_protein_g: scenarioProtein
               });
               setActiveScenario(adaptation);
               onClose();
@@ -129,8 +137,8 @@ export default function EmergencyScenarioModal({
             onClick={() => {
               const adaptation = applyEmergencyScenarioAdaptation({
                 scenario_type: 'SICKNESS',
-                base_calories: 1870,
-                base_protein_g: 155
+                base_calories: scenarioCalories,
+                base_protein_g: scenarioProtein
               });
               setActiveScenario(adaptation);
               onClose();
@@ -156,8 +164,8 @@ export default function EmergencyScenarioModal({
             onClick={() => {
               const adaptation = applyEmergencyScenarioAdaptation({
                 scenario_type: 'HIGH_STRESS',
-                base_calories: 1870,
-                base_protein_g: 155
+                base_calories: scenarioCalories,
+                base_protein_g: scenarioProtein
               });
               setActiveScenario(adaptation);
               onClose();

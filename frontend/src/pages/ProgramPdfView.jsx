@@ -212,144 +212,7 @@ function sanitizeGoalLabel(goal) {
   return str.replace(/\s*\(.*?\)\s*/g, ' ').trim() || 'خسارة دهون وتنشيف عضلي متقدم';
 }
 
-/**
- * Resolves precise Arabic muscle name for any exercise, eliminating generic placeholders.
- */
-function resolveExerciseMuscleName(ex) {
-  if (!ex) return 'عضلات مستهدفة';
-  if (ex.target_muscle_ar) return ex.target_muscle_ar;
-  if (ex.muscle_ar) return ex.muscle_ar;
-  if (ex.target_muscle && /[\u0600-\u06FF]/.test(ex.target_muscle)) return ex.target_muscle;
-  if (ex.muscle && /[\u0600-\u06FF]/.test(ex.muscle) && ex.muscle !== 'عضلة رئيسية') return ex.muscle;
-
-  const raw = String(ex.muscle || ex.target_muscle || ex.muscle_group || ex.primary_muscle || ex.name || ex.name_en || ex.code || '').toUpperCase();
-  const rawAr = String(ex.name_ar || ex.name || '');
-
-  if (raw.includes('BENCH') || raw.includes('CHEST') || raw.includes('PUSH-UP') || raw.includes('FLY') || rawAr.includes('صدر') || rawAr.includes('بنش') || rawAr.includes('ضغط قبضة')) {
-    if (raw.includes('INCLINE') || rawAr.includes('مائل')) return 'الصدر العلوي';
-    if (raw.includes('CLOSE-GRIP') || rawAr.includes('ضيقة') || raw.includes('PUSH-UP')) return 'الترايسبس والصدر الداخلي';
-    return 'عضلات الصدر';
-  }
-  if (raw.includes('LATS') || raw.includes('PULLDOWN') || raw.includes('ROW') || raw.includes('DEADLIFT') || raw.includes('BACK') || rawAr.includes('ظهر') || rawAr.includes('سحب') || rawAr.includes('تجديف')) {
-    if (raw.includes('PULLDOWN') || rawAr.includes('سحب عالي')) return 'الظهر العريض (اللاتس)';
-    if (raw.includes('ROW') || rawAr.includes('تجديف')) return 'منتصف الظهر والمجنص';
-    if (raw.includes('DEADLIFT') || rawAr.includes('ديدليفت')) return 'السلسلة الخلفية وأسفل الظهر';
-    return 'عضلات الظهر';
-  }
-  if (raw.includes('SQUAT') || raw.includes('LUNGE') || raw.includes('QUAD') || raw.includes('LEG EXT') || rawAr.includes('سكوات') || rawAr.includes('طعنات') || rawAr.includes('أرجل')) {
-    if (raw.includes('LUNGE') || rawAr.includes('طعنات')) return 'الأرجل الأمامية والمؤخرة';
-    if (raw.includes('CURL') || raw.includes('ROMANIAN') || raw.includes('RDL') || rawAr.includes('خلفية') || rawAr.includes('روماني')) return 'عضلات الفخذ الخلفية';
-    return 'الأرجل الأمامية (الكوادس)';
-  }
-  if (raw.includes('HAMSTRING') || raw.includes('LEG CURL') || rawAr.includes('خلفي')) {
-    return 'عضلات الفخذ الخلفية';
-  }
-  if (raw.includes('SHOULDER') || raw.includes('OVERHEAD') || raw.includes('OHP') || raw.includes('LATERAL') || rawAr.includes('DELT') || rawAr.includes('كتف') || rawAr.includes('رفرفة')) {
-    if (raw.includes('LATERAL') || rawAr.includes('جانبي') || rawAr.includes('رفرفة')) return 'الكتف الجانبي';
-    if (raw.includes('REAR') || rawAr.includes('خلفي')) return 'الكتف الخلفي';
-    return 'الكتف الأمامي والعلوي';
-  }
-  if (raw.includes('BICEPS') || raw.includes('CURL') || rawAr.includes('بايسبس') || rawAr.includes('باي')) {
-    return 'عضلة البايسبس';
-  }
-  if (raw.includes('TRICEPS') || raw.includes('PUSHDOWN') || rawAr.includes('ترايسبس') || rawAr.includes('تراي')) {
-    return 'عضلة الترايسبس';
-  }
-  if (raw.includes('CALF') || rawAr.includes('سمانة')) {
-    return 'عضلات السمانة';
-  }
-  if (raw.includes('GLUTE') || raw.includes('HIP') || rawAr.includes('جلوتس') || rawAr.includes('مؤخرة')) {
-    return 'عضلات المؤخرة والحوض';
-  }
-  if (raw.includes('ABS') || raw.includes('CORE') || raw.includes('PLANK') || raw.includes('DEAD BUG') || rawAr.includes('كور') || rawAr.includes('بطن') || rawAr.includes('حشرة')) {
-    return 'عضلات البطن والجذع (الكور)';
-  }
-
-  return 'عضلات مستهدفة';
-}
-
-/**
- * Resolves smart gym rush / equipment substitute for any exercise.
- */
-function resolveExerciseAlternative(ex) {
-  if (!ex) return null;
-  if (ex.substitute) return ex.substitute;
-  if (ex.alternative) return ex.alternative;
-  if (ex.swap_name) return ex.swap_name;
-  if (ex.alternative_ar) return ex.alternative_ar;
-  if (ex.safetyNote && ex.safetyNote.includes('بديل')) return ex.safetyNote.replace(/^بديل.*?:/i, '').trim();
-
-  const raw = String(ex.name_en || ex.name || ex.code || '').toUpperCase();
-  const rawAr = String(ex.name_ar || ex.name || '');
-
-  // Chest / Press
-  if (raw.includes('INCLINE') && (raw.includes('BENCH') || raw.includes('PRESS') || rawAr.includes('مائل'))) {
-    return 'ضغط دمبلز بنش مائل 30° أو جهاز سميث مائل';
-  }
-  if (raw.includes('BENCH PRESS') || raw.includes('FLAT BENCH') || rawAr.includes('بنش برس') || rawAr.includes('بنش مستوي')) {
-    return 'ضغط دمبلز بنش مستوي أو جهاز الصدر بالوزن الحر (Chest Press Machine)';
-  }
-  if (raw.includes('PUSH-UP') || rawAr.includes('ضغط قبضة')) {
-    return 'ترايسبس دفع كابل لأسفل بالحبل أو بار مستوي';
-  }
-  if (raw.includes('FLY') || raw.includes('PEC DECK') || rawAr.includes('تفتيح') || rawAr.includes('فراشة')) {
-    return 'تفتيح كابل وسطي متقاطع (Cable Crossover) أو تفتيح بالدمبل';
-  }
-
-  // Back / Pull
-  if (raw.includes('PULLDOWN') || rawAr.includes('سحب عالي')) {
-    return 'سحب فردي بالكابل أو سحب عالي قبضة متوازية ضيقة';
-  }
-  if (raw.includes('BENT-OVER ROW') || raw.includes('BARBELL ROW') || (raw.includes('ROW') && !raw.includes('UPRIGHT')) || rawAr.includes('تجديف')) {
-    return 'تجديف دمبل مسنود الصدر على بنش مائل أو سحب كابل جالس';
-  }
-  if (raw.includes('DEADLIFT') || rawAr.includes('ديدليفت')) {
-    return 'ديدليفت روماني بالدمبلز (DB RDL) أو هايبرايكستنشن 45°';
-  }
-
-  // Shoulders
-  if (raw.includes('OVERHEAD') || raw.includes('OHP') || raw.includes('MILITARY') || rawAr.includes('كتف بالبار') || (raw.includes('SHOULDER') && raw.includes('PRESS'))) {
-    return 'ضغط كتف بالدمبلز جالساً أو جهاز ضغط الأكتاف';
-  }
-  if (raw.includes('LATERAL') || rawAr.includes('جانبي') || rawAr.includes('رفرفة')) {
-    return 'رفرفة كابل جانبي قطري (Cable Y-Raise) أو دمبل مائل';
-  }
-  if (raw.includes('REAR') || raw.includes('FACE PULL') || rawAr.includes('خلفي') || rawAr.includes('فيس بول')) {
-    return 'فيس بول بالحبل على الكابل أو رفرفة خلفية بالدمبل على بنش مائل';
-  }
-
-  // Legs
-  if (raw.includes('SQUAT') || rawAr.includes('سكوات')) {
-    return 'السكوات البلغاري بالدمبلز (Bulgarian Split Squat) أو جهاز الهاك سكوات';
-  }
-  if (raw.includes('LUNGE') || rawAr.includes('طعنات')) {
-    return 'طعنات متحركة بالدمبلز أو سبليت سكوات على بنش ثابت';
-  }
-  if (raw.includes('LEG EXTENSION') || rawAr.includes('فرد أرجل') || rawAr.includes('أمامي')) {
-    return 'السكوات الإسباني بالمطاط (Spanish Squat) أو سيسي سكوات بالوزن';
-  }
-  if (raw.includes('LEG CURL') || rawAr.includes('ثني أرجل') || rawAr.includes('مرجحة أرجل')) {
-    return 'ثني أرجل نائماً بالدمبل بين القدمين أو ديدليفت روماني فردي';
-  }
-  if (raw.includes('CALF') || rawAr.includes('سمانة')) {
-    return 'رفع السمانة فردي على حافة الدرج بالدمبل أو جهاز السمانة جالس';
-  }
-
-  // Arms
-  if (raw.includes('BICEPS') || raw.includes('CURL') || rawAr.includes('بايسبس') || rawAr.includes('باي')) {
-    return 'مرجحة بايسبس بالدمبل على بنش مائل أو مرجحة بالحبل على الكابل';
-  }
-  if (raw.includes('TRICEPS') || raw.includes('PUSHDOWN') || rawAr.includes('ترايسبس') || rawAr.includes('تراي')) {
-    return 'ترايسبس فرنساوي بالدمبل نائماً (Skull Crusher) أو حبل فوق الرأس';
-  }
-
-  // Core / Abs
-  if (raw.includes('DEAD BUG') || raw.includes('PLANK') || raw.includes('ABS') || rawAr.includes('حشرة') || rawAr.includes('كور') || rawAr.includes('بطن')) {
-    return 'تمرين البالوف برس بالكابل (Pallof Press) أو رفع الركبتين معلقاً';
-  }
-
-  return 'بديل حر مباشر بالدمبل بنفس زاوية الشد والمفصل';
-}
+import { resolveExerciseMuscleName, resolveExerciseAlternative, resolveSplitLabel, resolveWeekRir, mealMacroCells } from '../utils/pdfPlanResolvers';
 
 export default function ProgramPdfView() {
   const [loading, setLoading] = useState(true);
@@ -854,7 +717,11 @@ export default function ProgramPdfView() {
               </tr>
             </thead>
             <tbody>
-              {meals.map((meal, mIdx) => (
+              {meals.map((meal, mIdx) => {
+                // B26-B (C26): the meal's numbers — stored values first, else
+                // the sum of its items, else "—" (never a fake number).
+                const cells = mealMacroCells(meal);
+                return (
                 <tr key={mIdx}>
                   <td style={{ fontWeight: '700', color: '#0F172A', fontSize: '7.5pt', textAlign: 'center' }} className="nowrap">
                     {meal.meal_name_ar || `الوجبة ${mIdx + 1}`}
@@ -889,12 +756,13 @@ export default function ProgramPdfView() {
                       })}
                     </div>
                   </td>
-                  <td style={{ textAlign: 'center', fontWeight: '700', color: '#0284C7', fontSize: '7.5pt' }} className="nowrap">{meal.protein_g ?? meal.p ?? '—'} جم</td>
-                  <td style={{ textAlign: 'center', fontWeight: '700', color: '#D97706', fontSize: '7.5pt' }} className="nowrap">{meal.carbs_g ?? meal.c ?? '—'} جم</td>
-                  <td style={{ textAlign: 'center', fontWeight: '700', color: '#10B981', fontSize: '7.5pt' }} className="nowrap">{meal.fat_g ?? meal.f ?? '—'} جم</td>
-                  <td style={{ textAlign: 'center', fontWeight: '800', color: '#0F172A', fontSize: '7.5pt' }} className="nowrap">{meal.meal_energy_kcal ?? meal.cal ?? '—'}</td>
+                  <td style={{ textAlign: 'center', fontWeight: '700', color: '#0284C7', fontSize: '7.5pt' }} className="nowrap">{cells.protein_g ?? '—'} جم</td>
+                  <td style={{ textAlign: 'center', fontWeight: '700', color: '#D97706', fontSize: '7.5pt' }} className="nowrap">{cells.carbs_g ?? '—'} جم</td>
+                  <td style={{ textAlign: 'center', fontWeight: '700', color: '#10B981', fontSize: '7.5pt' }} className="nowrap">{cells.fat_g ?? '—'} جم</td>
+                  <td style={{ textAlign: 'center', fontWeight: '800', color: '#0F172A', fontSize: '7.5pt' }} className="nowrap">{cells.energy_kcal ?? '—'}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
 
@@ -947,7 +815,7 @@ export default function ProgramPdfView() {
                   البرنامج التدريبي الميداني وتوزيع الحصص الأسبوعية
                 </span>
                 <span style={{ fontSize: '7pt', color: '#64748B', marginRight: '8px' }}>
-                  (نظام Push / Pull / Legs — زيادة التوتر الميكانيكي والبناء العضلي)
+                  (نظام {resolveSplitLabel(program?.training_program?.split_code || program?.training?.split || program?.training_split?.split)} — زيادة التوتر الميكانيكي والبناء العضلي)
                 </span>
               </div>
               <span style={{ background: '#E0F2FE', color: '#0369A1', padding: '2px 8px', borderRadius: '6px', fontSize: '7pt', fontWeight: '800' }}>
@@ -1137,35 +1005,35 @@ export default function ProgramPdfView() {
                 <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>الأسبوع 1</td>
                 <td style={{ fontWeight: '600', color: '#0284C7', textAlign: 'center' }}>التأسيس والتكيف الحركي</td>
                 <td style={{ textAlign: 'center', fontWeight: '700' }} className="nowrap">3 مجموعات</td>
-                <td style={{ textAlign: 'center', fontWeight: '800', color: '#0284C7' }} className="nowrap">RIR 3</td>
+                <td style={{ textAlign: 'center', fontWeight: '800', color: '#0284C7' }} className="nowrap">{resolveWeekRir(program?.training_program?.weeks, 1)}</td>
                 <td style={{ textAlign: 'center' }}>التعود على مسار الحركة وضبط الأوزان الابتدائية بدقة.</td>
               </tr>
               <tr>
                 <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>الأسبوع 2</td>
                 <td style={{ fontWeight: '600', color: '#0284C7', textAlign: 'center' }}>التحميل التدريجي (Overload)</td>
                 <td style={{ textAlign: 'center', fontWeight: '700' }} className="nowrap">3 مجموعات</td>
-                <td style={{ textAlign: 'center', fontWeight: '800', color: '#0284C7' }} className="nowrap">RIR 2</td>
+                <td style={{ textAlign: 'center', fontWeight: '800', color: '#0284C7' }} className="nowrap">{resolveWeekRir(program?.training_program?.weeks, 2)}</td>
                 <td style={{ textAlign: 'center' }}>زيادة الحمل الخطي تدريجياً مع إبقاء تكرارين في الاحتياط.</td>
               </tr>
               <tr>
                 <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>الأسبوع 3</td>
                 <td style={{ fontWeight: '600', color: '#D97706', textAlign: 'center' }}>التكثيف والضغط العضلي</td>
                 <td style={{ textAlign: 'center', fontWeight: '700', color: '#D97706' }} className="nowrap">4 مجموعات (+1)</td>
-                <td style={{ textAlign: 'center', fontWeight: '800', color: '#D97706' }} className="nowrap">RIR 1</td>
+                <td style={{ textAlign: 'center', fontWeight: '800', color: '#D97706' }} className="nowrap">{resolveWeekRir(program?.training_program?.weeks, 3)}</td>
                 <td style={{ textAlign: 'center' }}>إضافة مجموعة عمل لكل حركة أساسية والاقتراب من الفشل العضلي.</td>
               </tr>
               <tr>
                 <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>الأسبوع 4</td>
                 <td style={{ fontWeight: '600', color: '#DC2626', textAlign: 'center' }}>ذروة الأداء (Peak Phase)</td>
                 <td style={{ textAlign: 'center', fontWeight: '700', color: '#DC2626' }} className="nowrap">4 مجموعات</td>
-                <td style={{ textAlign: 'center', fontWeight: '800', color: '#DC2626' }} className="nowrap">RIR 0 - 1</td>
+                <td style={{ textAlign: 'center', fontWeight: '800', color: '#DC2626' }} className="nowrap">{resolveWeekRir(program?.training_program?.weeks, 4)}</td>
                 <td style={{ textAlign: 'center' }}>الوصول لأقصى أداء ممكن وبذل أعلى طاقة عضلية قبل الاستشفاء.</td>
               </tr>
               <tr style={{ background: '#F0FDF4' }}>
                 <td style={{ fontWeight: '700', color: '#166534', textAlign: 'center' }}>الأسبوع 5 (ديلود)</td>
                 <td style={{ fontWeight: '600', color: '#166534', textAlign: 'center' }}>أسبوع كسر الإجهاد والاستشفاء</td>
                 <td style={{ textAlign: 'center', fontWeight: '700', color: '#166534' }} className="nowrap">مجموعتان (-40%)</td>
-                <td style={{ textAlign: 'center', fontWeight: '800', color: '#166534' }} className="nowrap">RIR 3 - 4</td>
+                <td style={{ textAlign: 'center', fontWeight: '800', color: '#166534' }} className="nowrap">{resolveWeekRir(program?.training_program?.weeks, 5)}</td>
                 <td style={{ textAlign: 'center' }}>تخفيض الحجم التدريبي لتجديد الجهاز العصبي والمفاصل والأوتار.</td>
               </tr>
             </tbody>

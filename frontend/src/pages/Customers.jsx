@@ -21,6 +21,7 @@ import FlexibleRenewalModal from '../components/modals/FlexibleRenewalModal';
 import NewClientQuickModal from '../components/modals/NewClientQuickModal';
 import { ClientCodeBadge, ClientPackageBadge, getClientTier } from '../utils/tierBadgeHelper';
 import { arabicSearchMatch } from '../utils/searchUtils';
+import { resolveCardioSessionsLabel } from '../utils/clientCardioLabel';
 import { extractClientFastingProfile } from '../utils/seasonalFastingRadar';
 import ClientSlideOverDrawer from '../components/customers/ClientSlideOverDrawer';
 import { TableSearch } from '@/shared/components/table-search';
@@ -953,37 +954,27 @@ export default function Customers() {
                           </div>
                         </td>
 
-                        {/* 6. Cardio */}
+                        {/* 6. Cardio — one shared label with the drawer (B26-B K9):
+                            sessions, steps only, no cardio, or no plan yet — never "pending". */}
                         <td style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                          {client.plan_summary?.cardioSessions > 0 ? (
-                            <span style={{
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              color: '#175CD3',
-                              background: '#EFF8FF',
-                              border: '1px solid #B2DDFF',
-                              padding: '2px 7px',
-                              borderRadius: '9999px',
-                              display: 'inline-block',
-                              whiteSpace: 'nowrap'
-                            }}>
-                              {client.plan_summary.cardioSessions} جلسات / أسبوع
-                            </span>
-                          ) : (
-                            <span style={{
-                              fontSize: '10px',
-                              fontWeight: 600,
-                              color: '#667085',
-                              background: '#F8FAFC',
-                              border: '1px solid #E2E8F0',
-                              padding: '2px 7px',
-                              borderRadius: '9999px',
-                              display: 'inline-block',
-                              whiteSpace: 'nowrap'
-                            }}>
-                              0 جلسات (مُعلق)
-                            </span>
-                          )}
+                          <span style={{
+                            fontSize: client.plan_summary?.cardioSessions > 0 ? '11px' : '10px',
+                            fontWeight: client.plan_summary?.cardioSessions > 0 ? 700 : 600,
+                            color: client.plan_summary?.cardioSessions > 0 ? '#175CD3' : '#667085',
+                            background: client.plan_summary?.cardioSessions > 0 ? '#EFF8FF' : '#F8FAFC',
+                            border: client.plan_summary?.cardioSessions > 0 ? '1px solid #B2DDFF' : '1px solid #E2E8F0',
+                            padding: '2px 7px',
+                            borderRadius: '9999px',
+                            display: 'inline-block',
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {resolveCardioSessionsLabel({
+                              sessions: client.plan_summary?.cardioSessions,
+                              stepsTarget: client.plan_summary?.cardioStepsTarget,
+                              strategy: client.plan_summary?.cardioStrategy,
+                              hasPlan: client.plan_summary?.cardioHasPlan,
+                            })}
+                          </span>
                         </td>
 
                         {/* 7. Subscription Tier & Expiration Badge */}

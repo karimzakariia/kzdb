@@ -452,7 +452,18 @@ export function useCoachEditorData() {
       client_profile: clientProfile ? { ...clientProfile, hiit_banned: master.cardio_program?.clinical_guardrails?.hiit_banned === true } : null,
       nutrition: resolvedNutrition,
       training: resolvedTraining,
-      cardio: resolvedCardio
+      cardio: resolvedCardio,
+      // B26-B: the master v2 programs ride through the editor untouched.
+      // The flat training/cardio/nutrition views above are BUILT from them,
+      // but the save sends the whole editor object as program_data — so
+      // dropping them here deleted rest_days, the cardio prescription and
+      // the culinary meals from every plan a coach opened and saved. The
+      // sync handlers already merge edits back into these objects when
+      // they are present (sessions/weeks), so passing them through keeps
+      // the plan's own data alive instead of inventing it again on load.
+      training_program: master.training_program || null,
+      cardio_program: master.cardio_program || null,
+      nutrition_program: master.nutrition_program || null
     };
   };
 

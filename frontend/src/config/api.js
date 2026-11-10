@@ -27,7 +27,18 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       }
 
       // Inject Authorization Header
-      const token = localStorage.getItem('token') || localStorage.getItem('kz_client_token');
+      // B26-B (K8): the shared `token` key holds whoever logged in last.
+      // While the browser sits on a /client page the client token is the
+      // right identity — after a coach preview the shared key holds the
+      // coach while kz_client_token still holds the client. Coach pages
+      // keep preferring the shared key.
+      const isClientPath = (typeof window !== 'undefined'
+        && typeof window.location?.pathname === 'string'
+        && window.location.pathname.startsWith('/client'))
+        || (typeof resource === 'string' && resource.startsWith('/client'));
+      const token = isClientPath
+        ? (localStorage.getItem('kz_client_token') || localStorage.getItem('token'))
+        : (localStorage.getItem('token') || localStorage.getItem('kz_client_token'));
       if (token) {
         config = config || {};
         config.headers = config.headers || {};

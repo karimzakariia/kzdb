@@ -52,7 +52,7 @@ export default function ClientInteractiveApp() {
   const [freeGuideTab, setFreeGuideTab] = useState('DRINKS');
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
-  const [_activeScenario, setActiveScenario] = useState(null);
+  const [activeScenario, setActiveScenario] = useState(null);
   const [exerciseSwapTarget, setExerciseSwapTarget] = useState(null);
   const [activeVideoExercise, setActiveVideoExercise] = useState(null);
 
@@ -92,6 +92,7 @@ export default function ClientInteractiveApp() {
     prehabCompleted,
     setPrehabCompleted,
     cardioPrescription,
+    clientStepsTarget,
     cardioAdvisories,
     progression,
     isDeloadActive,
@@ -258,8 +259,9 @@ export default function ClientInteractiveApp() {
                 clientData={clientData}
                 setEmergencyModalOpen={setEmergencyModalOpen}
                 setPdfModalOpen={setPdfModalOpen}
-                dailyStepsTarget={cardioPrescription?.daily_steps_target ?? null}
+                dailyStepsTarget={clientStepsTarget ?? cardioPrescription?.daily_steps_target ?? null}
                 weightKg={clientProgram?.client?.weight_kg ?? null}
+                activeScenario={activeScenario} setActiveScenario={setActiveScenario}
               />
             ) : (
               <PendingPlanNotice
@@ -329,6 +331,7 @@ export default function ClientInteractiveApp() {
           onClose={() => setEmergencyModalOpen(false)}
           setActiveScenario={setActiveScenario}
           setMeals={setMeals}
+          targetMacros={targetMacros}
         />
 
         {/* Exercise Video Modal for Client Workout */}

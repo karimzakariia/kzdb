@@ -15,6 +15,50 @@ import {
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { decryptMedicalData } from "../../utils/crypto.js";
 
+// B26-B (K9): the customers list's cardio number, from the published plan.
+//
+// The old derivation chained `??` and stopped at the engine's 0: the
+// engine prescribes NO_ADDITIONAL_CARDIO (0 sessions) for a fat-loss
+// client whose steps do the work, but the editor-saved flat cardio says
+// 3 sessions a week — and 0 always won, so the list showed a client
+// whose published plan has cardio as "0 sessions (pending)". Here a 0 is
+// not a prescription, it is the absence of one: the first POSITIVE value
+// wins (prescription first, then the weekly schedule, then the editor's
+// flat cardio), and a plan that really prescribes nothing keeps 0. No
+// plan at all keeps the old 3-session default.
+function firstPositive(...values) {
+  for (const v of values) {
+    const n = typeof v === 'number' ? v : Number(v);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return null;
+}
+
+export function resolveClientCardioSummary(programData) {
+  const plan = programData || null;
+  if (!plan) return { sessions: 3, stepsTarget: null, strategy: null, hasPlan: false };
+  const prescription = plan.cardio_program?.prescription || {};
+  const scheduleSessions = plan.cardio_program?.weekly_schedule?.sessions;
+  const flat = plan.cardio || {};
+  const sessions = firstPositive(
+    prescription.recommended_sessions,
+    Array.isArray(prescription.sessions) ? prescription.sessions.length : null,
+    Array.isArray(scheduleSessions) ? scheduleSessions.length : null,
+    flat.weekly_sessions,
+    flat.frequency_per_week
+  ) ?? 0;
+  const stepsTarget = firstPositive(
+    prescription.daily_step_target,
+    flat.neat_target_steps,
+    flat.daily_step_target
+  );
+  const strategy = plan.cardio_program?.plan_specification?.strategy
+    || prescription.strategy
+    || flat.strategy
+    || null;
+  return { sessions, stepsTarget, strategy, hasPlan: true };
+}
+
 export const addClient = async (req, res) => {
   try {
     const { phone_number, full_name, subscription_package = 'ELITE_3_PLUS_1', subscription_price, payment_method = 'INSTAPAY' } = req.body;
@@ -179,12 +223,10 @@ export const getClients = async (req, res) => {
 
       const nutritionFat = activeProg?.nutrition_program?.targets?.fat_g || 60;
 
-      // 5. Cardio prescription
-      const cardioSessions = activeProg?.cardio_program?.prescription?.recommended_sessions ??
-                             activeProg?.cardio_program?.prescription?.sessions?.length ??
-                             activeProg?.cardio_program?.weekly_schedule?.sessions?.length ??
-                             activeProg?.cardio?.frequency_per_week ??
-                             (activeProg ? 0 : 3);
+      // 5. Cardio prescription — first positive value wins (see
+      // resolveClientCardioSummary above); a 0 never blocks a real number.
+      const cardioSummary = resolveClientCardioSummary(activeProg);
+      const cardioSessions = cardioSummary.sessions;
 
       // 6. Fitness Goal
       const rawGoal = c.goal || intakeAns?.primary_goal || activeProg?.client_profile?.goal || 'FAT_LOSS';
@@ -274,6 +316,9 @@ export const getClients = async (req, res) => {
           nutritionCarbs,
           nutritionFat,
           cardioSessions,
+          cardioStepsTarget: cardioSummary.stepsTarget,
+          cardioStrategy: cardioSummary.strategy,
+          cardioHasPlan: Boolean(activeProg),
           cleanGoal,
           hasMedical
         }

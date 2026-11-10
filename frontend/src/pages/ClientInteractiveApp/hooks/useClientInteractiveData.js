@@ -159,6 +159,11 @@ export function useClientInteractiveData() {
   const [prehabCompleted, setPrehabCompleted] = useState(false);
   // P0-A14: no hardcoded cardio prescription — null hides the section until a real one is wired.
   const [cardioPrescription, setCardioPrescription] = useState(null);
+  // B26-B (C12): the client's daily step target, separate from the session
+  // card above. Steps are the client's daily movement goal whatever the
+  // strategy — NO_ADDITIONAL_CARDIO still prescribes steps, so the number
+  // must not be gated by the session card's strategy filter.
+  const [clientStepsTarget, setClientStepsTarget] = useState(null);
 
   // 6. Autoregulation & Workout Session State
   // B26-A (P3): null until the client picks a readiness — the old
@@ -195,6 +200,7 @@ export function useClientInteractiveData() {
     if (data.has_program === false || (approvalStatus && approvalStatus !== 'APPROVED' && approvalStatus !== 'PUBLISHED')) {
       setClientProgram(null);
       setCardioPrescription(null);
+      setClientStepsTarget(null);
     }
     // P0-A4: store the server-reported clinical lockout so the app can show
     // the lockout screen instead of plan content. Only an object-shaped
@@ -308,6 +314,16 @@ export function useClientInteractiveData() {
       } else {
         setCardioPrescription(null);
       }
+      // B26-B (C12): the step target passes through regardless of the
+      // strategy — the served card's number first, else its NEAT band
+      // string, else the engine prescription's own number. Nothing here
+      // is a default: a plan with no step data still shows "غير محدد".
+      setClientStepsTarget(
+        servedCardio?.daily_steps_target
+        ?? servedCardio?.neat_target?.range_display
+        ?? data.master_program?.cardio_program?.prescription?.daily_step_target
+        ?? null
+      );
 
       const serverVersion = computeProgramVersionKey(data);
       const cachedVersion = localStorage.getItem(`kz_prog_ver_${rawCode}`);
@@ -946,6 +962,7 @@ export function useClientInteractiveData() {
     setPrehabCompleted,
     cardioPrescription,
     cardioAdvisories,
-    setCardioPrescription
+    setCardioPrescription,
+    clientStepsTarget
   };
 }

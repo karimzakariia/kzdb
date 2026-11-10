@@ -24,6 +24,7 @@ import { API_BASE } from '../../config/api';
 import { ClientPackageBadge } from '../../utils/tierBadgeHelper';
 import { extractClientFastingProfile } from '../../utils/seasonalFastingRadar';
 import { calculateClientRetentionHealth } from '../../utils/clientRetentionRadarEngine';
+import { resolveCardioSessionsLabel } from '../../utils/clientCardioLabel';
 
 export default function ClientSlideOverDrawer({
   isOpen,
@@ -888,10 +889,19 @@ export default function ClientSlideOverDrawer({
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '9999px', padding: '10px' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 600, display: 'block' }}>الكارديو المخصص:</span>
                 <strong style={{ fontSize: '12px', color: client.plan_summary?.cardioSessions > 0 ? '#175CD3' : '#64748B', display: 'block', marginTop: '2px' }}>
-                  {client.plan_summary?.cardioSessions > 0 ? `${client.plan_summary.cardioSessions} جلسات / أسبوع` : '0 جلسات (مُعلق)'}
+                  {resolveCardioSessionsLabel({
+                    sessions: client.plan_summary?.cardioSessions,
+                    stepsTarget: client.plan_summary?.cardioStepsTarget,
+                    strategy: client.plan_summary?.cardioStrategy,
+                    hasPlan: client.plan_summary?.cardioHasPlan,
+                  })}
                 </strong>
                 <span style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 500 }}>
-                  {client.plan_summary?.cardioSessions > 0 ? 'Zone 2 منخفض الشدة' : 'حماية وقائية معتمدة'}
+                  {client.plan_summary?.cardioSessions > 0
+                    ? 'Zone 2 منخفض الشدة'
+                    : (client.plan_summary?.cardioStepsTarget
+                      ? `هدف ${Number(client.plan_summary.cardioStepsTarget).toLocaleString()} خطوة يومياً`
+                      : 'حماية وقائية معتمدة')}
                 </span>
               </div>
 

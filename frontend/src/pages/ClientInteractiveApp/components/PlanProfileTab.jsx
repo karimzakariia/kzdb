@@ -23,6 +23,15 @@ function formatPackageName(pkg) {
   return pkg;
 }
 
+// B26-B (P12): the label of an activated emergency mode, from the
+// adaptation the modal computed. Dining-out and rest-swap never set an
+// active scenario — they act immediately — so they have no banner.
+const ACTIVE_SCENARIO_LABEL_AR = {
+  TRAVEL_MODE: 'وضع السفر مفعّل',
+  SICKNESS_RECOVERY_MODE: 'وضع المرض والاستشفاء مفعّل',
+  HIGH_STRESS_EXAM_MODE: 'وضع الضغط العالي مفعّل',
+};
+
 export default function PlanProfileTab({
   clientData,
   setEmergencyModalOpen,
@@ -30,7 +39,9 @@ export default function PlanProfileTab({
   // P1-B11: derived values passed in by the app shell. Both are optional:
   // missing means "غير محدد", never a fixed number.
   dailyStepsTarget = null,
-  weightKg = null
+  weightKg = null,
+  activeScenario = null,
+  setActiveScenario = null
 }) {
   const navigate = useNavigate();
 
@@ -38,10 +49,53 @@ export default function PlanProfileTab({
 
   const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
   const caffeineCutoff = getCaffeineCutoffTime(clientData?.sleep_schedule?.bedtime_hour || clientData?.bedtime_hour || '23:00');
+  const activeScenarioCalories = activeScenario?.nutrition_adjustment?.target_calories;
+  const activeScenarioRationale = activeScenario?.nutrition_adjustment?.rationale_ar;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      
+
+      {/* B26-B (P12): the activated emergency mode stays visible on the plan
+          tab until the client clears it — before, the mode was stored and
+          shown nowhere, so activating it changed nothing on screen. */}
+      {activeScenario && (
+        <div
+          style={{
+            background: '#FFFBEB',
+            border: '1px solid #FDE68A',
+            borderRight: '4px solid #F59E0B',
+            borderRadius: '12px',
+            padding: '12px 14px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '4px'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+            <strong style={{ fontSize: '0.85rem', color: '#92400E' }}>
+              {ACTIVE_SCENARIO_LABEL_AR[activeScenario.scenario_applied] || 'وضع طارئ مفعّل'}
+            </strong>
+            {typeof setActiveScenario === 'function' && (
+              <button
+                type="button"
+                onClick={() => setActiveScenario(null)}
+                style={{ background: 'transparent', border: 'none', color: '#B45309', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', padding: '2px 4px' }}
+              >
+                إلغاء الوضع
+              </button>
+            )}
+          </div>
+          {activeScenarioCalories ? (
+            <span style={{ fontSize: '0.76rem', color: '#78350F' }}>
+              سعرات اليوم المعدّلة: {Number(activeScenarioCalories).toLocaleString()} سعرة
+            </span>
+          ) : null}
+          {activeScenarioRationale ? (
+            <span style={{ fontSize: '0.72rem', color: '#92400E', lineHeight: 1.5 }}>{activeScenarioRationale}</span>
+          ) : null}
+        </div>
+      )}
+
       {/* 1. Subscription & Account Card */}
       <div 
         style={{

@@ -1,5 +1,6 @@
 import React from 'react';
 import { RotateCcw } from 'lucide-react';
+import { restoreCoachSession } from '../../../utils/coachSession';
 
 function formatPackageName(pkg) {
   if (!pkg) return 'باقة التدريب المخصص';
@@ -19,6 +20,16 @@ export default function ClientHeader({
   handleTriggerSync
 }) {
   if (!clientData) return null;
+
+  // B26-B (K8): this client view was opened by a coach previewing the
+  // client — the preserved coach session (z_coach_user) is the way back.
+  // A real client never has that key, so they never see the button.
+  const hasCoachSession = typeof window !== 'undefined'
+    && Boolean(localStorage.getItem('z_coach_user'));
+  const handleBackToCoach = () => {
+    restoreCoachSession(localStorage);
+    window.location.href = '/';
+  };
 
   return (
     <>
@@ -128,6 +139,28 @@ export default function ClientHeader({
 
           {/* Sync Status Badge & Action */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+            {hasCoachSession && (
+              <button
+                type="button"
+                onClick={handleBackToCoach}
+                style={{
+                  background: '#F1F5F9',
+                  color: '#0369A1',
+                  border: '1px solid #BAE6FD',
+                  borderRadius: '6px',
+                  padding: '3px 7px',
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px'
+                }}
+                title="الرجوع إلى لوحة الكوتش"
+              >
+                <span>رجوع للكوتش</span>
+              </button>
+            )}
             <div
               style={{
                 display: 'inline-flex',
