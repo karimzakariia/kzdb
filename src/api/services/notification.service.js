@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { Notification, DeviceToken, User } from "../models/index.js";
+import { normalizeClientCode } from "../utils/normalizeClientCode.js";
 import { canAccessClientNotifications } from "../../notifications/notification-access.js";
 import { mapLegacyNotificationRow } from "../../notifications/notification-access.js";
 import { buildDeliveryReport, sendPushToDevices } from "../../notifications/push-provider.js";
@@ -37,7 +38,9 @@ export const loadRequesterIdentity = async (userId) => {
  * Throws when no user matches, so senders never store orphan rows.
  */
 const resolveInboxUser = async (clientCode) => {
-  const cleanCode = String(clientCode).trim();
+  // B26-A (P2/P4): a display-prefixed address ("#1002") must resolve to
+  // the stored code ("1002"), or the sender stores an orphan row.
+  const cleanCode = normalizeClientCode(clientCode);
   let user = await User.findOne({ where: { client_code: cleanCode }, attributes: ["id", "client_code"] });
   if (!user && /^\d+$/.test(cleanCode)) {
     user = await User.findByPk(parseInt(cleanCode, 10), { attributes: ["id", "client_code"] });
@@ -53,7 +56,9 @@ const resolveInboxUser = async (clientCode) => {
  * never answered with a wildcard.
  */
 export const registerSseClient = (clientCode, res, allowedOrigin = null) => {
-  const cleanCode = String(clientCode).trim();
+  // B26-A (P2/P4): the SSE key must be the canonical code, or a stream
+  // opened as "#1002" never receives broadcasts stored under "1002".
+  const cleanCode = normalizeClientCode(clientCode);
   const headers = {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache",
@@ -133,7 +138,9 @@ export const deliverNotification = async ({ clientCode, title, body, payload = {
 export const sendSelfHostedNotification = (args) => deliverNotification(args);
 
 export const getClientNotifications = async (clientCode) => {
-  const cleanCode = String(clientCode).trim();
+  // B26-A (P2/P4): inbox rows are stored under the canonical code; a
+  // display-prefixed lookup ("#1002") must find them, not return empty.
+  const cleanCode = normalizeClientCode(clientCode);
   const rows = await Notification.findAll({
     where: { client_code: cleanCode },
     order: [["created_at", "DESC"], ["id", "DESC"]],
@@ -143,7 +150,7 @@ export const getClientNotifications = async (clientCode) => {
 };
 
 export const markNotificationsAsRead = async (clientCode, notificationId = null) => {
-  const cleanCode = String(clientCode).trim();
+  const cleanCode = normalizeClientCode(clientCode);
   const where = { client_code: cleanCode, is_read: false };
   if (notificationId !== undefined && notificationId !== null) where.id = notificationId;
   const [updatedCount] = await Notification.update({ is_read: true }, { where });

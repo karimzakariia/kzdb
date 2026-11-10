@@ -91,7 +91,14 @@ test('Red Team Item 5: Culinary Meals Ingredient Portion Rebalancing on Calorie 
     // to land the same 337 g target. Measured on the batch-10 branch:
     // 20 g exactly; the merged food still lands on its target (338 g
     // served vs 337 g target, +1 g), so the guard invariant is unchanged.
-    assert.ok(Math.abs((origCarbs - newCarbs) - 20) <= 2, `Carb reduction should be approximately 20g, got ${origCarbs - newCarbs}g`);
+    // Batch 26-A (P5-C8): the generation-time reconciliation closes the
+    // base plate toward its headline (362 g served vs a 367 g headline,
+    // was 358 g on the batch-10 branch), so the merge cuts 24 g — not
+    // 20 g — to land the same 337 g target. Measured on the batch-26
+    // branch: 24 g exactly; the merged food still lands on its target
+    // (338 g served vs 337 g target, +1 g) and the kcal landing is
+    // unchanged (+14), so the guard invariant is unchanged.
+    assert.ok(Math.abs((origCarbs - newCarbs) - 24) <= 2, `Carb reduction should be approximately 24g, got ${origCarbs - newCarbs}g`);
 
     // 3. Basmati rice portion must decrease
     const adaptedRice = adaptedMeals[1].items.find(it => it.food_code === 'BASMATI_RICE');

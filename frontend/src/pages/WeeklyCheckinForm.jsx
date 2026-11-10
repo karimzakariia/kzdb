@@ -50,7 +50,7 @@ export default function WeeklyCheckinForm() {
   const coachConfig = useMemo(() => getStoredCoachConfig(), []);
   const coachWhatsApp = useMemo(() => formatWhatsAppPhone(coachConfig?.whatsappNumber || coachConfig?.supportWhatsapp || '201001060503'), [coachConfig]);
   const lastKnownWeight = useMemo(() => {
-    return searchParams.get('last_weight') || searchParams.get('previous_weight') || localStorage.getItem('kz_last_weight') || '84.2';
+    return searchParams.get('last_weight') || searchParams.get('previous_weight') || localStorage.getItem('kz_last_weight') || null;
   }, [searchParams]);
 
   const [formData, setFormData] = useState({
@@ -58,9 +58,11 @@ export default function WeeklyCheckinForm() {
     // Optional: 7 morning weigh-ins and average daily calories feed the adaptive TDEE engine.
     daily_weights: ['', '', '', '', '', '', ''],
     // Joint pain this week (feeds the injury flag and the early-deload recommendation).
-    has_joint_pain: false,
-    exertional_chest_pain: false,
-    syncope: false,
+    // B26-A (P3): safety answers start null (unanswered) and submit
+    // requires them — a missing answer is never read as "No".
+    has_joint_pain: null,
+    exertional_chest_pain: null,
+    syncope: null,
     pain_area: '',
     // P0-A12: no default level. A slider sitting at 3 reported pain that
     // no layer acted on (flag threshold is 4) and sailed through GREEN.
@@ -75,7 +77,9 @@ export default function WeeklyCheckinForm() {
     // the report goes out with null and the server maps it to coach
     // review, never GREEN.
     nutrition_adherence_percent: null,
-    workouts_completed: 4,
+    // B26-A (P3): null = not chosen. The old default 4 reported four
+    // sessions the client never did.
+    workouts_completed: null,
     // Gap #19 (Batch 1, P0-A12 pattern): no default levels. Sliders
     // sitting at 7/7/5 reported biofeedback the client never chose, and
     // the server read it as a real "good week". null means "not chosen":
@@ -87,16 +91,20 @@ export default function WeeklyCheckinForm() {
       hungerLevel: null
     },
     client_notes: '',
-    fasting_transition: 'MAINTAIN_BASELINE',
+    // B26-A (P3): null = not chosen; the server ignores it when absent.
+    fasting_transition: null,
     // Retrospective deep check-in fields
-    lifestyle_variance: 'NORMAL_WORK',
-    bowel_regularity: 'REGULAR',
-    sleep_stress_composite: 3,
-    menstrual_phase: 'NOT_APPLICABLE',
+    // B26-A (P3): all null = not chosen. The old defaults
+    // (NORMAL_WORK / REGULAR / 3 / NOT_APPLICABLE / no travel /
+    // gym available / 4 days) described a week the client never had.
+    lifestyle_variance: null,
+    bowel_regularity: null,
+    sleep_stress_composite: null,
+    menstrual_phase: null,
     // Prospective forward-looking preview fields
-    next_week_travel: false,
-    next_week_gym_available: true,
-    next_week_realistic_days: 4,
+    next_week_travel: null,
+    next_week_gym_available: null,
+    next_week_realistic_days: null,
     next_week_notes: ''
   });
 
@@ -177,6 +185,14 @@ export default function WeeklyCheckinForm() {
         return;
       }
 
+      // B26-A (P3): the three safety questions start unanswered (null)
+      // and must be answered — a missing answer is never read as "No".
+      if (formData.has_joint_pain == null || formData.exertional_chest_pain == null || formData.syncope == null) {
+        setError('يرجى الإجابة على أسئلة السلامة (ألم المفاصل، ألم الصدر مع المجهود، الإغماء) قبل إرسال التقييم');
+        setIsSubmitting(false);
+        return;
+      }
+
       // Numeric validation for optional waist circumference (Cm)
       if (formData.waist_circumference_cm) {
         const cleanWaist = cleanArabicNumStr(formData.waist_circumference_cm);
@@ -212,7 +228,13 @@ export default function WeeklyCheckinForm() {
         }
       }
 
-      // Workouts completed validation
+      // Workouts completed validation — null means "not chosen"
+      // (Number(null) is 0, which would have passed as zero sessions).
+      if (formData.workouts_completed == null || formData.workouts_completed === '') {
+        setError('يرجى إدخال عدد التمارين التي أكملتها هذا الأسبوع قبل إرسال التقييم');
+        setIsSubmitting(false);
+        return;
+      }
       const parsedWorkouts = Number(formData.workouts_completed);
       if (isNaN(parsedWorkouts) || parsedWorkouts < 0 || parsedWorkouts > 14) {
         setError('عدد التمارين المكتملة يجب أن يكون بين 0 و 14 تمريناً في الأسبوع');
@@ -257,7 +279,7 @@ export default function WeeklyCheckinForm() {
         ...(formData.average_daily_calories ? { average_daily_calories: Number(cleanArabicNumStr(formData.average_daily_calories)) } : {}),
         waist_circumference_cm: formData.waist_circumference_cm ? Number(cleanArabicNumStr(formData.waist_circumference_cm)) : null,
         nutrition_adherence_percent: biofeedbackOrNull(formData.nutrition_adherence_percent),
-        workouts_completed: Number(formData.workouts_completed),
+        workouts_completed: formData.workouts_completed == null ? null : Number(formData.workouts_completed),
         // The sliders below are 1-10; the server converts them to the engine's 1-5 scale.
         biofeedback_scale: 10,
         biofeedback: {
@@ -271,19 +293,19 @@ export default function WeeklyCheckinForm() {
         pain_reports: formData.has_joint_pain && formData.pain_area
           ? [{ area: formData.pain_area, body_part: PAIN_AREAS.find((a) => a.id === formData.pain_area)?.label || formData.pain_area, ...(formData.pain_level === null || formData.pain_level === undefined ? {} : { pain_level: Number(formData.pain_level) }) }]
           : [],
-        exertional_chest_pain: Boolean(formData.exertional_chest_pain),
-        syncope: Boolean(formData.syncope),
+        exertional_chest_pain: formData.exertional_chest_pain == null ? null : Boolean(formData.exertional_chest_pain),
+        syncope: formData.syncope == null ? null : Boolean(formData.syncope),
         client_notes: formData.client_notes,
         fasting_transition: formData.fasting_transition,
         photos: photosPayload,
         // Retrospective deep check-in fields
         lifestyle_variance: formData.lifestyle_variance,
         bowel_regularity: formData.bowel_regularity,
-        sleep_stress_composite: Number(formData.sleep_stress_composite),
+        sleep_stress_composite: formData.sleep_stress_composite == null ? null : Number(formData.sleep_stress_composite),
         menstrual_phase: formData.menstrual_phase,
         // Prospective forward-looking preview fields
-        next_week_travel: Boolean(formData.next_week_travel),
-        next_week_gym_available: Boolean(formData.next_week_gym_available),
+        next_week_travel: formData.next_week_travel == null ? null : Boolean(formData.next_week_travel),
+        next_week_gym_available: formData.next_week_gym_available == null ? null : Boolean(formData.next_week_gym_available),
         next_week_realistic_days: formData.next_week_realistic_days ? Number(formData.next_week_realistic_days) : null,
         next_week_notes: formData.next_week_notes
       };
@@ -291,7 +313,10 @@ export default function WeeklyCheckinForm() {
       // P0-A1: check-in submission requires login. Attach the stored session
       // token (client login stores `token`/`kz_client_token`, staff sessions
       // use `z_auth_token`); without it the server answers 401.
-      const submitToken = localStorage.getItem('token') || localStorage.getItem('kz_client_token') || localStorage.getItem('z_auth_token');
+      // B26-A (P2): the client-only token first. 'token' is a shared key
+      // written by both client and coach logins; on a device where the
+      // coach signed in too, it may still hold the coach session.
+      const submitToken = localStorage.getItem('kz_client_token') || localStorage.getItem('token') || localStorage.getItem('z_auth_token');
       const res = await fetch(`${API_BASE}/api/v1/checkin`, {
         method: 'POST',
         headers: {
@@ -312,7 +337,16 @@ export default function WeeklyCheckinForm() {
           return;
         }
         if (res.status === 403) {
-          setError('هذه المتابعة باسم عميل آخر، ولا يمكن إرسالها من حسابك. تأكد من الكود الخاص بك ثم أعد المحاولة.');
+          // B26-A (P2): show the server's real reason. A schedule refusal
+          // (window not open / expired) is NOT an ownership problem — the
+          // old fixed message blamed the wrong client for it. The fixed
+          // message shows only for the ownership code.
+          if (data?.code === 'CHECKIN_WRONG_OWNER') {
+            setError('هذه المتابعة باسم عميل آخر، ولا يمكن إرسالها من حسابك. تأكد من الكود الخاص بك ثم أعد المحاولة.');
+            return;
+          }
+          const dueDate = data?.schedule?.scheduled_due_date;
+          setError((data?.error || 'تعذر إرسال المتابعة الآن.') + (dueDate ? ` (موعد المتابعة: ${dueDate})` : ''));
           return;
         }
         const errorMsg = data?.error === 'Client not found'
@@ -516,9 +550,11 @@ export default function WeeklyCheckinForm() {
                   />
                   <span style={{ position: 'absolute', left: '14px', fontSize: '12px', color: '#94A3B8', fontWeight: 700 }}>كجم</span>
                 </div>
-                <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '6px', fontWeight: 600 }}>
-                  آخر وزن سجلته: {lastKnownWeight} كجم
-                </div>
+                {lastKnownWeight ? (
+                  <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '6px', fontWeight: 600 }}>
+                    آخر وزن سجلته: {lastKnownWeight} كجم
+                  </div>
+                ) : null}
               </div>
 
               {/* Waist */}
@@ -1049,7 +1085,7 @@ export default function WeeklyCheckinForm() {
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
                   <span style={{ color: '#0F172A' }}>مؤشر الاستشفاء والضغط التراكمي (1 = إجهاد شديد، 5 = استشفاء ممتاز)</span>
-                  <strong style={{ color: '#6366F1', fontFamily: 'JetBrains Mono' }}>{formData.sleep_stress_composite} / 5</strong>
+                  <strong style={{ color: '#6366F1', fontFamily: 'JetBrains Mono' }}>{formData.sleep_stress_composite ?? '—'} / 5</strong>
                 </div>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   {[
@@ -1139,9 +1175,9 @@ export default function WeeklyCheckinForm() {
                         fontSize: '11.5px',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        background: formData.next_week_travel ? '#0F172A' : '#FFFFFF',
-                        color: formData.next_week_travel ? '#FFFFFF' : '#475569',
-                        border: formData.next_week_travel ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                        background: formData.next_week_travel === true ? '#0F172A' : '#FFFFFF',
+                        color: formData.next_week_travel === true ? '#FFFFFF' : '#475569',
+                        border: formData.next_week_travel === true ? '1px solid #0F172A' : '1px solid #CBD5E1',
                         transition: 'all 0.15s ease'
                       }}
                     >
@@ -1156,9 +1192,9 @@ export default function WeeklyCheckinForm() {
                         fontSize: '11.5px',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        background: !formData.next_week_travel ? '#0F172A' : '#FFFFFF',
-                        color: !formData.next_week_travel ? '#FFFFFF' : '#475569',
-                        border: !formData.next_week_travel ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                        background: formData.next_week_travel === false ? '#0F172A' : '#FFFFFF',
+                        color: formData.next_week_travel === false ? '#FFFFFF' : '#475569',
+                        border: formData.next_week_travel === false ? '1px solid #0F172A' : '1px solid #CBD5E1',
                         transition: 'all 0.15s ease'
                       }}
                     >
@@ -1182,9 +1218,9 @@ export default function WeeklyCheckinForm() {
                         fontSize: '11.5px',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        background: formData.next_week_gym_available ? '#0F172A' : '#FFFFFF',
-                        color: formData.next_week_gym_available ? '#FFFFFF' : '#475569',
-                        border: formData.next_week_gym_available ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                        background: formData.next_week_gym_available === true ? '#0F172A' : '#FFFFFF',
+                        color: formData.next_week_gym_available === true ? '#FFFFFF' : '#475569',
+                        border: formData.next_week_gym_available === true ? '1px solid #0F172A' : '1px solid #CBD5E1',
                         transition: 'all 0.15s ease'
                       }}
                     >
@@ -1199,9 +1235,9 @@ export default function WeeklyCheckinForm() {
                         fontSize: '11.5px',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        background: !formData.next_week_gym_available ? '#0F172A' : '#FFFFFF',
-                        color: !formData.next_week_gym_available ? '#FFFFFF' : '#475569',
-                        border: !formData.next_week_gym_available ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                        background: formData.next_week_gym_available === false ? '#0F172A' : '#FFFFFF',
+                        color: formData.next_week_gym_available === false ? '#FFFFFF' : '#475569',
+                        border: formData.next_week_gym_available === false ? '1px solid #0F172A' : '1px solid #CBD5E1',
                         transition: 'all 0.15s ease'
                       }}
                     >
@@ -1406,13 +1442,15 @@ export default function WeeklyCheckinForm() {
                   ألم مفصلي: {formData.pain_area}{formData.pain_level != null ? ` — شدة ${formData.pain_level}/10` : ' — الشدة غير محددة'}
                   {Number(formData.pain_level) >= 8 ? ' (شدة مرتفعة — سيُراجعها الكوتش أولاً قبل أي تمرين)' : ''}
                 </div>
-              ) : (
+              ) : formData.has_joint_pain === false ? (
                 <div style={{ color: '#0F172A' }}>لا يوجد ألم مفصلي مبلغ عنه.</div>
+              ) : (
+                <div style={{ color: '#64748B' }}>سؤال ألم المفاصل لم تتم الإجابة عليه بعد.</div>
               )}
               {formData.next_week_travel && (
                 <div style={{ color: '#0F172A' }}>سفر الأسبوع القادم: مبلغ عنه — ستُراجع الخطة وفقاً لذلك.</div>
               )}
-              {!formData.next_week_gym_available && (
+              {formData.next_week_gym_available === false && (
                 <div style={{ color: '#0F172A' }}>الجيم غير متاح الأسبوع القادم: مبلغ عنه — ستُراجع الخطة وفقاً لذلك.</div>
               )}
               {formData.next_week_realistic_days != null && (
@@ -1424,7 +1462,7 @@ export default function WeeklyCheckinForm() {
             {/* Actions Grid */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%', maxWidth: '400px', marginTop: '6px' }}>
               <a 
-                href={`https://wa.me/${coachWhatsApp}?text=${encodeURIComponent(`كابتن، قمت بإرسال تقييم المتابعة الأسبوعية.\nالوزن الحالي: ${formData.weight_kg} كجم\nالالتزام بالدايت: ${formData.nutrition_adherence_percent === null ? 'غير محدد' : `${formData.nutrition_adherence_percent}%`}\nجلسات التمرين: ${formData.workouts_completed} أيام`)}`}
+                href={`https://wa.me/${coachWhatsApp}?text=${encodeURIComponent(`كابتن، قمت بإرسال تقييم المتابعة الأسبوعية.\nالوزن الحالي: ${formData.weight_kg} كجم\nالالتزام بالدايت: ${formData.nutrition_adherence_percent === null ? 'غير محدد' : `${formData.nutrition_adherence_percent}%`}\nجلسات التمرين: ${formData.workouts_completed ?? 'غير محدد'} أيام`)}`}
                 target="_blank"
                 rel="noreferrer"
                 style={{

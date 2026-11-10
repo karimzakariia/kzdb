@@ -270,7 +270,11 @@ test("B10-3 end-to-end: C02 served fat is restored to target, kcal held (was 52.
 // waist 68, muscle gain, high NEAT, vegetarian via disliked foods, 4 meals,
 // commercial gym, 4 days/week, INTERMEDIATE, 11000 steps. Her day is +13 kcal
 // so reconcile never fires and her fat is OVER target (+3.4 g) — the control
-// case: the top-up must leave her exactly alone.
+// case: the top-up must leave her exactly alone. (B26-A P5-C8: the day-calorie
+// reconciliation still never fires for her, but the GENERATION macro
+// reconciliation does move her plate toward its protein/carb targets, inside
+// the +15 kcal cap — the control case is about the fat top-up, which still
+// leaves her alone because her fat stays over target.)
 const c13Plan = () => buildMasterEngineV2({
   intake: {
     gender: "female", age: "25", height_cm: "170", weight_kg: "61", waist_cm: "68",
@@ -309,6 +313,18 @@ test("B10-3 end-to-end: C13 is untouched (fat already over target, control case)
   // TOWARD target on protein, fat, and kcal, so the pin moves to the
   // measured values (pin-move rule). The top-up still leaves her alone:
   // fat stays over target, so no restore fires.
+  // B26-A (P5-C8, pin move by design): generation now closes the day's
+  // macro residuals with the merge solver, so her plate moves toward its
+  // protein/carb targets — protein 118.8 -> 120.0 (target 122), carbs
+  // 380 (target 385) — and the added food spends the kcal headroom up to
+  // the solver's target+15 cap: kcal 2592 -> 2608 (target 2594, +14),
+  // measured while the reconciler still scaled snacks.
+  // Round 2 snack guard: snack meals are restored byte-identical, so the
+  // day now closes on the mains only — kcal 2592 -> 2605 (target 2594,
+  // +11, still inside the target+15 cap of 2609 and the ±30 merge-guard
+  // tolerance). Fat is unchanged (65.2, still over target 63), so the
+  // top-up still leaves her alone and the control-case invariant holds;
+  // only the measured kcal pin moves.
   assert.ok(Math.abs(served.f - 65.2) < 0.5, `C13 served fat must stay 65.2: ${served.f}`);
-  assert.ok(Math.abs(served.kcal - 2592) <= 1, `C13 day kcal must stay 2592: ${served.kcal}`);
+  assert.ok(Math.abs(served.kcal - 2605) <= 1, `C13 day kcal must stay 2605: ${served.kcal}`);
 });

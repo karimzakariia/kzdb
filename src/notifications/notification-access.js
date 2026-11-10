@@ -2,6 +2,7 @@
 // Ownership rule (non-negotiable): a client-scoped notification endpoint serves
 // ONLY the owning client. ADMIN/COACH bypass applies ONLY on admin routes
 // (e.g. /history), never on client-scoped routes (stream, client read, mark-read).
+import { normalizeClientCode } from "../api/utils/normalizeClientCode.js";
 
 /**
  * Whether the requester may access notifications addressed to `requestedCode`.
@@ -11,9 +12,13 @@
  */
 export function canAccessClientNotifications(requester, requestedCode) {
   if (!requester || requestedCode === undefined || requestedCode === null) return false;
-  const wanted = String(requestedCode).trim();
+  // B26-A (P2/P4): codes are displayed with a leading '#' ("#1002") but
+  // stored without it ("1002"). Compare canonical codes on both sides so
+  // the owning client is not rejected for the display prefix, while any
+  // other code still fails closed.
+  const wanted = normalizeClientCode(requestedCode);
   if (!wanted) return false;
-  if (requester.clientCode && String(requester.clientCode).trim() === wanted) return true;
+  if (requester.clientCode && normalizeClientCode(requester.clientCode) === wanted) return true;
   if (requester.userId !== undefined && requester.userId !== null && String(requester.userId) === wanted) return true;
   return false;
 }
@@ -60,7 +65,7 @@ export function resolveSseOrigin(originHeader, hostHeader) {
 export function mapLegacyNotificationRow(row) {
   if (!row || typeof row !== "object") return null;
   const clientCode = row.client_code !== undefined && row.client_code !== null
-    ? String(row.client_code).trim()
+    ? normalizeClientCode(row.client_code)
     : "";
   const title = row.title !== undefined && row.title !== null ? String(row.title) : "";
   if (!clientCode || !title) return null;

@@ -398,7 +398,8 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
         conds.push({ conditionCode: String(s).toUpperCase(), stability: 'STABLE' });
       }
     });
-    // The intake form always pre-fills diabetes.type ('type2'), so only an explicit selection or insulin use counts.
+    // B26-A (P3): the intake form leaves diabetes.type empty until the
+    // client answers it, so only an explicit selection or insulin use counts.
     // Differentiate Type 1 and Insulin-Dependent Diabetes
     if (intake.medical_conditions?.diabetes?.type === 'type1') {
       if (!conds.some(c => c.conditionCode === 'TYPE_1_DIABETES')) {

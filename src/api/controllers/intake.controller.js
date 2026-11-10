@@ -436,7 +436,13 @@ export const submitPublicIntake = async (req, res) => {
         plan_approval_status: 'PENDING_COACH_REVIEW'
       });
     } else {
-      user.full_name = name;
+      // B26-A (P2): never overwrite a stored name with the "متدرب جديد"
+      // fallback. The intake form collects no name for an existing client,
+      // so the fallback used to erase the name the coach entered at
+      // creation ("عميل تجريبي" became "متدرب جديد"). Only a name the
+      // intake actually supplies replaces the stored one.
+      const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
+      if (suppliedName) user.full_name = suppliedName;
       if (cleanPhone && user.phone_number.startsWith('TEMP_')) {
         user.phone_number = cleanPhone;
       }

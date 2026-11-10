@@ -256,8 +256,8 @@ export function evaluateCheckin(submission) {
 
   // 5b. False Plateau Triad Detection (2 of 3 must be true)
   let falsePlateauScore = 0;
-  if (bowel_regularity !== "REGULAR") falsePlateauScore++;
-  if (sleep_stress_composite <= 2) falsePlateauScore++;
+  if (bowel_regularity != null && bowel_regularity !== "REGULAR") falsePlateauScore++;
+  if (typeof sleep_stress_composite === "number" && sleep_stress_composite <= 2) falsePlateauScore++;
   if (menstrual_phase === "LUTEAL" || menstrual_phase === "MENSTRUATION") falsePlateauScore++;
   const isFalsePlateau = falsePlateauScore >= 2;
 
@@ -387,8 +387,8 @@ export function evaluateCheckin(submission) {
     analysisStatus = CheckinAnalysisStatus.FALSE_PLATEAU_DETECTED;
     // No calorie adjustment — the stall is temporary fluid retention
     const triadReasons = [];
-    if (bowel_regularity !== "REGULAR") triadReasons.push("إمساك أو عدم انتظام حركة الأمعاء");
-    if (sleep_stress_composite <= 2) triadReasons.push("نوم سيئ أو توتر مرتفع");
+    if (bowel_regularity != null && bowel_regularity !== "REGULAR") triadReasons.push("إمساك أو عدم انتظام حركة الأمعاء");
+    if (typeof sleep_stress_composite === "number" && sleep_stress_composite <= 2) triadReasons.push("نوم سيئ أو توتر مرتفع");
     if (menstrual_phase === "LUTEAL" || menstrual_phase === "MENSTRUATION") triadReasons.push("المرحلة الهرمونية للدورة الشهرية");
     recommendationsAr.push(`الثبات على الميزان ناتج عن احتباس سوائل مؤقت بسبب: ${triadReasons.join(" + ")}. هذا ليس ثبات أيضي حقيقي. تُثبت السعرات تماماً ويُراقب الأسبوع القادم.`);
     recommendationsEn.push(`False plateau detected — weight stall is due to temporary fluid retention (${triadReasons.length} triad factors). Calories remain locked. Monitor next week.`);
@@ -495,6 +495,23 @@ export function evaluateCheckin(submission) {
     recommendationsEn.push("Weekly check-in was submitted without a nutrition adherence level; unknown adherence means no calorie adjustment can be computed — calories stay unchanged pending coach review.");
   }
 
+  // B26-A (P3): a safety question left unanswered is unknown, never
+  // "No". The check-in can never sail through GREEN without a cardiac
+  // screen, so it is forced to coach review here; triage maps the
+  // output flag to YELLOW.
+  const safetyWithoutAnswer =
+    submission.exertional_chest_pain === null ||
+    submission.syncope === null ||
+    submission.concerning_dizziness === null ||
+    submission.cardiac_symptoms?.exertional_chest_pain === null ||
+    submission.cardiac_symptoms?.syncope === null ||
+    submission.cardiac_symptoms?.concerning_dizziness === null;
+  if (safetyWithoutAnswer) {
+    requiresCoachReview = true;
+    recommendationsAr.push("تم الإبلاغ عن متابعة أسبوعية من غير الإجابة على أسئلة السلامة (ألم الصدر مع المجهود أو الإغماء أو الدوخة)؛ عدم الإجابة لا يعني عدم وجود أعراض، فالحالة تحتاج مراجعة الكوتش قبل أي تقدم أو تطبيق تلقائي.");
+    recommendationsEn.push("Weekly check-in was submitted without answering the safety questions (exertional chest pain, syncope, or dizziness); an unanswered safety question is not a \"No\" — coach review required before any progression or auto-apply.");
+  }
+
   // P1-B10: logged workouts cross-check the self-report. When the caller
   // counted real sessions for this week and the numbers disagree, the
   // contradiction goes to coach review — the evaluation must not quietly
@@ -530,6 +547,7 @@ export function evaluateCheckin(submission) {
     pain_without_level: painWithoutLevel,
     biofeedback_without_level: biofeedbackWithoutLevel,
     adherence_without_level: adherenceWithoutLevel,
+    safety_without_answer: safetyWithoutAnswer,
     workout_log_agreement: workoutLogAgreement ? Object.freeze(workoutLogAgreement) : null,
     recommendations_ar: Object.freeze(recommendationsAr),
     recommendations_en: Object.freeze(recommendationsEn),

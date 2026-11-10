@@ -189,6 +189,8 @@ function submitBody(client, weekNumber) {
     workouts_scheduled: 4,
     biofeedback: { sleep_hours: 7, energy_level: 7, hunger_level: 5, stress_level: 4, recovery_score: 7, sleep_quality: 7, digestion: "normal", soreness_level: 3, mood_score: 7 },
     pain_reports: [],
+    // B26-A (P3): the client form always sends the safety answers.
+    exertional_chest_pain: false, syncope: false, concerning_dizziness: false,
   };
 }
 

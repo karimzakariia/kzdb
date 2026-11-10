@@ -53,7 +53,10 @@ test("intake submit and draft save are refused without consent, before any user 
 
 test("the intake form puts the consent first and gates draft sync, navigation and submit on it", () => {
   const src = fs.readFileSync(path.join(ROOT, "frontend/src/pages/FullIntakeForm.jsx"), "utf8");
-  assert.match(src, /const DEFAULT_MASTER_INTAKE = \{\s*\/\/[^\n]*\n\s*health_data_consent: \{ accepted: false/);
+  // B26-A (P3): the template moved to FullIntakeForm.template.js and is
+  // EMPTY now (no pre-filled answers) — the consent block still leads it.
+  const template = fs.readFileSync(path.join(ROOT, "frontend/src/pages/FullIntakeForm.template.js"), "utf8");
+  assert.match(template, /export const EMPTY_MASTER_INTAKE = \{\s*\/\/[^\n]*\n\s*health_data_consent: \{ accepted: false/);
   assert.match(src, /if \(code !== 'guest' && consentGiven\)/);
   assert.match(src, /if \(step > 1 && !consentGiven\)/);
   assert.match(src, /const handleSubmit = async \(\) => \{\s*if \(!consentGiven\)/);

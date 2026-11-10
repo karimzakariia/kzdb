@@ -10,6 +10,7 @@
 
 import { CheckinSubmission, Program, User } from "../models/index.js";
 import { isValidLateWindowOverride } from "./checkinLateWindow.js";
+import { normalizeClientCode } from "../utils/normalizeClientCode.js";
 
 export const CADENCE_DAYS = Object.freeze({
   MAX: 7,
@@ -156,7 +157,7 @@ export function calculateCycleSchedule(activationDate, cycleSequence, cadenceDay
  * Server is the Single Source of Truth.
  */
 export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
-  const cleanId = String(userId).replace("#", "").trim();
+  const cleanId = normalizeClientCode(userId);
   let user = await User.findOne({ where: { client_code: cleanId } });
   if (!user && !Number.isNaN(Number(cleanId))) {
     user = await User.findByPk(parseInt(cleanId, 10));
@@ -220,11 +221,23 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
 
   // Calculate schedule for target cycle
   const currentSchedule = calculateCycleSchedule(activationDate, targetCycle, cadenceDays);
-  const opensAtMs = currentSchedule.windowOpensAt.getTime();
+  const activationMs = activationDate.getTime();
+  // B26-A (P2): the FIRST cycle opens at activation, not at its due date.
+  // The old rule opened cycle 1 at activation + cadence (7 days for MAX),
+  // so a client whose plan was published today could not send any check-in
+  // for a week — and the form mislabelled that refusal as "another
+  // client's check-in". The window still closes at the first due date +
+  // 72 h, and later cycles keep their due-date windows unchanged.
+  const hasCheckinInThisProgram = existingCheckins.some((c) => {
+    const createdMs = new Date(c.createdAt || c.created_at || 0).getTime();
+    return Number.isFinite(createdMs) && createdMs >= activationMs;
+  });
+  const isFirstCycleOpen = targetCycle === 1 && !hasCheckinInThisProgram;
+  const windowOpensAt = isFirstCycleOpen ? activationMidnightUtc : currentSchedule.windowOpensAt;
+  const opensAtMs = windowOpensAt.getTime();
   const closesAtMs = currentSchedule.windowClosesAt.getTime();
 
   // Multi-cycle handling: checkins prior to current program activation increment cumulative week
-  const activationMs = activationDate.getTime();
   const priorCheckins = existingCheckins.filter((c) => {
     const cTime = new Date(c.createdAt || c.created_at || 0).getTime();
     return cTime < activationMs;
@@ -293,8 +306,9 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
     expected_week_number: authoritativeWeekNumber,
     program_activated_at: activationDate.toISOString(),
     scheduled_due_date: currentSchedule.dueCairoYmd,
-    window_opens_at: currentSchedule.windowOpensAt.toISOString(),
+    window_opens_at: windowOpensAt.toISOString(),
     window_closes_at: currentSchedule.windowClosesAt.toISOString(),
+    first_cycle_open: isFirstCycleOpen,
     has_override: Boolean(hasValidOverride),
     user_id: user.id,
     program_id: activeProgram.id,

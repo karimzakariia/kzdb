@@ -77,7 +77,12 @@ export function resolveAuthoritativeMeasurements({ user = {}, intake = {}, check
   const clientProfile = progData.client_profile || {};
 
   // 1. Resolve Height (Intake > Program Profile > User)
-  const rawHeight = intakeAnswers.height_cm || intakeAnswers.height || clientProfile.height || user.height_cm || user.height;
+  // B26-A (P1): the engine writes the profile with suffixed keys
+  // (height_cm / weight_kg); the old reader only knew the bare keys
+  // (height / weight), so the approved plan's own profile was invisible
+  // here and the caller fell through to invented defaults. Both spellings
+  // are accepted now; nothing is invented when all sources are missing.
+  const rawHeight = intakeAnswers.height_cm || intakeAnswers.height || clientProfile.height_cm || clientProfile.height || user.height_cm || user.height;
   const parsedHeight = Number(rawHeight);
   const heightCm = Number.isFinite(parsedHeight) && parsedHeight > 50 && parsedHeight <= 260 ? Math.round(parsedHeight) : null;
 
@@ -91,7 +96,9 @@ export function resolveAuthoritativeMeasurements({ user = {}, intake = {}, check
   const gender = rawGender.includes('FEMALE') ? 'FEMALE' : 'MALE';
 
   // 4. Resolve Starting Weight
-  const rawStartWeight = intakeAnswers.weight_kg || intakeAnswers.weight || clientProfile.starting_weight || user.start_weight;
+  // B26-A (P1): same key unification as height above — the profile
+  // carries weight_kg, not starting_weight.
+  const rawStartWeight = intakeAnswers.weight_kg || intakeAnswers.weight || clientProfile.starting_weight || clientProfile.weight_kg || user.start_weight;
   const parsedStartWeight = Number(rawStartWeight);
   const startingWeightKg = Number.isFinite(parsedStartWeight) && parsedStartWeight > 20 ? Math.round(parsedStartWeight * 10) / 10 : null;
 
@@ -120,8 +127,8 @@ export function resolveAuthoritativeMeasurements({ user = {}, intake = {}, check
       correction_audit: correctionAudit,
       label_ar: `آخر متابعة (الأسبوع ${checkin.week_number}) — ${currentWeightKg} كجم${isMeasurementCorrected ? ' (مصحح بواسطة الكوتش)' : ''}`
     };
-  } else if (clientProfile.weight && Number.isFinite(Number(clientProfile.weight))) {
-    currentWeightKg = Math.round(Number(clientProfile.weight) * 10) / 10;
+  } else if ((clientProfile.weight_kg || clientProfile.weight) && Number.isFinite(Number(clientProfile.weight_kg || clientProfile.weight))) {
+    currentWeightKg = Math.round(Number(clientProfile.weight_kg || clientProfile.weight) * 10) / 10;
     measurementSource = {
       type: 'PROGRAM_PROFILE',
       label_ar: `ملف الخطة المعتمدة — ${currentWeightKg} كجم`

@@ -146,9 +146,12 @@ test("H6 B-API-2: the coach can approve a GREEN check-in that auto-applied at su
     await t.test("end to end: GREEN submit auto-applies, coach approve works and merges nothing twice", async () => {
       const week1At = new Date(activation.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
       const r = mockRes();
+      // B26-A (P3): the client form always sends the safety answers, so
+      // a complete submission carries them explicitly (all "No" here).
       await submitCheckin(liveReq({ id: user.id, role: "CLIENT" }, {
         user_id: CODE, weight_kg: 84.5, nutrition_adherence_percent: 95,
         workouts_completed: 4, workouts_scheduled: 4,
+        exertional_chest_pain: false, syncope: false, concerning_dizziness: false,
         biofeedback: { hunger_level: 2, energy_level: 4, sleep_quality: 4, sleep_hours: 7, stress_level: 2 },
         submission_time: week1At,
       }), r.res);

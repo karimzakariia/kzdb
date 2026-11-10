@@ -8,108 +8,10 @@ import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
 import CurvedSelect from '../components/common/CurvedSelect';
 import { HEALTH_DATA_CONSENT_TEXT_AR, hasHealthDataConsent, buildHealthDataConsent } from '../config/healthDataConsent';
 import { MEDICAL_CONDITION_OPTIONS, DIETARY_PREFERENCE_OPTIONS } from './FullIntakeForm.constants.js';
+import { EMPTY_MASTER_INTAKE, stripLegacyTemplateDefaults } from './FullIntakeForm.template.js';
 
-const DEFAULT_MASTER_INTAKE = {
-  // Mandatory health-data processing consent (PDPL), given before any answer leaves the device.
-  health_data_consent: { accepted: false, version: '', accepted_at: '' },
-
-  // Screen 1: Biometrics & Target
-  gender: 'male',
-  age: '',
-  height_cm: '',
-  weight_kg: '',
-  circumferences: {
-    neck_cm: '',
-    waist_cm: '',
-    hips_cm: ''
-  },
-  primary_goal: 'recomposition',
-  neat_level: 'moderate',
-  average_daily_steps: 'unknown',
-  occupation_type: 'DESK_OFFICE',
-
-  // Screen 2: Clinical & Injury Matrix
-  dangerous_symptoms: ['NONE'],
-  medical_conditions: {
-    has_conditions: false,
-    selected: [],
-    bariatric: { is_operated: false, meal_capacity_grams: '150_200', dumping_syndrome: false },
-    diabetes: { type: 'type2', uses_insulin: false, hba1c: '' },
-    favism_g6pd: false,
-    female_cases: { is_pcos: false, is_postpartum: false },
-    hypertension: false,
-    gout: false
-  },
-  injuries_map: {
-    has_injuries: false,
-    selected_areas: [],
-    knee: [],
-    spine_back: [],
-    shoulder: [],
-    core: [],
-    ankle: [],
-    other_joints: [],
-    injury_nature: 'chronic',
-    pain_relieved_by_rest: true,
-    // P1-B4: reported pain level (0-10, null = not answered yet, never invented),
-    // numbness and weakness flags for the medical-review rules.
-    pain_level: null,
-    numbness: false,
-    weakness: false
-  },
-  // P1-B4: walking ability on the real enum (EASY / LIMITED / UNKNOWN).
-  // UNKNOWN is the default: an unanswered question must hold cardio for
-  // coach review, never pass as EASY.
-  cardio: { walkingAbility: 'UNKNOWN' },
-  current_meds_supplements_list: [],
-  current_meds_supplements: '',
-
-  // Screen 3: Nutrition & Lifestyle
-  religion: 'MUSLIM',
-  christianFastingStyle: 'PESCATARIAN_ALLOWED',
-  strict_allergies: [],
-  food_budget: 'MEDIUM',
-  food_prep_ability: 'FULL_KITCHEN',
-  meal_structure: {
-    meals_count: '3_meals_snack',
-    intermittent_fasting: 'none'
-  },
-  beverage_sugar_intake: 'zero_or_sweetener',
-  sleep_schedule: {
-    pattern: 'regular_night', // 'regular_night' | 'rotating_shifts' | 'night_shift' | 'irregular'
-    average_hours: '7_8',
-    bedtime_hour: '23:00'
-  },
-  // B23-24: smoking ('' = not answered yet, never invented). B23-21: the
-  // intake recovery baseline 0-10 + the date it was measured (null = not answered).
-  smoking_status: '',
-  cigarettes_per_day: '',
-  intake_fatigue_baseline: null,
-  intake_fatigue_measured_at: null,
-  disliked_foods: [],
-  // S1 (item 9): the dedicated vegetarian field. 'none' is the default;
-  // 'vegetarian' means no meat or fish (eggs and dairy stay).
-  dietary_preference: 'none',
-
-  // Screen 4: Training & Media
-  training_environment: 'commercial_gym',
-  training_logistics: {
-    days_per_week: 4,
-    experience_level: 'intermediate',
-    has_other_sports: false,
-    sports_name: '',
-    hours_per_week: ''
-  },
-  recent_training: 'ACTIVE',
-  focus_muscles: [],
-  media_uploads: {
-    front_url: '',
-    side_url: '',
-    back_url: '',
-    inbody_report_url: '',
-    medical_reports_urls: []
-  }
-};
+// B26-A (P3): the form opens on EMPTY_MASTER_INTAKE — see FullIntakeForm.template.js.
+// The old template pre-filled answers the client never chose; it is gone, not moved.
 
 const STEPS = [
   { id: 1, title: 'القياسات والأهداف', sub: 'البيانات الفسيولوجية والمحيطات', icon: Scale },
@@ -153,8 +55,11 @@ export default function FullIntakeForm() {
   const coachConfig = useMemo(() => getStoredCoachConfig() || {}, []);
 
   const [currentStep, setCurrentStep] = useState(1);
-  const [formData, setFormData] = useState(DEFAULT_MASTER_INTAKE);
+  const [formData, setFormData] = useState(EMPTY_MASTER_INTAKE);
   const [loadingDraft, setLoadingDraft] = useState(true);
+  // B26-A (P3): a restored draft is labelled as one. null = no draft was
+  // restored (first-time client, blank form); otherwise { source, savedAt }.
+  const [draftRestored, setDraftRestored] = useState(null);
   const [saveStatus, setSaveStatus] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(null);
@@ -201,7 +106,15 @@ export default function FullIntakeForm() {
           return;
         }
         if (data.submission.answers) {
-          setFormData(_prev => deepMerge(DEFAULT_MASTER_INTAKE, data.submission.answers));
+          // B26-A (P3): the banner marks a restored draft as a draft. It
+          // shows only when the restored answers actually contain something
+          // the client typed — an empty (auto-saved blank) draft restores a
+          // blank form and needs no label.
+          const merged = stripLegacyTemplateDefaults(deepMerge(EMPTY_MASTER_INTAKE, data.submission.answers));
+          setFormData(_prev => merged);
+          if (JSON.stringify(merged) !== JSON.stringify(EMPTY_MASTER_INTAKE)) {
+            setDraftRestored({ source: 'server', savedAt: data.submission.updatedAt || data.submission.updated_at || null });
+          }
         }
       } else {
         // Try local storage draft fallback
@@ -209,7 +122,11 @@ export default function FullIntakeForm() {
         if (localDraft) {
           try {
             const parsed = JSON.parse(localDraft);
-            setFormData(_prev => deepMerge(DEFAULT_MASTER_INTAKE, parsed));
+            const merged = stripLegacyTemplateDefaults(deepMerge(EMPTY_MASTER_INTAKE, parsed));
+            setFormData(_prev => merged);
+            if (JSON.stringify(merged) !== JSON.stringify(EMPTY_MASTER_INTAKE)) {
+              setDraftRestored({ source: 'local', savedAt: null });
+            }
           } catch {}
         }
       }
@@ -423,6 +340,73 @@ export default function FullIntakeForm() {
       setCurrentStep(4);
       return;
     }
+    // B26-A (P3): the form opens empty now, so the answers the old
+    // template used to invent must be answered for real. Anything the
+    // client never taps stays unanswered — never a silent default.
+    if (!formData.gender) {
+      alert('يرجى اختيار النوع (ذكر / أنثى) في الخطوة الأولى.');
+      setCurrentStep(1);
+      return;
+    }
+    if (!formData.primary_goal) {
+      alert('يرجى اختيار هدفك الأساسي في الخطوة الأولى.');
+      setCurrentStep(1);
+      return;
+    }
+    if (!Array.isArray(formData.dangerous_symptoms) || formData.dangerous_symptoms.length === 0) {
+      alert('يرجى الإجابة على سؤال الأعراض الخطيرة في خطوة السجل الطبي (اختر "لا يوجد" لو مفيش أي عرض).');
+      setCurrentStep(2);
+      return;
+    }
+    const med = formData.medical_conditions || {};
+    if (med.has_conditions == null) {
+      alert('يرجى الإجابة على سؤال الحالات الطبية في خطوة السجل الطبي (نعم / لا).');
+      setCurrentStep(2);
+      return;
+    }
+    const medPicked = (med.selected || []).filter((k) => k && k !== 'none');
+    if (med.has_conditions === false && medPicked.length > 0) {
+      alert('اخترت "لا يوجد حالات طبية" وفي نفس الوقت اخترت حالات من القائمة — راجع إجابتك في خطوة السجل الطبي.');
+      setCurrentStep(2);
+      return;
+    }
+    if (med.has_conditions === true && medPicked.length === 0) {
+      alert('اخترت "يوجد حالات طبية" من غير ما تحدد أي حالة — اختر الحالة أو الحالات من القائمة في خطوة السجل الطبي.');
+      setCurrentStep(2);
+      return;
+    }
+    const inj = formData.injuries_map || {};
+    if (inj.has_injuries == null) {
+      alert('يرجى الإجابة على سؤال الإصابات في خطوة السجل الطبي (نعم / لا).');
+      setCurrentStep(2);
+      return;
+    }
+    const injPicked = (inj.selected_areas || []).filter((k) => k && k !== 'none');
+    if (inj.has_injuries === false && injPicked.length > 0) {
+      alert('اخترت "لا يوجد إصابات" وفي نفس الوقت اخترت مناطق إصابة — راجع إجابتك في خطوة السجل الطبي.');
+      setCurrentStep(2);
+      return;
+    }
+    if (inj.has_injuries === true && injPicked.length === 0) {
+      alert('اخترت "يوجد إصابات" من غير ما تحدد أي منطقة — اختر منطقة الإصابة أو المناطق في خطوة السجل الطبي.');
+      setCurrentStep(2);
+      return;
+    }
+    if (inj.has_injuries === true && !inj.injury_nature) {
+      alert('يرجى تحديد طبيعة الإصابة (إجهاد تراكمي أو حادث مفاجئ) في خطوة السجل الطبي.');
+      setCurrentStep(2);
+      return;
+    }
+    if (!formData.religion) {
+      alert('يرجى اختيار الديانة في خطوة التغذية (علشان نظبط الصيام).');
+      setCurrentStep(3);
+      return;
+    }
+    if (!formData.training_logistics?.days_per_week) {
+      alert('يرجى اختيار عدد أيام التدريب في الأسبوع في خطوة التدريب.');
+      setCurrentStep(4);
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -528,7 +512,7 @@ export default function FullIntakeForm() {
   }
 
   // Safe variables unpacking
-  const gender = formData.gender || 'male';
+  const gender = formData.gender || '';
   const circumferences = formData.circumferences || {};
   const medConditions = formData.medical_conditions || {};
   const medSelected = Array.isArray(medConditions.selected) ? medConditions.selected : [];
@@ -539,7 +523,7 @@ export default function FullIntakeForm() {
   const strictAllergies = Array.isArray(formData.strict_allergies) ? formData.strict_allergies : [];
   const mealStructure = formData.meal_structure || {};
   const dislikedFoods = Array.isArray(formData.disliked_foods) ? formData.disliked_foods : [];
-  const trainingEnv = formData.training_environment || 'commercial_gym';
+  const trainingEnv = formData.training_environment || '';
   const trainingLogistics = formData.training_logistics || {};
   const focusMuscles = Array.isArray(formData.focus_muscles) ? formData.focus_muscles : [];
 
@@ -576,6 +560,31 @@ export default function FullIntakeForm() {
             )}
           </div>
         </div>
+
+        {/* B26-A (P3): restored-draft banner — a client opening the form a
+            second time must be able to tell the shown answers are a saved
+            draft, not fresh choices. Dismissible; the answers stay. */}
+        {draftRestored && (
+          <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+            <ShieldAlert size={18} style={{ color: '#B45309', flexShrink: 0, marginTop: '2px' }} />
+            <div style={{ flex: 1, fontSize: '13px', lineHeight: 1.7, color: '#78350F' }}>
+              <strong style={{ fontWeight: 800 }}>دي مسودة مسترجعة من آخر مرة مليت فيها الاستمارة، مش إجابات جديدة.</strong>
+              <div>راجع كل إجابة قبل ما تبعت — وأي سؤال مش متأكد منه سيبه فاضي.</div>
+              {draftRestored.savedAt && !Number.isNaN(new Date(draftRestored.savedAt).getTime()) && (
+                <div style={{ fontSize: '12px', color: '#92400E' }}>
+                  آخر حفظ: {new Date(draftRestored.savedAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' })}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setDraftRestored(null)}
+              style={{ background: 'transparent', border: '1px solid #FCD34D', borderRadius: '8px', color: '#92400E', fontWeight: 800, fontSize: '12px', padding: '6px 12px', cursor: 'pointer', flexShrink: 0 }}
+            >
+              فهمت
+            </button>
+          </div>
+        )}
 
         {/* 4-Step Stepper Header */}
         <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '14px 16px', marginBottom: '18px', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.02)' }}>
@@ -1151,7 +1160,7 @@ export default function FullIntakeForm() {
                     { id: 'STUDENT', title: 'طالب جامعي / دراسي', desc: 'حضور محاضرات ودراسة مكتبية' },
                     { id: 'UNEMPLOYED', title: 'لا أعمل حالياً / عمل منزلي', desc: 'نمط حياة منزلي مرن' }
                   ].map((occ) => {
-                    const isSelected = (formData.occupation_type || 'DESK_OFFICE') === occ.id;
+                    const isSelected = (formData.occupation_type || '') === occ.id;
                     return (
                       <div
                         key={occ.id}
@@ -1328,10 +1337,11 @@ export default function FullIntakeForm() {
                           سعة الوجبة التقريبية
                         </label>
                         <CurvedSelect 
-                          value={bariatric.meal_capacity_grams || '150_200'}
+                          value={bariatric.meal_capacity_grams || ''}
                           onChange={(e) => updateNested('medical_conditions', 'bariatric', { ...bariatric, meal_capacity_grams: e.target.value })}
                           style={{ width: '100%', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 8px', fontSize: '12px' }}
                         >
+                          <option value="" disabled>اختر سعة الوجبة</option>
                           <option value="under_150">أقل من 150 جم (وجبات مكثفة صغيرة)</option>
                           <option value="150_200">150 إلى 200 جم (المعدل القياسي)</option>
                           <option value="over_200">أكثر من 200 جم</option>
@@ -1559,10 +1569,11 @@ export default function FullIntakeForm() {
                         <div>
                           <label style={{ display: 'block', fontSize: '11px', color: '#0F172A', marginBottom: '4px', fontWeight: 700 }}>طبيعة الإصابة</label>
                           <CurvedSelect 
-                            value={injuriesMap.injury_nature || 'chronic'}
+                            value={injuriesMap.injury_nature || ''}
                             onChange={(e) => updateNested('injuries_map', 'injury_nature', e.target.value)}
                             style={{ width: '100%', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 8px', fontSize: '12px' }}
                           >
+                            <option value="" disabled>اختر طبيعة الإصابة</option>
                             <option value="chronic">إجهاد تراكمي وتدريجي (Chronic)</option>
                             <option value="acute">حادث أو صدمة مفاجئة (Acute)</option>
                           </CurvedSelect>
@@ -1573,12 +1584,12 @@ export default function FullIntakeForm() {
                             <button 
                               type="button" 
                               onClick={() => updateNested('injuries_map', 'pain_relieved_by_rest', true)}
-                              style={{ height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', background: (injuriesMap.pain_relieved_by_rest ?? true) ? '#16A34A' : '#FFFFFF', color: (injuriesMap.pain_relieved_by_rest ?? true) ? '#FFFFFF' : '#0F172A', fontWeight: 800, fontSize: '11.5px', cursor: 'pointer' }}
+                              style={{ height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', background: injuriesMap.pain_relieved_by_rest === true ? '#16A34A' : '#FFFFFF', color: injuriesMap.pain_relieved_by_rest === true ? '#FFFFFF' : '#0F172A', fontWeight: 800, fontSize: '11.5px', cursor: 'pointer' }}
                             >نعم يهدأ</button>
                             <button 
                               type="button" 
                               onClick={() => updateNested('injuries_map', 'pain_relieved_by_rest', false)}
-                              style={{ height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', background: !(injuriesMap.pain_relieved_by_rest ?? true) ? '#DC2626' : '#FFFFFF', color: !(injuriesMap.pain_relieved_by_rest ?? true) ? '#FFFFFF' : '#0F172A', fontWeight: 800, fontSize: '11.5px', cursor: 'pointer' }}
+                              style={{ height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', background: injuriesMap.pain_relieved_by_rest === false ? '#DC2626' : '#FFFFFF', color: injuriesMap.pain_relieved_by_rest === false ? '#FFFFFF' : '#0F172A', fontWeight: 800, fontSize: '11.5px', cursor: 'pointer' }}
                             >لا يستمر</button>
                           </div>
                         </div>
@@ -1833,10 +1844,11 @@ export default function FullIntakeForm() {
                     عدد الوجبات المفضل يومياً
                   </label>
                   <CurvedSelect 
-                    value={mealStructure.meals_count || '3_meals_snack'}
+                    value={mealStructure.meals_count || ''}
                     onChange={(e) => updateNested('meal_structure', 'meals_count', e.target.value)}
                     style={{ width: '100%', height: '40px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12.5px' }}
                   >
+                    <option value="" disabled>اختر عدد الوجبات</option>
                     <option value="3_meals">3 وجبات</option>
                     <option value="3_meals_snack">3 وجبات + سناك</option>
                     <option value="4_to_5_meals">4 إلى 5 وجبات</option>
@@ -1848,10 +1860,11 @@ export default function FullIntakeForm() {
                     تطبيق الصيام المتقطع
                   </label>
                   <CurvedSelect 
-                    value={mealStructure.intermittent_fasting || 'none'}
+                    value={mealStructure.intermittent_fasting || ''}
                     onChange={(e) => updateNested('meal_structure', 'intermittent_fasting', e.target.value)}
                     style={{ width: '100%', height: '40px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12.5px' }}
                   >
+                    <option value="" disabled>اختر</option>
                     <option value="none">بدون صيام متقطع</option>
                     <option value="16_8">صيام 16/8</option>
                     <option value="14_10">صيام 14/10</option>
@@ -1867,10 +1880,11 @@ export default function FullIntakeForm() {
                     الميزانية الأسبوعية لتسوق الأكل الصحي *
                   </label>
                   <CurvedSelect 
-                    value={formData.food_budget || 'MEDIUM'}
+                    value={formData.food_budget || ''}
                     onChange={(e) => setFormData(p => ({ ...p, food_budget: e.target.value }))}
                     style={{ width: '100%', height: '40px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12.5px', background: '#FFFFFF' }}
                   >
+                    <option value="" disabled>اختر الميزانية</option>
                     <option value="LOW">اقتصادية (بيض، تونة، دجاج، قريش)</option>
                     <option value="MEDIUM">متوسطة (دواجن، لحوم، أسماك)</option>
                     <option value="HIGH">مرتفعة (ستيك، سلمون، مكملات)</option>
@@ -1882,10 +1896,11 @@ export default function FullIntakeForm() {
                     قدرتك على تحضير وتجهيز الوجبات *
                   </label>
                   <CurvedSelect 
-                    value={formData.food_prep_ability || 'FULL_KITCHEN'}
+                    value={formData.food_prep_ability || ''}
                     onChange={(e) => setFormData(p => ({ ...p, food_prep_ability: e.target.value }))}
                     style={{ width: '100%', height: '40px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12.5px', background: '#FFFFFF' }}
                   >
+                    <option value="" disabled>اختر قدرتك على التحضير</option>
                     <option value="FULL_KITCHEN">مطبخ متكامل (أطبخ بنفسي)</option>
                     <option value="REHEAT_ONLY">تسخين فقط (وجبات جاهزة)</option>
                     <option value="NO_KITCHEN">اعتماد على مطاعم صحية</option>
@@ -1907,10 +1922,11 @@ export default function FullIntakeForm() {
                 <div style={{ display: 'grid', gridTemplateColumns: formData.religion === 'CHRISTIAN' ? '1fr 1fr' : '1fr', gap: '14px' }}>
                   <div>
                     <CurvedSelect
-                      value={formData.religion || 'MUSLIM'}
+                      value={formData.religion || ''}
                       onChange={(e) => setFormData(p => ({ ...p, religion: e.target.value }))}
                       style={{ width: '100%', height: '40px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12.5px', background: '#FFFFFF' }}
                     >
+                      <option value="" disabled>اختر الديانة</option>
                       <option value="MUSLIM">صيام رمضان (توقيت ليلي)</option>
                       <option value="CHRISTIAN">صيام مسيحي</option>
                       <option value="OTHER">نظام اعتيادي (بدون صيام ديني)</option>
@@ -1920,10 +1936,11 @@ export default function FullIntakeForm() {
                   {formData.religion === 'CHRISTIAN' && (
                     <div>
                       <CurvedSelect
-                        value={formData.christianFastingStyle || 'PESCATARIAN_ALLOWED'}
+                        value={formData.christianFastingStyle || ''}
                         onChange={(e) => setFormData(p => ({ ...p, christianFastingStyle: e.target.value }))}
                         style={{ width: '100%', height: '40px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12.5px', background: '#FFFFFF' }}
                       >
+                        <option value="" disabled>اختر نمط الصيام</option>
                         <option value="PESCATARIAN_ALLOWED">نباتي مع سمك (المفضل)</option>
                         <option value="STRICT_VEGAN">نباتي صرف (بدون سمك)</option>
                       </CurvedSelect>
@@ -1944,7 +1961,7 @@ export default function FullIntakeForm() {
                     { id: '2_tsp', title: 'ملعقتين صغيرتين (10 جم)', desc: 'تخصيص 40 سعرة (10 جم كارب) للشاي أو القهوة يومياً' },
                     { id: '3_plus_tsp', title: '3 ملاعق أو أكثر', desc: 'تخصيص 60+ سعرة كارب مع توجيه للتحويل للبدائل تدريجياً' }
                   ].map((sug) => {
-                    const isSelected = (formData.beverage_sugar_intake || 'zero_or_sweetener') === sug.id;
+                    const isSelected = (formData.beverage_sugar_intake || '') === sug.id;
                     return (
                       <div
                         key={sug.id}
@@ -1984,7 +2001,7 @@ export default function FullIntakeForm() {
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {DIETARY_PREFERENCE_OPTIONS.map((option) => {
-                    const isChecked = (formData.dietary_preference || 'none') === option.key;
+                    const isChecked = (formData.dietary_preference || '') === option.key;
                     return (
                       <button
                         key={option.key}
@@ -2162,7 +2179,7 @@ export default function FullIntakeForm() {
                       { id: 'night_shift', title: 'شفت ليلي ثابت (سهر)', desc: 'عمل ليلي ونوم بالنهار' },
                       { id: 'irregular', title: 'نوم غير منتظم / مضطرب', desc: 'مواعيد نوم عشوائية' }
                     ].map((pattern) => {
-                      const isSelected = (formData.sleep_schedule?.pattern || 'regular_night') === pattern.id;
+                      const isSelected = (formData.sleep_schedule?.pattern || '') === pattern.id;
                       return (
                         <div
                           key={pattern.id}
@@ -2199,13 +2216,14 @@ export default function FullIntakeForm() {
                       متوسط ساعات النوم اليومية:
                     </label>
                     <CurvedSelect
-                      value={formData.sleep_schedule?.average_hours || '7_8'}
+                      value={formData.sleep_schedule?.average_hours || ''}
                       onChange={(e) => setFormData(p => ({
                         ...p,
                         sleep_schedule: { ...(p.sleep_schedule || {}), average_hours: e.target.value }
                       }))}
                       style={{ width: '100%', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12px', background: '#FFFFFF', outline: 'none' }}
                     >
+                      <option value="" disabled>اختر متوسط النوم</option>
                       <option value="less_than_6">أقل من 6 ساعات (نوم قليل)</option>
                       <option value="6_7">من 6 إلى 7 ساعات</option>
                       <option value="7_8">من 7 إلى 8 ساعات (مثالي)</option>
@@ -2219,7 +2237,7 @@ export default function FullIntakeForm() {
                     </label>
                     <input
                       type="time"
-                      value={formData.sleep_schedule?.bedtime_hour || '23:00'}
+                      value={formData.sleep_schedule?.bedtime_hour || ''}
                       onChange={(e) => setFormData(p => ({
                         ...p,
                         sleep_schedule: { ...(p.sleep_schedule || {}), bedtime_hour: e.target.value }
@@ -2398,9 +2416,9 @@ export default function FullIntakeForm() {
                         style={{
                           height: '38px',
                           borderRadius: '8px',
-                          border: (trainingLogistics.days_per_week || 4) === days ? '2px solid #0F172A' : '1px solid #CBD5E1',
-                          background: (trainingLogistics.days_per_week || 4) === days ? '#0F172A' : '#FFFFFF',
-                          color: (trainingLogistics.days_per_week || 4) === days ? '#FFFFFF' : '#475569',
+                          border: (trainingLogistics.days_per_week ?? '') === days ? '2px solid #0F172A' : '1px solid #CBD5E1',
+                          background: (trainingLogistics.days_per_week ?? '') === days ? '#0F172A' : '#FFFFFF',
+                          color: (trainingLogistics.days_per_week ?? '') === days ? '#FFFFFF' : '#475569',
                           fontWeight: 800,
                           fontSize: '12px',
                           cursor: 'pointer',
@@ -2445,10 +2463,11 @@ export default function FullIntakeForm() {
                     آخر عهد لك بالتمرين المنتظم *
                   </label>
                   <CurvedSelect 
-                    value={formData.recent_training || 'ACTIVE'}
+                    value={formData.recent_training || ''}
                     onChange={(e) => setFormData(p => ({ ...p, recent_training: e.target.value }))}
                     style={{ width: '100%', height: '38px', borderRadius: '8px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12px', background: '#FFFFFF' }}
                   >
+                    <option value="" disabled>اختر</option>
                     <option value="ACTIVE">أتمرن حالياً بانتظام</option>
                     <option value="INCONSISTENT">متقطع في آخر 6 شهور</option>
                     <option value="NONE_LAST_4_WEEKS">منقطع منذ 1 إلى 3 شهور</option>
@@ -2471,7 +2490,7 @@ export default function FullIntakeForm() {
                     { key: 'martial_arts', label: 'فنون قتالية وملاكمة' },
                     { key: 'crossfit', label: 'كروس فيت وتمارين وظيفية' }
                   ].map((sp) => {
-                    const isChecked = (trainingLogistics.sports_name || 'none') === sp.key;
+                    const isChecked = (trainingLogistics.sports_name || '') === sp.key;
                     return (
                       <button
                         key={sp.key}

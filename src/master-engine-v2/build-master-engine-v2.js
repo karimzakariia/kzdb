@@ -166,6 +166,7 @@ import { buildNutritionEngine } from "../nutrition-engine/index.js";
 import { rebalanceMacrosToTarget } from "../nutrition-engine/build-nutrition-engine.js";
 import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, capBreakfastProteinAndRedistribute, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile } from "../nutrition-meal-context-v2/index.js";
 import { evaluateCulinaryPreflight } from "../nutrition-plan-preflight/evaluate-culinary-preflight.js";
+import { reconcileGenerationDayMacros } from "../api/utils/macroResidualSolver.js";
 import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
 import { applyDislikedNames } from "../intake-decision-engine/adapters/disliked-foods.js";
@@ -2203,10 +2204,59 @@ export function buildMasterEngineV2(inputs) {
   // the cap exists so a future overshoot is capped and moved, never silently
   // served. refreshActualMacros follows so the preflight audits the capped plate.
   const cappedCulinaryMeals = refreshActualMacros(capBreakfastProteinAndRedistribute(h8CulinaryMeals));
-  const culinaryPreflight = evaluateCulinaryPreflight(cappedCulinaryMeals, {
+  // B26-A (P5-C8): close the day's macro residuals AT GENERATION, not only
+  // in the merge path — the calorie-only reconciliation above leaves the
+  // day's carbs ~12-14 g short (the live plan served 302 g vs 314 g) while
+  // the calories still land. It reuses the merge path's solver (same 3%-a-
+  // round bound, same target+15 kcal cap, VEGGIES and BEVERAGE never
+  // scaled); best-effort only — it never blocks generation and never flags
+  // REVIEW_REQUIRED. The solver scales portions AND their swaps
+  // synchronously, so on its own it can push an item past a rule the
+  // build/H8 passes already enforced — a 400 g sweet potato to 402 g, a
+  // 200 g diabetic potato swap to 202 g, whole eggs to 103 g/day, a 50 g
+  // portion down to a 48 g token. The portion passes therefore run again
+  // over the reconciled plate (same order as the build/H8 chains: diabetic
+  // choice + oversized split, egg cap, protein split, omelette rename,
+  // token drop, protein-fallback rescue, disliked-name adjustment,
+  // breakfast cap), so the engine's own portion rules have the last word
+  // before the preflight; the reconciliation keeps whatever closing
+  // survives inside those rules. refreshActualMacros follows so the
+  // preflight audits the final plate.
+  const reconciledCulinaryMeals = refreshActualMacros(
+    capBreakfastProteinAndRedistribute(
+      applyDislikedNames(
+        applyCulinaryProteinFallback(
+          dropTokenPortions(
+            renameOmelettesToActualEggs(
+              splitOversizedProteinPortions(
+                capWholeEggsForCholesterol(
+                  splitOversizedPortions(
+                    enforceDiabeticCarbChoice(
+                      reconcileGenerationDayMacros(cappedCulinaryMeals, {
+                        calories: universalTargets.target_calories,
+                        protein: universalTargets.protein_g,
+                        carbs: universalTargets.carb_g ?? universalTargets.carbohydrate_g,
+                        fat: universalTargets.fat_g,
+                      }),
+                      isDiabeticClient,
+                    ),
+                    carbPortionLimit({ diabetic: isDiabeticClient }),
+                  ),
+                  hasHighCholesterol,
+                ),
+              ),
+            ),
+          ),
+          culinaryAllergenContext,
+        ),
+        effectiveIntake?.disliked_foods,
+      ),
+    ),
+  );
+  const culinaryPreflight = evaluateCulinaryPreflight(reconciledCulinaryMeals, {
     isSafe: (code) => isFoodClinicallySafe(code, culinaryAllergenContext),
   });
-  const culinaryRecipeMeals = cappedCulinaryMeals.map((meal) => {
+  const culinaryRecipeMeals = reconciledCulinaryMeals.map((meal) => {
     const result = culinaryPreflight.meals.find((m) => m.meal_number === meal.meal_number) || {};
     return {
       ...meal,

@@ -311,7 +311,7 @@ export default function ClientInteractiveApp() {
           onClose={() => setPdfModalOpen(false)}
           clientName={clientData?.name || 'المشترك'}
           clientCode={clientData?.code || '882'}
-          packageTier={clientData?.package || 'MAX'}
+          packageTier={clientData?.package || ''}
           currentWeek={currentTrainingWeek}
         />
 

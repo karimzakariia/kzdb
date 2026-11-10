@@ -359,6 +359,14 @@ export function classifyFollowUp(signals) {
     signals.adherence_without_level === true ||
     analysis.adherence_without_level === true;
 
+  // B26-A (P3): a safety question left unanswered is unknown — YELLOW,
+  // never GREEN. Detected from the evaluation output flag (same pattern
+  // as adherence_without_level). An unanswered safety question is not
+  // a "No".
+  const safetyWithoutAnswer =
+    signals.safety_without_answer === true ||
+    analysis.safety_without_answer === true;
+
   const alerts = Array.isArray(analysis.biofeedback_alerts)
     ? analysis.biofeedback_alerts
     : [];
@@ -529,6 +537,7 @@ export function classifyFollowUp(signals) {
     pain_without_level: painWithoutLevel,
     biofeedback_without_level: biofeedbackWithoutLevel,
     adherence_without_level: adherenceWithoutLevel,
+    safety_without_answer: safetyWithoutAnswer,
     clinical_lockout_locked: lockoutLocked,
     clinical_lockout_unknown: lockoutUnknown,
     medical_review_required: medicalReview,
@@ -597,6 +606,14 @@ export function classifyFollowUp(signals) {
       reason(
         "ADHERENCE_WITHOUT_LEVEL",
         "تم الإبلاغ عن متابعة من غير تحديد نسبة الالتزام بالدايت؛ النسبة غير معروفة فالحالة تحتاج مراجعة الكوتش، ولا تصنيف أخضر قبل تحديدها.",
+      ),
+    );
+  }
+  if (safetyWithoutAnswer) {
+    reasons.push(
+      reason(
+        "SAFETY_WITHOUT_ANSWER",
+        "تم الإبلاغ عن متابعة من غير الإجابة على أسئلة السلامة (ألم الصدر مع المجهود أو الإغماء أو الدوخة)؛ عدم الإجابة لا يعني عدم وجود أعراض، فالحالة تحتاج مراجعة الكوتش، ولا تصنيف أخضر قبل الإجابة.",
       ),
     );
   }

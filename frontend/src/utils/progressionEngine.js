@@ -69,7 +69,11 @@ export function normalizeLoggedExercise(raw = {}) {
   const code = String(raw.exercise_code || raw.code || '').trim();
   const reps = Math.round(Number(raw.last_set_reps ?? raw.reps));
   const weight = Number(raw.weight_kg ?? raw.weight ?? 0);
-  const effort = EFFORT_LEVELS[String(raw.effort || 'OK').toUpperCase()] || EFFORT_LEVELS.OK;
+  // B26-A (P3): effort is null when the client never chose it — never
+  // a fabricated 'OK'. An unknown effort string is null too, not 'OK'.
+  const effort = raw.effort == null || raw.effort === ''
+    ? null
+    : (EFFORT_LEVELS[String(raw.effort).toUpperCase()] ?? null);
   let repMin = Math.round(Number(raw.rep_min));
   let repMax = Math.round(Number(raw.rep_max));
   if (!code || !Number.isFinite(reps) || reps < 0 || reps > 100) return null;
@@ -149,6 +153,19 @@ export function evaluateExercise({
       next_rep_target: rep_min,
       requires_coach_review: true,
       directive_ar: 'التمرين ده بديل علاجي لحركة كانت بتوجع: حظر زيادة الوزن التلقائية — ثبت نفس الوزن وخلي المدرب يراجع التقدم.',
+    };
+  }
+
+  // B26-A (P3): an effort the client never chose is null, never 'OK'.
+  // Without a real effort reading the engine cannot earn a progression:
+  // hold at the same weight and flag it for coach review.
+  if (effort == null) {
+    return {
+      ...base,
+      decision: PROGRESSION_DECISIONS.HOLD_CONSOLIDATE,
+      next_rep_target: rep_min,
+      requires_coach_review: true,
+      directive_ar: 'الصعوبة مش متسجلة للتمرين ده: ثبت نفس الوزن والعدات الجلسة الجاية، وسجّل الصعوبة (سهل / مناسب / صعب) علشان التقدم يتحسب صح.',
     };
   }
 

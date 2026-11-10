@@ -734,7 +734,11 @@ export const generateAndSaveProgram = async (req, res) => {
         role: "CLIENT",
       });
     } else {
-      user.full_name = clientName;
+      // B26-A (P2): same rule as submitPublicIntake — a generated draft
+      // must not overwrite the stored name with the "متدرب جديد"
+      // fallback when the intake supplies no name.
+      const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
+      if (suppliedName) user.full_name = suppliedName;
       if (clientPhone && user.phone_number === "01000000000") {
         user.phone_number = clientPhone;
       }
@@ -2538,6 +2542,23 @@ export const getActiveProgramByUserId = async (req, res) => {
         }
       : program.program_data;
 
+    // B26-A (P1): serve the measurements too. The user row carries no
+    // age/height/weight, so the editor and the client app used to fall back
+    // to invented constants (26 / 180 / 80). The plan's own client_profile
+    // (built by the engine from the submitted intake) is the source; the
+    // stored client block is the fallback for plans built before the profile
+    // existed; a missing measurement stays null.
+    const servedUserRow = program.user || user;
+    const servedUserBase = servedUserRow && typeof servedUserRow.toJSON === "function" ? servedUserRow.toJSON() : servedUserRow;
+    const servedProfile = program.program_data?.client_profile || {};
+    const servedBlock = program.program_data?.client || {};
+    const servedUser = {
+      ...servedUserBase,
+      age: servedProfile.age ?? servedBlock.age ?? null,
+      height_cm: servedProfile.height_cm ?? servedBlock.height_cm ?? null,
+      weight_kg: servedProfile.weight_kg ?? servedBlock.weight_kg ?? null,
+    };
+
     return res.status(200).json({
       has_program: isApproved,
       is_pending_review: !isApproved,
@@ -2545,7 +2566,7 @@ export const getActiveProgramByUserId = async (req, res) => {
       program_id: program.id,
       version: program.version || 1,
       updated_at: program.updatedAt || program.updated_at,
-      user: program.user || user,
+      user: servedUser,
       master_program: servedProgramData,
       lifestyle: { bedtime_hour: await resolveClientBedtimeHour(user.id) },
       clinical_constraints: await resolveClientClinicalConstraints(user.id),
@@ -2806,6 +2827,70 @@ function readProgramMacroTargets(programData) {
   };
 }
 
+// B26-A (P1): repair-only rewrite of the plan's client block from the
+// plan's own client_profile (built by the engine from the submitted
+// intake). The editor used to save invented constants (26 years / 180 cm /
+// 80 kg) into the stored plan whenever the user row had no measurements —
+// the live trial plan still carries that baked wrong block. On every editor
+// save, a missing measurement, or a value equal to the old template
+// constant, is replaced by the profile's real value; any other value the
+// editor sends (a coach correction) is kept untouched. A plan with no
+// profile is left as-is.
+const TEMPLATE_MEASUREMENT_DEFAULTS = { age: 26, height_cm: 180, weight_kg: 80 };
+export function reconcileClientBlockFromProfile(programData) {
+  if (!programData || typeof programData !== "object") return programData;
+  const profile = programData.client_profile;
+  if (!profile || typeof profile !== "object") return programData;
+  const client = (programData.client && typeof programData.client === "object") ? programData.client : {};
+  const repaired = { ...client };
+  const fields = [
+    { key: "age", profileKey: "age", min: 10, max: 110 },
+    { key: "height_cm", profileKey: "height_cm", min: 50, max: 260 },
+    { key: "weight_kg", profileKey: "weight_kg", min: 20, max: 350 },
+  ];
+  for (const { key, profileKey, min, max } of fields) {
+    const pv = Number(profile[profileKey]);
+    if (!Number.isFinite(pv) || pv < min || pv > max) continue;
+    const cvNum = Number(client[key]);
+    const isMissing = client[key] === null || client[key] === undefined || client[key] === "" || !Number.isFinite(cvNum);
+    const isTemplateDefault = Number.isFinite(cvNum) && cvNum === TEMPLATE_MEASUREMENT_DEFAULTS[key];
+    if (isMissing || isTemplateDefault) repaired[key] = key === "weight_kg" ? Math.round(pv * 10) / 10 : Math.round(pv);
+  }
+  if (typeof profile.gender === "string" && profile.gender && !client.gender) repaired.gender = profile.gender;
+  programData.client = repaired;
+  return programData;
+}
+
+/**
+ * B26-A (P5-C9): the editor's plan object has no nutrition_program key —
+ * the editor flattens the culinary meals into nutrition.meals — so a plain
+ * editor save used to wipe the engine-built culinary meals from the stored
+ * program and the client fell back to the flattened legacy meals (and the
+ * "old version" banner). When the incoming save carries no culinary meals
+ * of its own, carry the stored plate forward, same pattern as the
+ * fasting_override / coach_notes carry-over below. The carried meals are
+ * the engine's own output, with their allergy flags, logistics and swaps;
+ * the editor never edits individual foods, so the plate stays valid. An
+ * incoming save that DOES carry culinary meals (a regeneration) is never
+ * overwritten. A stored program with no culinary meals (a genuinely
+ * pre-fix program) carries nothing — the legacy fallback and its banner
+ * stay honest for those. The stored culinary_preflight is NOT carried: it
+ * audited the old plate, and a stale preflight must not outlive the save.
+ */
+export function preserveCulinaryMealsOnSave(programData, previousData) {
+  if (!programData || typeof programData !== "object") return programData;
+  const previousMeals = previousData?.nutrition_program?.culinary_meals;
+  const incomingMeals = programData.nutrition_program?.culinary_meals;
+  if (Array.isArray(previousMeals) && previousMeals.length > 0
+    && !(Array.isArray(incomingMeals) && incomingMeals.length > 0)) {
+    if (!programData.nutrition_program || typeof programData.nutrition_program !== "object") {
+      programData.nutrition_program = {};
+    }
+    programData.nutrition_program.culinary_meals = previousMeals;
+  }
+  return programData;
+}
+
 export const updateCustomProgram = async (req, res) => {
   try {
     // S4-1: the editor save path is coach-only. Any authenticated account
@@ -2904,6 +2989,12 @@ export const updateCustomProgram = async (req, res) => {
     }
     if (medicalReviewConfirmation && program_data && typeof program_data === "object") {
       program_data.medical_review_confirmation = medicalReviewConfirmation;
+    }
+
+    // B26-A (P1): repair the client block from the plan's own profile
+    // before any audit or save reads it (see reconcileClientBlockFromProfile).
+    if (program_data && typeof program_data === "object") {
+      reconcileClientBlockFromProfile(program_data);
     }
 
     // Clinical Guard: Comprehensive Tier CS-0 Check during Coach Manual Updates (Kidney, Hypertension, Asthma, Diabetes)
@@ -3118,7 +3209,10 @@ export const updateCustomProgram = async (req, res) => {
 
         const targetCalories = Number(program_data.nutrition?.targets?.calories || program_data.nutrition?.energy_target || 2000);
         const clientTdee = Number(user.tdee || program_data.client?.tdee || targetCalories);
-        const clientWeight = Number(user.weight || user.weight_kg || program_data.client?.weight_kg || 80);
+        // B26-A (P1): no invented 80 kg. An unknown weight skips the
+        // protein-sparing check instead of scoring a stranger's body.
+        const rawWeight = Number(user.weight || user.weight_kg || program_data.client?.weight_kg || program_data.client_profile?.weight_kg);
+        const clientWeight = Number.isFinite(rawWeight) && rawWeight > 20 && rawWeight <= 350 ? rawWeight : null;
         const currentProtein = Number(program_data.nutrition?.targets?.protein || 150);
 
         const deficitShield = auditDeficitVolumeShield({
@@ -3204,6 +3298,11 @@ export const updateCustomProgram = async (req, res) => {
         const previousCoachNotes = program.program_data?.coach_notes;
         if (previousCoachNotes !== undefined && typeof program_data === "object" && program_data.coach_notes === undefined) {
           program_data.coach_notes = previousCoachNotes;
+        }
+        // B26-A (P5-C9): carry the stored culinary meals forward when the
+        // editor's save has none (see preserveCulinaryMealsOnSave).
+        if (typeof program_data === "object") {
+          preserveCulinaryMealsOnSave(program_data, program.program_data);
         }
         syncProgramDataNutritionTargets(program_data, program.program_data, Boolean(master_program && !rawProgramData));
         program.program_data = program_data;

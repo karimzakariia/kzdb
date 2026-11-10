@@ -31,7 +31,14 @@ import {
 } from "../../execution-engines/follow-up-auto-apply.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { notifyCheckinReviewed } from "../services/notification.service.js";
+import { normalizeClientCode } from "../utils/normalizeClientCode.js";
 export { getActiveClinicalLockout };
+
+// B26-A (P3): a yes/no answer that was never given is null, never
+// Boolean(null) (= false, a fabricated "No"). triState keeps null as
+// null and coerces only a real answer to true/false.
+const triState = (v) => (v == null || v === '' ? null : Boolean(v));
+const nullableNumber = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
 /**
  * Submit weekly check-in
@@ -103,18 +110,22 @@ export async function submitCheckin(req, res) {
       biofeedback = {},
       pain_reports = [],
       client_notes = "",
-      exertional_chest_pain = false,
-      syncope = false,
-      concerning_dizziness = false,
+      // B26-A (P3): safety answers start null (unanswered). The form
+      // requires them; the server never invents a "No" for a missing one.
+      exertional_chest_pain = null,
+      syncope = null,
+      concerning_dizziness = null,
       cardiac_symptoms = null,
       photos = [],
       // Deep check-in v3: new fields
-      lifestyle_variance = "NORMAL_WORK",
-      bowel_regularity = "REGULAR",
-      sleep_stress_composite = 3,
-      menstrual_phase = "NOT_APPLICABLE",
-      next_week_travel = false,
-      next_week_gym_available = true,
+      // B26-A (P3): deep check-in v3 fields start null (unanswered).
+      // The old defaults described a normal week the client never had.
+      lifestyle_variance = null,
+      bowel_regularity = null,
+      sleep_stress_composite = null,
+      menstrual_phase = null,
+      next_week_travel = null,
+      next_week_gym_available = null,
       next_week_realistic_days = null,
       next_week_notes = null,
     } = req.body;
@@ -130,30 +141,43 @@ export async function submitCheckin(req, res) {
       return res.status(401).json({ success: false, error: "Unauthorized: login required to submit a check-in" });
     }
 
-    let targetUserId = user_id || client_id;
-    if (!targetUserId) {
+    // B26-A (P2): the token is the anchor and the body identifier must
+    // agree with it. A client submits ONLY for themselves (P0-A1: a
+    // submission naming a different user is rejected, never silently
+    // re-attributed to the requester), so the body code is resolved and
+    // compared — not ignored. The one fix inside the resolution: a phone
+    // input resolves ONLY to the requester's own phone. Two accounts can
+    // share a phone (the two test clients do), and the old blind phone
+    // lookup could return the other account and refuse a legitimate
+    // submission as "another client".
+    const targetUserIdFromBody = user_id || client_id;
+    if (!targetUserIdFromBody) {
       return res.status(400).json({ success: false, error: "user_id is required" });
     }
-
-    // Resolve real user ID if client_code, phone or pk was passed
-    const cleanCode = String(targetUserId).replace('#', '').trim();
+    const cleanCode = normalizeClientCode(targetUserIdFromBody);
     let userObj = await User.findOne({ where: { client_code: cleanCode } });
     if (!userObj && !isNaN(cleanCode)) {
       userObj = await User.findByPk(parseInt(cleanCode, 10));
     }
-    if (!userObj) {
+    if (!userObj && !isStaffRequester) {
+      const self = await User.findByPk(requesterId);
+      if (self && String(self.phone_number || "").trim() === cleanCode) userObj = self;
+    }
+    if (!userObj && isStaffRequester) {
       userObj = await User.findOne({ where: { phone_number: cleanCode } });
     }
     if (!userObj) {
       return res.status(400).json({ success: false, error: "المستخدم غير موجود، يرجى تقديم معرف صالح" });
     }
-    targetUserId = userObj.id;
+    const targetUserId = userObj.id;
 
     // P0-A1: a client may only submit for themselves. A submission naming
     // a different user is rejected, never silently re-attributed to the
-    // requester. Staff (ADMIN/COACH) may submit for others.
+    // requester. Staff (ADMIN/COACH) may submit for others. The code
+    // CHECKIN_WRONG_OWNER is distinct from the schedule-guard codes so
+    // the form can tell an ownership refusal apart from a closed window.
     if (!isStaffRequester && String(targetUserId) !== String(requesterId)) {
-      return res.status(403).json({ success: false, error: "Forbidden: you can only submit a check-in for your own account" });
+      return res.status(403).json({ success: false, error: "Forbidden: you can only submit a check-in for your own account", code: "CHECKIN_WRONG_OWNER" });
     }
 
     // Resolve Trainee Occupational Baseline (for OCCUPATIONAL_NEAT_LOCK)
@@ -340,17 +364,17 @@ export async function submitCheckin(req, res) {
       // Deep check-in v3 fields
       lifestyle_variance,
       bowel_regularity,
-      sleep_stress_composite: Number(sleep_stress_composite) || 3,
+      sleep_stress_composite: nullableNumber(sleep_stress_composite),
       menstrual_phase,
       occupation_type: traineeOccupation,
-      next_week_travel: Boolean(next_week_travel),
-      next_week_gym_available: next_week_gym_available !== false,
+      next_week_travel: triState(next_week_travel),
+      next_week_gym_available: triState(next_week_gym_available),
       next_week_realistic_days: next_week_realistic_days ? Number(next_week_realistic_days) : null,
       next_week_notes,
       client_notes: client_notes || req.body.notes || "",
-      exertional_chest_pain: Boolean(exertional_chest_pain || req.body.exertional_chest_pain),
-      syncope: Boolean(syncope || req.body.syncope || req.body.fainting),
-      concerning_dizziness: Boolean(concerning_dizziness || req.body.concerning_dizziness),
+      exertional_chest_pain: triState(exertional_chest_pain ?? req.body.exertional_chest_pain),
+      syncope: triState(syncope ?? req.body.syncope ?? req.body.fainting),
+      concerning_dizziness: triState(concerning_dizziness ?? req.body.concerning_dizziness),
       cardiac_symptoms: cardiac_symptoms || req.body.cardiac_symptoms || null,
     };
 
@@ -500,10 +524,10 @@ export async function submitCheckin(req, res) {
       status: "PENDING_REVIEW",
       lifestyle_variance,
       bowel_regularity,
-      sleep_stress_composite: Number(sleep_stress_composite) || 3,
+      sleep_stress_composite: nullableNumber(sleep_stress_composite),
       menstrual_phase,
-      next_week_travel: Boolean(next_week_travel),
-      next_week_gym_available: next_week_gym_available !== false,
+      next_week_travel: triState(next_week_travel),
+      next_week_gym_available: triState(next_week_gym_available),
       next_week_realistic_days: next_week_realistic_days ? Number(next_week_realistic_days) : null,
       next_week_notes,
     });
@@ -855,7 +879,7 @@ export async function decideDeload(req, res) {
 export async function getClientCheckins(req, res) {
   try {
     const { userId } = req.params;
-    const cleanCode = String(userId).replace('#', '').trim();
+    const cleanCode = normalizeClientCode(userId);
     let userObj = await User.findOne({ where: { client_code: cleanCode } });
     if (!userObj && !isNaN(cleanCode)) {
       userObj = await User.findByPk(parseInt(cleanCode, 10));

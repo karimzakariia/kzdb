@@ -254,10 +254,18 @@ test("R2 LO-1: first merge must not inflate the served food above the new target
     // F64), so the move is entirely in the merge, not in the restore or
     // the carb guard. Same treatment as before: the measured pin moves,
     // the invariant does not.
-    assert.equal(newCal, 2533, `merged day kcal must stay 2533 (guard must not fire at +16), got ${newCal}`);
+    // B26-A (P5-C8, pin move by design): generation now closes the day's
+    // macro residuals with the same solver, so the day-0 plate itself
+    // moves — 2639 kcal, P146/C358/F64 -> 2651 kcal, P147/C362/F64
+    // (carbs +4 g and protein +1 g toward their targets, inside the
+    // target+15 kcal cap) — and the merged day follows it: 2533 -> 2531
+    // (+14 vs target 2517, still inside the 30 kcal tolerance, so the
+    // guard still does not fire), rice 224 -> 225 g, chicken stays 103 g.
+    // The invariant is unchanged; only the measured pins move.
+    assert.equal(newCal, 2531, `merged day kcal must stay 2531 (guard must not fire at +14), got ${newCal}`);
     const rice = adaptedMeals[1].items.find((it) => it.food_code === "BASMATI_RICE");
     const chicken = adaptedMeals[1].items.find((it) => it.food_code === "CHICKEN_BREAST");
-    assert.equal(rice.portion_g, 224, "rice portion unchanged");
+    assert.equal(rice.portion_g, 225, "rice portion unchanged");
     assert.equal(chicken.portion_g, 103, "chicken portion unchanged (protein corrected toward its target, within the 3% lock)");
   });
 });

@@ -102,18 +102,24 @@ export function auditPlanPreflightQuality({
   // ----------------------------------------------------
   const targetCalories = Number(nutritionPlan.target_calories || nutritionPlan.calories || 2000);
   const proteinGrams = Number(nutritionPlan.target_protein || nutritionPlan.protein_g || 150);
-  const traineeWeight = Number(trainee.weight_kg || 80);
-  const proteinPerKg = Number((proteinGrams / (traineeWeight || 1)).toFixed(2));
+  // B26-A (P1): no invented 80 kg. Without a real weight the per-kg
+  // protein check cannot run — it blocks the plan as unmeasurable instead
+  // of passing or failing it on a stranger's body.
+  const rawTraineeWeight = Number(trainee.weight_kg);
+  const traineeWeight = Number.isFinite(rawTraineeWeight) && rawTraineeWeight > 20 && rawTraineeWeight <= 350 ? rawTraineeWeight : null;
+  const proteinPerKg = traineeWeight ? Number((proteinGrams / traineeWeight).toFixed(2)) : null;
 
   if (targetCalories < 1100) {
     nutritionScore -= 12;
     blockers.push(`السعرات الحرارية المقررة (${targetCalories} سعرة) منخفضة بشكل حاد وغير آمن فسيولوجياً.`);
-  } else if (targetCalories < 1300 && traineeWeight > 70) {
+  } else if (targetCalories < 1300 && traineeWeight !== null && traineeWeight > 70) {
     nutritionScore -= 6;
     warnings.push(`عجز سعري حاد (${targetCalories} سعرة) قد يؤدي إلى إجهاد أيضي وتآكل الكتلة العضلية.`);
   }
 
-  if (proteinPerKg < 1.4) {
+  if (traineeWeight === null) {
+    blockers.push('الوزن غير مسجل — لا يمكن التحقق من كفاية البروتين لكل كجم من وزن الجسم، والخطة غير قابلة للنشر حتى يُسجل.');
+  } else if (proteinPerKg < 1.4) {
     nutritionScore -= 8;
     warnings.push(`كمية البروتين المقررة (${proteinPerKg} جم/كجم) أقل من الحد الأدنى للحفاظ العضلي (1.6 - 2.2 جم/كجم).`);
   } else {

@@ -13,7 +13,8 @@ export default function ExerciseLogCard({ exercise, progressionEntry, draft, onC
   const lastEntry = progressionEntry?.history?.filter((h) => !h.is_deload).slice(-1)[0];
   const weight = draft?.weight_kg ?? '';
   const reps = draft?.last_set_reps ?? '';
-  const effort = draft?.effort || EFFORT_LEVELS.OK;
+  // B26-A (P3): null = the client never chose an effort; no button is pre-selected.
+  const effort = draft?.effort ?? null;
 
   const step = (field, delta, min = 0) => {
     const current = Number(field === 'weight_kg' ? weight : reps) || 0;

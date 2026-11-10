@@ -251,6 +251,14 @@ test("B6-1 (Option C, served half): the C09 snack now carries a real potato and 
   const potato = (snack.items || []).find((item) => item.food_code === "SWEET_POTATO");
   assert.ok(potato, "the snack must carry a sweet potato now that it fits its carb target");
   assert.ok(potato.portion_g >= 50, `sweet potato must be a real portion, not a token: ${potato.portion_g}g`);
+  // B26-A (P5-C8, pin move by design): generation now closes the day's
+  // macro residuals, so the carb-short day scales its CARBS items a
+  // little — measured 79 g while the reconciler still scaled snacks.
+  // Round 2 snack guard: snack meals (meal_number >= 4) are restored
+  // byte-identical after the solver, so the reconciler no longer touches
+  // this exact-construction snack and the potato is back to its built
+  // 77 g. The invariant is unchanged (a real portion, nuts 6 g, and the
+  // snack still lands on its target — asserted below).
   assert.equal(potato.portion_g, 77, `sweet potato portion: ${potato.portion_g}g`);
   const nuts = (snack.items || []).find((item) => item.food_code === "RAW_ALMONDS");
   assert.ok(nuts, "the snack must keep its nuts");

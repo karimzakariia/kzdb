@@ -875,10 +875,12 @@ export default function ClientSlideOverDrawer({
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '9999px', padding: '10px' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 600, display: 'block' }}>السعرات والماكروز:</span>
                 <strong style={{ fontSize: '12px', color: '#101828', display: 'block', marginTop: '2px', fontFamily: 'JetBrains Mono, monospace' }}>
-                  {Number(client.plan_summary?.nutritionCalories || 2150).toLocaleString()} سعرة
+                  {/* B26-A (P1): no template numbers (2150 / 160) when the
+                      client has no plan summary yet — show missing. */}
+                  {client.plan_summary?.nutritionCalories ? `${Number(client.plan_summary.nutritionCalories).toLocaleString()} سعرة` : 'غير متوفرة'}
                 </strong>
                 <span style={{ fontSize: '10.5px', color: '#027A48', fontWeight: 700 }}>
-                  {client.plan_summary?.nutritionProtein || 160}g بروتين يومياً
+                  {client.plan_summary?.nutritionProtein ? `${client.plan_summary.nutritionProtein}g بروتين يومياً` : 'غير متوفر'}
                 </span>
               </div>
 

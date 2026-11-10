@@ -33,6 +33,20 @@ import {
 
 // Intake injury keys as the coach reads them.
 const INJURY_LABELS_AR = { knee: 'الركبة', spine_back: 'أسفل الظهر', shoulder: 'الكتف', core: 'منطقة البطن (الكور)', elbow_wrist: 'الكوع والرسغ' };
+
+// B26-A (P1): a measurement is real or null — never an invented constant.
+// The old client block fell back to 26 years / 180 cm / 80 kg whenever the
+// user row carried no measurements, and GET /programs/active returns no
+// measurements at all, so the constants always won and were saved into the
+// plan. The authoritative source is the plan's own client_profile (built by
+// the engine from the submitted intake); the plan's client block and the
+// user row are only fallbacks for plans built before the profile existed.
+function realMeasurement(value, min, max, decimals = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  const factor = 10 ** decimals;
+  return Math.round(n * factor) / factor;
+}
 import {
   FOOD_DATABASE_LIST,
   EMPTY_PROGRAM,
@@ -412,10 +426,13 @@ export function useCoachEditorData() {
         id: user.id || clientInfo.id || 1,
         full_name: user.full_name || clientInfo.full_name || 'مشترك',
         client_code: user.client_code || clientInfo.client_code || '1',
-        age: user.age || clientInfo.age || 26,
-        gender: user.gender || clientInfo.gender || 'male',
-        height_cm: user.height || user.height_cm || clientInfo.height_cm || 180,
-        weight_kg: user.weight || user.weight_kg || clientInfo.weight_kg || 80,
+        // B26-A (P1): measurements come from the submitted intake via the
+        // plan's client_profile; a missing measurement stays null so the
+        // coach sees it is missing instead of a plausible-looking guess.
+        age: realMeasurement(clientProfile?.age ?? clientInfo.age ?? user.age, 10, 110),
+        gender: clientProfile?.gender || clientInfo.gender || user.gender || null,
+        height_cm: realMeasurement(clientProfile?.height_cm ?? clientInfo.height_cm ?? user.height_cm ?? user.height, 50, 260),
+        weight_kg: realMeasurement(clientProfile?.weight_kg ?? clientInfo.weight_kg ?? user.weight_kg ?? user.weight, 20, 350, 1),
         primary_goal: user.primary_goal || clientInfo.primary_goal || 'fat_loss',
         // The plan's effective goal (after a redirect or a coach-decides suggestion), in the intake's plain names.
         goal_label: clientInfo.goal_label || ({ FAT_LOSS: 'نزول دهون ووزن', MUSCLE_GAIN: 'زيادة عضل ووزن', BODY_RECOMPOSITION: 'نزول دهون مع شد وبناء عضل' }[master.nutrition_program?.targets?.effective_goal]) || (user.primary_goal === 'muscle_gain' ? 'زيادة عضل ووزن' : 'نزول دهون ووزن'),

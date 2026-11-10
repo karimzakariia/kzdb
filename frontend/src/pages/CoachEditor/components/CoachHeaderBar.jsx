@@ -109,11 +109,13 @@ export function CoachHeaderBar({
 
           {/* Row 2: Metrics & Target Goal */}
           <div style={{ fontSize: '12px', color: '#475467', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span>{program?.client?.age || 27} سنة</span>
+            {/* B26-A (P1): a missing measurement shows as missing — the old
+                fallbacks (27 / 84.5 / 180) were invented numbers. */}
+            <span>{program?.client?.age || '—'} سنة</span>
             <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
-            <span>{program?.client?.weight_kg || 84.5} كجم</span>
+            <span>{program?.client?.weight_kg || '—'} كجم</span>
             <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
-            <span>{program?.client?.height_cm || 180} سم</span>
+            <span>{program?.client?.height_cm || '—'} سم</span>
             <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
             <span style={{ color: '#101828', fontWeight: 600 }}>{program?.client?.goal_label || 'خسارة دهون وتنشيف'}</span>
           </div>

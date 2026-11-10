@@ -68,7 +68,8 @@ test('P2-C8: exercises stay WIRED — public list and swap engine read the setti
 
 test('P2-C8: evidence pins — intake form hardcoded, join shows no packages, renewal hardcoded', () => {
   assert.ok(!intakeForm.includes('admin-settings/intake-schema'), 'intake form must not fetch admin schema');
-  assert.ok(intakeForm.includes('DEFAULT_MASTER_INTAKE'), 'intake form stays hardcoded');
+  assert.ok(intakeForm.includes("from './FullIntakeForm.template.js'"), 'intake form stays hardcoded (local template module)');
+  assert.ok(intakeForm.includes('EMPTY_MASTER_INTAKE'), 'intake form uses the hardcoded empty template');
   assert.ok(!join.includes('admin-settings/packages'), 'join page must not fetch packages');
   // B16-1: renewal prices moved from an inline literal in this page into
   // the single shared hardcoded table (frontend/src/config/renewalPricing.js).

@@ -182,7 +182,10 @@ export function generateMasterPdfExportData({
     client: {
       name: client_name,
       code: `#${client_code}`,
-      package: package_tier === 'MAX' ? 'باقة MAX' : 'باقة ELITE',
+      // B26-A (P2): no invented package. An unknown/empty tier renders
+      // the generic label — the old line collapsed everything non-MAX
+      // to ELITE, so a client with no tier yet read as ELITE.
+      package: !package_tier ? 'باقة التدريب المخصص' : (package_tier === 'MAX' ? 'باقة MAX' : (package_tier === 'ELITE' ? 'باقة ELITE' : String(package_tier))),
       week: `الأسبوع ${current_week}`
     },
     contextual_guidelines: SMART_GUIDELINES_MATRIX,

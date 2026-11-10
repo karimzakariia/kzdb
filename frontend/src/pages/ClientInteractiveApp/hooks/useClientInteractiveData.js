@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { API_BASE } from '../../../config/api.js';
 import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar.js';
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
@@ -6,7 +6,7 @@ import { enqueueOfflineAction, flushPendingQueue, getQueueSyncStatus, buildSyncH
 import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from '../utils/programAdapters.js';
 import { resolveSessionDayInfo, isRestDayForDay } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
-import { applyDeloadToSession, EFFORT_LEVELS } from '../../../utils/progressionEngine.js';
+import { applyDeloadToSession, resolveIncrementKg } from '../../../utils/progressionEngine.js';
 import { applyFastingToMeals, FASTING_MODES, RAMADAN_CARDIO_GUIDANCE_AR } from '../../../utils/fastingCalendarEngine.js';
 import { webCodesForDislikes } from '../../../utils/dislikedFoods.js';
 import { foodAllergyFlags, foodLogistics } from '../../../utils/foodSwapEngine.js';
@@ -49,18 +49,19 @@ export function useClientInteractiveData() {
 
   // 2. Client Profile State
   const [clientData, setClientData] = useState(() => {
-    let parsedUser = null;
-    try {
-      const u = typeof localStorage !== 'undefined' ? localStorage.getItem('user') : null;
-      parsedUser = u ? JSON.parse(u) : null;
-    } catch {}
-    const storedCode = parsedUser?.client_code || (typeof localStorage !== 'undefined' ? (localStorage.getItem('kz_client_code') || sessionStorage.getItem('z_client_code')) : '') || '';
-    const storedName = parsedUser?.full_name || (typeof localStorage !== 'undefined' ? (localStorage.getItem('kz_client_name') || 'المشترك') : 'المشترك');
+    // B26-A (P2): seed identity from CLIENT-ONLY keys only. The 'user'
+    // key is written by both client and coach logins, so a coach session
+    // on the same device used to seed the dashboard with the coach's own
+    // name and package until the server answered. The package stays empty
+    // and approval stays pending until the active-program response fills
+    // them in from data.user (applyProgramData) — never from storage.
+    const storedCode = (typeof localStorage !== 'undefined' ? (localStorage.getItem('kz_client_code') || sessionStorage.getItem('z_client_code')) : '') || '';
+    const storedName = (typeof localStorage !== 'undefined' ? (localStorage.getItem('kz_client_name') || 'المشترك') : 'المشترك');
     return {
       name: storedName,
       code: storedCode ? (storedCode.startsWith('#') ? storedCode : `#${storedCode}`) : '',
-      package: parsedUser?.subscription_package || 'الخطة المخصصة',
-      plan_approval_status: parsedUser?.plan_approval_status || 'PENDING_COACH_REVIEW',
+      package: '',
+      plan_approval_status: 'PENDING_COACH_REVIEW',
       enable_rest_timer: false,
       enable_weight_logging: false,
       clinicalProfile: {
@@ -160,11 +161,14 @@ export function useClientInteractiveData() {
   const [cardioPrescription, setCardioPrescription] = useState(null);
 
   // 6. Autoregulation & Workout Session State
+  // B26-A (P3): null until the client picks a readiness — the old
+  // 'OPTIMAL' default reported "active and ready" on a day the client
+  // never rated. An explicit choice is still stored for the next visit.
   const [dailyReadiness, setDailyReadiness] = useState(() => {
     try {
-      return localStorage.getItem('kz_daily_readiness') || 'OPTIMAL';
+      return localStorage.getItem('kz_daily_readiness') || null;
     } catch {
-      return 'OPTIMAL';
+      return null;
     }
   });
 
@@ -349,6 +353,35 @@ export function useClientInteractiveData() {
     }
   }, [currentTrainingWeek, selectedDay]);
 
+  // B26-A (P4): the live program fetch, shared by mount, tab-focus,
+  // visibility return, the 60s poll and the sync button — a plan the
+  // coach publishes must appear without a manual refresh. The in-flight
+  // guard keeps the poll and a focus event from stacking requests.
+  const programRefreshInFlight = useRef(false);
+  const refreshProgram = useCallback(async () => {
+    const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
+    if (!rawCode) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { setIsOffline(true); return false; }
+    if (programRefreshInFlight.current) return false;
+    programRefreshInFlight.current = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/programs/active/${rawCode}`);
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      if (!data) return false;
+      applyProgramData(data, rawCode);
+      cacheProgramLocally({ clientCode: rawCode, programData: data });
+      setIsOffline(false);
+      return true;
+    } catch (err) {
+      console.warn('Network offline or weak in gym, fallback to local cached program:', err);
+      setIsOffline(true);
+      return false;
+    } finally {
+      programRefreshInFlight.current = false;
+    }
+  }, [clientData?.code, applyProgramData]);
+
   useEffect(() => {
     const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     if (!rawCode) return;
@@ -360,22 +393,10 @@ export function useClientInteractiveData() {
     }
 
     // 2. Fetch live data if online
-    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-      fetch(`${API_BASE}/api/v1/programs/active/${rawCode}`)
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data) {
-            applyProgramData(data, rawCode);
-            cacheProgramLocally({ clientCode: rawCode, programData: data });
-            setIsOffline(false);
-          }
-        })
-        .catch(err => {
-          console.warn('Network offline or weak in gym, fallback to local cached program:', err);
-          setIsOffline(true);
-        });
+    refreshProgram();
 
-      // 3. Pre-fetch and cache Gym Rush Equivalence Catalog for instant offline swaps
+    // 3. Pre-fetch and cache Gym Rush Equivalence Catalog for instant offline swaps
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
       fetch(`${API_BASE}/api/v1/exercises/gym-rush/catalog`)
         .then(res => res.ok ? res.json() : null)
         .then(rushData => {
@@ -387,7 +408,23 @@ export function useClientInteractiveData() {
     } else {
       setIsOffline(true);
     }
-  }, [clientData?.code, applyProgramData]);
+  }, [clientData?.code, applyProgramData, refreshProgram]);
+
+  // B26-A (P4): re-check for a newly published plan when the client
+  // comes back to the tab and every 60s while it stays open.
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshProgram(); };
+    const onFocus = () => refreshProgram();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    const timer = setInterval(() => { refreshProgram(); }, 60000);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+      clearInterval(timer);
+    };
+  }, [refreshProgram]);
 
 
   // 8. Sync Workout Session on Day or Meso Week change
@@ -591,19 +628,25 @@ export function useClientInteractiveData() {
   });
 
   const handleTriggerSync = async () => {
-    if (isSyncing || offlineQueue.length === 0) return;
+    if (isSyncing) return;
     setIsSyncing(true);
     try {
       // B2-SYNC: real server sync per action type — never the old stub that
       // reported success without sending anything.
-      const res = await flushPendingQueue({
-        queue: offlineQueue,
-        syncHandler: buildSyncHandler({ apiBase: API_BASE })
-      });
-      setOfflineQueue(res.queue);
-      try {
-        localStorage.setItem('kz_offline_queue', JSON.stringify(res.queue));
-      } catch {}
+      if (offlineQueue.length > 0) {
+        const res = await flushPendingQueue({
+          queue: offlineQueue,
+          syncHandler: buildSyncHandler({ apiBase: API_BASE })
+        });
+        setOfflineQueue(res.queue);
+        try {
+          localStorage.setItem('kz_offline_queue', JSON.stringify(res.queue));
+        } catch {}
+      }
+      // B26-A (P4): sync always re-checks the server for a newly published
+      // plan — even with an empty offline queue, where the old code returned
+      // immediately and the plan never appeared until a manual refresh.
+      await refreshProgram();
     } catch (err) {
       console.warn('Sync flush error:', err);
     } finally {
@@ -761,19 +804,20 @@ export function useClientInteractiveData() {
     };
   }, [isDeloadActive, workoutSession]);
 
-  // Pre-fill each exercise's draft from the engine target (a normal week is one tap).
+  // B26-A (P3): the log draft starts EMPTY — weight, last-set reps and
+  // effort are the client's own answers, never the engine target, the top
+  // of the rep range, or a pre-selected 'OK'. The target stays visible
+  // as a hint in the card header. A draft the client already typed is kept.
   useEffect(() => {
     const exercises = workoutSession?.exercises || [];
     setSessionLogDraft((prev) => {
       const next = {};
       for (const ex of exercises) {
         const code = ex.code || ex.id;
-        const entry = progression?.exercises?.[code];
-        const [, repMax] = resolveRepRange(ex);
         next[code] = prev[code] || {
-          weight_kg: entry?.target?.weight_kg ?? '',
-          last_set_reps: entry?.target?.rep_target ?? repMax,
-          effort: EFFORT_LEVELS.OK,
+          weight_kg: '',
+          last_set_reps: '',
+          effort: null,
         };
       }
       return next;
@@ -786,11 +830,22 @@ export function useClientInteractiveData() {
   }, []);
 
   const repeatLastLog = useCallback((code, lastEntry) => {
-    setSessionLogDraft((prev) => ({ ...prev, [code]: { weight_kg: lastEntry.weight_kg, last_set_reps: lastEntry.last_set_reps, effort: lastEntry.effort || EFFORT_LEVELS.OK } }));
+    setSessionLogDraft((prev) => ({ ...prev, [code]: { weight_kg: lastEntry.weight_kg, last_set_reps: lastEntry.last_set_reps, effort: lastEntry.effort ?? null } }));
   }, []);
 
   const submitSessionLog = useCallback(async () => {
     const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
+    // B26-A (P3): a weighted exercise with reps but no weight is
+    // incomplete, not a 0 kg lift; bodyweight work (increment 0) logs 0.
+    for (const ex of workoutSession?.exercises || []) {
+      const code = ex.code || ex.id;
+      const d = sessionLogDraft[code] || {};
+      const reps = Number(d.last_set_reps);
+      if (Number.isFinite(reps) && reps > 0 && resolveIncrementKg(code) > 0 && !(Number(d.weight_kg) > 0)) {
+        setSessionLogStatus({ type: 'error', message: `اكتب الوزن اللي لعبت بيه في ${ex.nameAr || ex.nameEn || ex.name} قبل الحفظ.` });
+        return;
+      }
+    }
     const logged = (workoutSession?.exercises || []).map((ex) => {
       const code = ex.code || ex.id;
       const d = sessionLogDraft[code] || {};
@@ -800,7 +855,7 @@ export function useClientInteractiveData() {
         name: ex.nameAr || ex.nameEn || ex.name,
         weight_kg: Number(d.weight_kg) || 0,
         last_set_reps: Number(d.last_set_reps),
-        effort: d.effort || EFFORT_LEVELS.OK,
+        effort: d.effort ?? null,
         rep_min: repMin,
         rep_max: repMax,
         sets: Number(ex.targetSets) || null,

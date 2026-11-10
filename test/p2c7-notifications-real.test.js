@@ -26,6 +26,15 @@ test("P2-C7 ownership: only the inbox owner may read a client's notifications", 
     assert.equal(canAccessClientNotifications(owner, "882"), true);
   });
 
+  // B26-A (P2/P4): the client UI shows the code as "#882" — the inbox
+  // lookup must strip that display prefix for the owner, and never for
+  // anyone else.
+  await t.test("owner by '#'-prefixed display code is allowed; another client's prefixed code is denied", () => {
+    assert.equal(canAccessClientNotifications(owner, "#882"), true);
+    assert.equal(canAccessClientNotifications(otherClient, "#882"), false);
+    assert.equal(canAccessClientNotifications(owner, "#913"), false);
+  });
+
   await t.test("owner by numeric user id string is allowed", () => {
     assert.equal(canAccessClientNotifications(owner, "7"), true);
   });

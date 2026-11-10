@@ -47,10 +47,14 @@ test('bodyweight exercises progress by reps and tempo', () => {
   assert.equal(r.next_rep_target, 17);
 });
 
-test('log sanitising rejects garbage and defaults the effort', () => {
+test('log sanitising rejects garbage and keeps an unchosen effort null (B26-A P3 behavior change: no fabricated OK)', () => {
   assert.equal(normalizeLoggedExercise({ exercise_code: 'X', weight_kg: 'abc', last_set_reps: 5 }), null);
   assert.equal(normalizeLoggedExercise({ exercise_code: 'X', weight_kg: 50, last_set_reps: -1 }), null);
-  assert.equal(normalizeLoggedExercise({ exercise_code: 'X', weight_kg: 50, last_set_reps: 8 }).effort, 'OK');
+  // A missing effort is null, never a fabricated 'OK'; an explicit effort
+  // passes through, and an unknown effort string is null, not 'OK'.
+  assert.equal(normalizeLoggedExercise({ exercise_code: 'X', weight_kg: 50, last_set_reps: 8 }).effort, null);
+  assert.equal(normalizeLoggedExercise({ exercise_code: 'X', weight_kg: 50, last_set_reps: 8, effort: 'OK' }).effort, 'OK');
+  assert.equal(normalizeLoggedExercise({ exercise_code: 'X', weight_kg: 50, last_set_reps: 8, effort: 'nope' }).effort, null);
 });
 
 const log = (date, week, entries) => ({ created_at: date, week_number: week, logged_exercises: entries });

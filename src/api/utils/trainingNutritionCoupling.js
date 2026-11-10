@@ -901,10 +901,30 @@ export function syncCarbCyclingWithSessions({
 export function evaluateProteinSparingRequirement({
   targetCalories = 2000,
   tdee = 2400,
-  clientWeightKg = 80,
+  clientWeightKg = null,
   currentProteinG = 150,
 }) {
-  const weight = Math.max(35, Number(clientWeightKg) || 80);
+  // B26-A (P1): no invented 80 kg. Without a real weight the per-kg
+  // protein check cannot run — it reports skipped, never deficient, so no
+  // warning is raised on a stranger's body.
+  const rawWeight = Number(clientWeightKg);
+  if (!Number.isFinite(rawWeight) || rawWeight < 35 || rawWeight > 350) {
+    const safeCalories = Math.max(800, Number(targetCalories) || 2000);
+    const safeTdee = Math.max(1200, Number(tdee) || safeCalories);
+    const deficitPercent = safeTdee > 0 ? (((safeTdee - safeCalories) / safeTdee) * 100) : 0;
+    return {
+      deficit_percent: +deficitPercent.toFixed(1),
+      recommended_multiplier: null,
+      recommended_protein_g: null,
+      current_protein_g: currentProteinG,
+      current_multiplier: null,
+      protein_delta_g: null,
+      is_deficient: false,
+      status: 'WEIGHT_UNKNOWN',
+      message_ar: 'الوزن غير مسجل — لا يمكن التحقق من كفاية البروتين لكل كجم من وزن الجسم.',
+    };
+  }
+  const weight = Math.max(35, rawWeight);
   const safeCalories = Math.max(800, Number(targetCalories) || 2000);
   const safeTdee = Math.max(1200, Number(tdee) || safeCalories);
   const deficitPercent = safeTdee > 0 ? (((safeTdee - safeCalories) / safeTdee) * 100) : 0;

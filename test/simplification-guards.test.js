@@ -12,6 +12,12 @@ import { fileURLToPath } from "node:url";
  */
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INTAKE = fs.readFileSync(path.join(ROOT, "frontend/src/pages/FullIntakeForm.jsx"), "utf8");
+// B26-A (P3): the form's intake object moved to FullIntakeForm.template.js
+// (EMPTY_MASTER_INTAKE, imported by the form as its state and draft-merge
+// base), so the field names live there now. The guard scans the form AND
+// its template module: a field missing from both is still a failure, exactly
+// as before — the move changed where the shape is written, not what is asked.
+const INTAKE_TEMPLATE = fs.readFileSync(path.join(ROOT, "frontend/src/pages/FullIntakeForm.template.js"), "utf8");
 const CHECKIN = fs.readFileSync(path.join(ROOT, "frontend/src/pages/WeeklyCheckinForm.jsx"), "utf8");
 
 // Every one of these is read by an engine, a controller or a coach screen (audited field by field).
@@ -31,7 +37,7 @@ const FIELDS_THE_ENGINES_READ = [
 ];
 
 test("simplifying the intake never drops a field an engine reads", () => {
-  const missing = FIELDS_THE_ENGINES_READ.filter((field) => !INTAKE.includes(field));
+  const missing = FIELDS_THE_ENGINES_READ.filter((field) => !INTAKE.includes(field) && !INTAKE_TEMPLATE.includes(field));
   assert.deepEqual(missing, [], "these answers drive the plan; hide them, group them, make them optional, but do not remove them");
 });
 
