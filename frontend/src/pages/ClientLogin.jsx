@@ -12,10 +12,12 @@ export default function ClientLogin({ onLoginSuccess }) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [setPasswordMode, setSetPasswordMode] = useState(false);
+  // Two-step client login: 'phone' (phone + code only), 'password' (existing
+  // client enters the password), 'create' (new client chooses a password).
+  const [clientStep, setClientStep] = useState('phone');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [viewMode, setViewMode] = useState('simulator');
+  const [viewMode, setViewMode] = useState('login');
   const [simulatorKey, setSimulatorKey] = useState(0);
 
   const coachConfig = getStoredCoachConfig();
@@ -135,12 +137,77 @@ export default function ClientLogin({ onLoginSuccess }) {
         setIsLoading(false);
         setPassword('');
         setConfirmPassword('');
-        setSetPasswordMode(true);
+        setClientStep('create');
         setError('حسابك ليس له كلمة مرور بعد. اختر كلمة مرور (8 أحرف على الأقل) وسيتم تسجيل دخولك مباشرة، وستفضل مسجلاً بعدها.');
       } else {
         setIsLoading(false);
         setError(data.error || 'بيانات الدخول غير صحيحة. يرجى التأكد من كتابة كود المشترك ورقم الهاتف وكلمة المرور بشكل دقيق.');
       }
+    } catch (err) {
+      console.error("Client login error:", err);
+      setIsLoading(false);
+      setError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
+    }
+  };
+
+  // Step 1: phone + code only. The server is the only one that knows whether
+  // the account has a password: login-fast with an empty password answers
+  // PASSWORD_NOT_SET for a new account (step 2 becomes create-password) and
+  // 401 for an existing one (step 2 becomes enter-password). The probe costs
+  // one counted failed attempt for an existing account under the shared
+  // 5-in-15-minutes login limit, reset by a successful step-2 login — no
+  // new endpoint, no server change.
+  const handlePhoneCodeSubmit = async (e) => {
+    e.preventDefault();
+
+    const { cleanCode, normalizedPhone } = normalizedCredentials();
+
+    if (phone.trim().length < 9 || code.trim().length < 1) {
+      setError('يرجى إدخال رقم الموبايل وكود الاشتراك بشكل صحيح.');
+      return;
+    }
+
+    setIsLoading(true);
+    setError('');
+
+    try {
+      sessionStorage.setItem('z_client_code', cleanCode);
+      sessionStorage.setItem('z_client_phone', normalizedPhone);
+      localStorage.setItem('kz_client_code', cleanCode);
+      localStorage.setItem('kz_client_phone', normalizedPhone);
+
+      const response = await fetch(`${API_BASE}/api/v1/auth/login-fast`, {
+        method: 'POST',
+        // FIX-01: the login request carries the CSRF token explicitly
+        // (fetched first as guest) — it must not depend on the global
+        // fetch interceptor being present on the login page.
+        headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
+        body: JSON.stringify({ client_code: cleanCode, phone_number: normalizedPhone, password: '' })
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.token) {
+        completeLogin(data, cleanCode, normalizedPhone);
+        return;
+      }
+
+      setIsLoading(false);
+      if (data.code === 'PASSWORD_NOT_SET') {
+        setPassword('');
+        setConfirmPassword('');
+        setClientStep('create');
+        setError('حسابك ليس له كلمة مرور بعد. اختر كلمة مرور (8 أحرف على الأقل) وسيتم تسجيل دخولك مباشرة، وستفضل مسجلاً بعدها.');
+        return;
+      }
+      if (response.status === 401) {
+        // Existing account (a wrong code/phone lands here too — the final
+        // submit says so): ask for the password.
+        setPassword('');
+        setClientStep('password');
+        return;
+      }
+      setError(data.error || 'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
     } catch (err) {
       console.error("Client login error:", err);
       setIsLoading(false);
@@ -186,7 +253,7 @@ export default function ClientLogin({ onLoginSuccess }) {
         completeLogin(data, cleanCode, normalizedPhone);
       } else if (data.code === 'PASSWORD_ALREADY_SET') {
         setIsLoading(false);
-        setSetPasswordMode(false);
+        setClientStep('password');
         setPassword('');
         setConfirmPassword('');
         setError('هذا الحساب له كلمة مرور بالفعل. سجّل الدخول بكلمة المرور، أو اطلب من الكوتش إعادة تعيينها لو نسيتها.');
@@ -370,14 +437,16 @@ export default function ClientLogin({ onLoginSuccess }) {
             بوابة المشتركين المعتمدة
           </h2>
           <p style={{ fontSize: '12.5px', color: '#8E8E93', margin: 0, lineHeight: '1.5', fontWeight: 500 }}>
-            {setPasswordMode
+            {clientStep === 'create'
               ? 'اختر كلمة مرور لحسابك، وستدخل بها من أي جهاز بعد ذلك'
-              : 'أدخل رقم هاتفك وكود الاشتراك وكلمة المرور للوصول إلى استمارتك وخطتك المخصصة'}
+              : clientStep === 'password'
+                ? 'أدخل كلمة المرور للوصول إلى استمارتك وخطتك المخصصة'
+                : 'أدخل رقم هاتفك وكود الاشتراك للمتابعة'}
           </p>
         </div>
 
         {/* Login Form */}
-        <form onSubmit={setPasswordMode ? handleSetPassword : handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={clientStep === 'create' ? handleSetPassword : clientStep === 'password' ? handleLogin : handlePhoneCodeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           
           {/* Phone Field */}
           <div>
@@ -456,8 +525,8 @@ export default function ClientLogin({ onLoginSuccess }) {
             </div>
           </div>
 
-          {/* Password Field (login mode) / Choose-password fields (first-login mode) */}
-          {!setPasswordMode ? (
+          {/* Password Field (step 2, existing client) / Choose-password fields (step 2, first login) */}
+          {clientStep === 'password' ? (
             <div>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#1C1C1E', marginBottom: '6px' }}>
                 كلمة المرور *
@@ -497,7 +566,7 @@ export default function ClientLogin({ onLoginSuccess }) {
                 نسيت كلمة المرور؟ تواصل مع الكوتش لإعادة تعيينها.
               </p>
             </div>
-          ) : (
+          ) : clientStep === 'create' ? (
             <>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#1C1C1E', marginBottom: '6px' }}>
@@ -572,6 +641,17 @@ export default function ClientLogin({ onLoginSuccess }) {
                 </div>
               </div>
             </>
+          ) : null}
+
+          {/* Back to phone + code */}
+          {clientStep !== 'phone' && (
+            <button
+              type="button"
+              onClick={() => { setClientStep('phone'); setError(''); setPassword(''); setConfirmPassword(''); }}
+              style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#007AFF', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+            >
+              تعديل رقم الموبايل أو الكود
+            </button>
           )}
 
           {/* Error Message */}
@@ -625,16 +705,21 @@ export default function ClientLogin({ onLoginSuccess }) {
             {isLoading ? (
               <>
                 <Loader2 size={16} className="animate-spin" />
-                <span>جاري التحقق والدخول...</span>
+                <span>{clientStep === 'phone' ? 'جاري التحقق...' : 'جاري التحقق والدخول...'}</span>
               </>
-            ) : setPasswordMode ? (
+            ) : clientStep === 'create' ? (
               <>
                 <span>حفظ كلمة المرور والدخول</span>
                 <LogIn size={16} />
               </>
-            ) : (
+            ) : clientStep === 'password' ? (
               <>
                 <span>دخول للاستمارة والبرنامج</span>
+                <LogIn size={16} />
+              </>
+            ) : (
+              <>
+                <span>متابعة</span>
                 <LogIn size={16} />
               </>
             )}
