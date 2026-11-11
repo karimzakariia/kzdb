@@ -97,9 +97,20 @@ function scaleMealItem(item, ratio) {
 // makes estimated kcal deltas drift, and the headroom must come from
 // reality, not an estimate. VEGGIES/BEVERAGE are never in a macro
 // category, so they stay locked, same as the ratio scaling.
-function closeMacroResiduals(meals, { finalCalories, finalProtein, finalCarbs, finalFats, preMergeKcal } = {}) {
+function closeMacroResiduals(meals, { finalCalories, finalProtein, finalCarbs, finalFats, preMergeKcal } = {}, options = {}) {
   const targetKcal = Number(finalCalories);
-  const kcalCap = mergeKcalCap(targetKcal, preMergeKcal);
+  // B26-C8: the generation path may pass its own addition cap. The merge
+  // path never passes one, so it keeps the shared target+15 cap exactly.
+  const kcalCap = Number.isFinite(Number(options.kcalCap)) ? Number(options.kcalCap) : mergeKcalCap(targetKcal, preMergeKcal);
+  // B26-C8: the generation path may pass its own addition order. The
+  // default C,P,F reproduces the merge path's historical order exactly.
+  const additionOrder = Array.isArray(options.additionOrder) && options.additionOrder.length === 3
+    ? options.additionOrder
+    : ["C", "P", "F"];
+  const orderIndex = (macro) => {
+    const i = additionOrder.indexOf(macro);
+    return i === -1 ? 99 : i;
+  };
 
   const sumDayTotals = () => {
     let kcal = 0;
@@ -127,9 +138,16 @@ function closeMacroResiduals(meals, { finalCalories, finalProtein, finalCarbs, f
     ];
     if (residuals.every((job) => Math.abs(job.residual) <= job.tol)) break;
     // Removals (served over target) first — they free headroom for the
-    // additions that follow. Stable sort keeps CARBS, PROTEIN, FATS
-    // order inside each group.
-    const jobs = residuals.sort((a, b) => (a.residual < 0 ? 0 : 1) - (b.residual < 0 ? 0 : 1));
+    // additions that follow. Inside each group the order is the caller's
+    // addition order (merge: C,P,F as always; generation: P,C,F — protein
+    // first, see the wrapper). A job whose macro is missing from the
+    // order sorts last.
+    const jobs = residuals.sort((a, b) => {
+      const groupA = a.residual < 0 ? 0 : 1;
+      const groupB = b.residual < 0 ? 0 : 1;
+      if (groupA !== groupB) return groupA - groupB;
+      return orderIndex(a.macro) - orderIndex(b.macro);
+    });
 
     for (const job of jobs) {
       // Re-measure before every job: the previous job moved the food.
@@ -208,7 +226,7 @@ function mergeKcalCap(targetKcal, preMergeKcal) {
   return cap;
 }
 
-export { scaleMealItem, mergeKcalCap, closeMacroResiduals, MERGE_KCAL_GUARD_TOLERANCE_KCAL };
+export { scaleMealItem, mergeKcalCap, closeMacroResiduals, trimFatToTarget, MERGE_KCAL_GUARD_TOLERANCE_KCAL };
 
 // B28-F (plate redesign): a calorie-neutral swap step, generation path
 // only (the merge path calls closeMacroResiduals directly and never sees
@@ -361,12 +379,115 @@ function applyCalorieNeutralSwaps(meals, { calories, protein, carbs, fat } = {})
   }
 }
 
+// B26-C8: exact-gram fat trim, generation path only (the merge path never
+// sees this). The bread swaps (B28-F) free kcal headroom but add up to
+// +1 g of fat each, and the day then lands ~1 g over its fat target —
+// while the solver's 3%-a-round fat job cannot move a 13 g oil item by a
+// whole gram (13 x 0.97 rounds back to 13), so the excess fat stays and
+// its 9 kcal of headroom stay locked. This trims pure-fat mains items
+// (oil: ~1 g fat per 1 g portion) by the exact excess grams, largest
+// first, never below a 5 g portion and never more than 3 g a day. The
+// trim only ever undoes fat the SWAP STEP added (see the wrapper): a
+// plate whose fat was already over target before the swaps — C13's
+// 65.2 g vs a 63 g target, a pinned control case the top-up must leave
+// alone — is never touched, because the trim budget is the swap-added
+// fat, not the total excess. The mains may carry at most (target fat -
+// snack fat): a snack that already eats the fat target is a snack
+// problem, and the mains are never distorted to compensate for it.
+// Snacks (meal 4+) are never touched — they are restored byte-identical
+// by the wrapper.
+// B26-C8 (floor-aware): a meal's fat may only be trimmed down to its own
+// per-meal tolerance floor — its target minus the B10-4 bound (max(10%,
+// 1 g)) — so the trim can never push a meal out of the per-meal balance
+// the engine's oil top-up built (C02's lunch sat AT its 18 g target and
+// was trimmed 18 -> 16 g by the old largest-oil-first order while the
+// swap-added fat sat in another meal). Candidates sort by their meal's
+// excess over its own fat target first (the meal that actually carries
+// the excess is corrected first), then by portion. A meal with no
+// target_macros has no per-meal cap (the synthetic unit fixtures use none).
+const FAT_TRIM_MAX_G = 3;
+function trimFatToTarget(meals, targetFat, maxTrimG = FAT_TRIM_MAX_G) {
+  if (!Array.isArray(meals) || meals.length === 0) return;
+  const target = Number(targetFat);
+  if (!Number.isFinite(target)) return;
+  const totals = dayTotalsOf(meals);
+  let snackFat = 0;
+  for (const meal of meals) {
+    if (Number(meal?.meal_number) >= 4 && Array.isArray(meal.items)) {
+      for (const item of meal.items) snackFat += Number(item.fat_g) || 0;
+    }
+  }
+  const budget = target - snackFat;
+  if (budget <= 0) return;
+  // Total grams trimmable today, bounded: the excess over the mains'
+  // budget, at most the fat the swap step added (never more — this trim
+  // undoes the swaps' side effect, it never corrects a pre-existing
+  // excess), and at most FAT_TRIM_MAX_G a day. A single remaining budget —
+  // recomputing the cap per item would let every oil trim up to the cap.
+  let trimBudget = Math.min((totals.fat - snackFat) - budget, Number(maxTrimG) || 0, FAT_TRIM_MAX_G);
+  if (trimBudget <= 0) return;
+  const oils = [];
+  const mealAllowanceLeft = new Map();
+  for (let mi = 0; mi < meals.length; mi++) {
+    const meal = meals[mi];
+    if (Number(meal?.meal_number) >= 4) continue;
+    const mealFatTarget = Number(meal?.target_macros?.fat_g);
+    let mealFat = 0;
+    for (const item of meal.items || []) mealFat += Number(item.fat_g) || 0;
+    const floorFat = Number.isFinite(mealFatTarget) && mealFatTarget > 0
+      ? mealFatTarget - Math.max(mealFatTarget * 0.1, 1)
+      : -Infinity;
+    const mealExcess = Number.isFinite(mealFatTarget) ? mealFat - mealFatTarget : 0;
+    for (const item of meal.items || []) {
+      if (String(item?.category || "").toUpperCase() !== "FATS") continue;
+      const portion = Number(item.portion_g) || 0;
+      const fat = Number(item.fat_g) || 0;
+      if (portion <= 5 || fat <= 0) continue;
+      if (fat / portion < 0.95) continue;
+      // Whole grams this meal can still give up without dropping below
+      // its per-meal floor (the floor division keeps the guarantee exact
+      // for any fatPerGram). Shared per meal: two oils in one meal draw
+      // from the same allowance, tracked in mealAllowanceLeft.
+      const allowance = Number.isFinite(floorFat)
+        ? Math.max(0, Math.floor((mealFat - floorFat) / (fat / portion)))
+        : Infinity;
+      mealAllowanceLeft.set(mi, allowance);
+      oils.push({ item, mealIndex: mi, mealExcess, portion });
+    }
+  }
+  oils.sort((a, b) => (b.mealExcess - a.mealExcess) || (b.portion - a.portion));
+  for (const { item, mealIndex } of oils) {
+    if (trimBudget <= 0) break;
+    const portion = Number(item.portion_g) || 0;
+    const fatPerGram = (Number(item.fat_g) || 0) / portion;
+    const grams = Math.min(
+      Math.ceil(trimBudget / fatPerGram),
+      portion - 5,
+      mealAllowanceLeft.get(mealIndex) ?? 0,
+    );
+    if (grams <= 0) continue;
+    scaleMealItem(item, (portion - grams) / portion);
+    trimBudget -= grams;
+    mealAllowanceLeft.set(mealIndex, (mealAllowanceLeft.get(mealIndex) ?? 0) - grams);
+  }
+}
+
+// B26-C8: the generation path lands the served day ON the targets, so its
+// addition cap is target + 5 — the C8 acceptance (kcal ±5) — not the
+// merge path's +15. The merge path never passes a cap and keeps +15
+// exactly. 5 is the bound, not a target: the solver fills the headroom
+// it is given, so the cap is what keeps a carb-short day from landing
+// +12/+14 over target the way the live plate did (2536 served vs 2533,
+// and 2545 on the current engine).
+const GENERATION_KCAL_CAP_ABOVE_TARGET = 5;
+
 /**
  * B26-A (P5-C8): close ONE generated day's macro residuals to the plan's
  * targets, reusing the merge path's closeMacroResiduals. `meals` is the
  * day's culinary meals (items with category/portion_g/macros); `targets`
- * is the universal target set. Without a pre-merge total the kcal cap is
- * target + 15, exactly as in the merge path. Returns the same array
+ * is the universal target set. The generation cap is target + 5 (B26-C8,
+ * the C8 acceptance), not the merge path's +15 — the merge path calls
+ * closeMacroResiduals directly and keeps +15 exactly. Returns the same array
  * (mutated in place by the solver); with missing targets, an empty plate
  * or any error it returns the plate untouched and only logs.
  *
@@ -401,8 +522,23 @@ export function reconcileGenerationDayMacros(meals, { calories, protein, carbs, 
   try {
     // B28-F: free kcal headroom with calorie-neutral swaps first, so the
     // scaling below can close the carb residual inside the cap.
+    const preSwapFat = dayTotalsOf(meals).fat;
     applyCalorieNeutralSwaps(meals, { calories: targets.finalCalories, protein: targets.finalProtein, carbs: targets.finalCarbs, fat: targets.finalFats });
-    closeMacroResiduals(meals, targets);
+    // B26-C8: trim the exact fat excess the swaps leave (see
+    // trimFatToTarget). The budget is ONLY the fat the swaps added —
+    // a plate already over on fat before the swaps is left alone.
+    const swapAddedFat = Math.max(0, dayTotalsOf(meals).fat - preSwapFat);
+    trimFatToTarget(meals, targets.finalFats, swapAddedFat);
+    // B26-C8: generation closes protein first, then carbs, then fat.
+    // Protein is the label-expensive macro (about 6 label-kcal per gram
+    // through meat scaling, against ~3.7 for carbs) and its bound is the
+    // strictest (0); carbs first spends the headroom and starves it — the
+    // live plate landed P -2.8 that way while carbs were already inside
+    // their bound. The merge path keeps its historical C,P,F order.
+    closeMacroResiduals(meals, targets, {
+      kcalCap: targets.finalCalories + GENERATION_KCAL_CAP_ABOVE_TARGET,
+      additionOrder: ["P", "C", "F"],
+    });
   } catch (err) {
     console.warn("B26-A (P5-C8): generation macro reconciliation skipped (best-effort):", err?.message || err);
   }
