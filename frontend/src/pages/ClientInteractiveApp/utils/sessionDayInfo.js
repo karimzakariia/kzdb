@@ -10,9 +10,15 @@
 // days, or null when the pattern is unknown (sequence mode / withheld).
 // A null pattern never marks a rest day: an unknown rest day is not invented.
 //
-// Training days keep the existing modulo map (the 7 buttons map onto N
-// split sessions, days past the split repeat a session); only rest days
-// change: on a rest day no session is shown at all.
+// B25-C11: a training day shows THE session scheduled on that weekday.
+// The sessions carry `scheduled_day`, so the day map is an exact match,
+// never a modulo rotation: Monday shows session 1, Friday shows session 3,
+// and no training day is ever marked "repeated". When `restDays` is
+// missing (a stored plan from before the rest_days field), the week is
+// derived from the sessions' own scheduled weekdays — the complement —
+// because that pattern is the plan's own data, not an invention. Only a
+// plan whose sessions carry no weekday at all (SESSION_SEQUENCE) keeps
+// the modulo map and no invented rest day.
 
 export const CLIENT_WEEKDAYS = Object.freeze([
   "SATURDAY",
@@ -22,6 +28,16 @@ export const CLIENT_WEEKDAYS = Object.freeze([
   "WEDNESDAY",
   "THURSDAY",
   "FRIDAY",
+]);
+
+const ALL_WEEKDAYS_MONDAY_FIRST = Object.freeze([
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+  "SUNDAY",
 ]);
 
 export function weekdayForClientDay(selectedDay) {
@@ -47,10 +63,44 @@ export function isRestDayForDay(restDays, selectedDay) {
   return restDays.includes(weekday);
 }
 
+// Weekday → session index for the sessions that carry a real scheduled
+// day. First wins; a duplicate weekday (corrupt data) never overwrites
+// the first.
+export function scheduledSessionIndexByWeekday(sessions) {
+  const map = new Map();
+  const list = Array.isArray(sessions) ? sessions : [];
+  for (let index = 0; index < list.length; index++) {
+    const day = list[index]?.scheduled_day;
+    if (
+      typeof day === "string" &&
+      CLIENT_WEEKDAYS.includes(day) &&
+      !map.has(day)
+    ) {
+      map.set(day, index);
+    }
+  }
+  return map;
+}
+
+// The plan's own rest days, in Monday-first order: the stored rest_days
+// when present; otherwise the complement of the sessions' scheduled
+// weekdays (a stored plan from before the rest_days field still carries
+// its pattern in the sessions); null when no weekday pattern is known
+// at all (sequence mode / withheld) — never an invented rest day.
+export function deriveRestDays({ sessions, restDays }) {
+  if (Array.isArray(restDays) && restDays.length > 0) {
+    return restDays.filter((day) => ALL_WEEKDAYS_MONDAY_FIRST.includes(day));
+  }
+  const scheduled = scheduledSessionIndexByWeekday(sessions);
+  if (scheduled.size === 0) return null;
+  return ALL_WEEKDAYS_MONDAY_FIRST.filter((day) => !scheduled.has(day));
+}
+
 export function resolveSessionDayInfo({ sessions, restDays, selectedDay }) {
   const list = Array.isArray(sessions) ? sessions : [];
   const sessionCount = list.length;
-  if (isRestDayForDay(restDays, selectedDay)) {
+  const derivedRestDays = deriveRestDays({ sessions: list, restDays });
+  if (derivedRestDays !== null && isRestDayForDay(derivedRestDays, selectedDay)) {
     return {
       sessionIndex: null,
       sessionCount,
@@ -64,6 +114,27 @@ export function resolveSessionDayInfo({ sessions, restDays, selectedDay }) {
       sessionCount: 0,
       isRepeat: false,
       isRestDay: false,
+    };
+  }
+  const scheduled = scheduledSessionIndexByWeekday(list);
+  if (scheduled.size > 0) {
+    const weekday = weekdayForClientDay(selectedDay);
+    if (weekday !== null && scheduled.has(weekday)) {
+      return {
+        sessionIndex: scheduled.get(weekday),
+        sessionCount,
+        isRepeat: false,
+        isRestDay: false,
+      };
+    }
+    // A weekday with no scheduled session is a rest day. On consistent
+    // data the derived-rest check above already caught it; this is the
+    // fail-closed fall-through — never a modulo guess.
+    return {
+      sessionIndex: null,
+      sessionCount,
+      isRepeat: false,
+      isRestDay: true,
     };
   }
   const sessionIndex = Math.max(0, (selectedDay - 1) % sessionCount);

@@ -7,6 +7,7 @@ import { getExerciseDisplayNames } from '../utils/exerciseTranslator';
 import { getItemPortionMeta } from '../utils/kitchenYieldEngine';
 import { sanitizeClientFacingPlan, filterEmptyDaysAndSections } from '../utils/pdfExportEngine';
 import { ALLERGY_FLAG_LABELS_AR } from '../utils/foodSwapEngine';
+import { deriveRestDays } from './ClientInteractiveApp/utils/sessionDayInfo.js';
 
 const CSS_STYLES = `
   @page {
@@ -476,7 +477,14 @@ export default function ProgramPdfView() {
     SATURDAY: 'السبت',
     SUNDAY: 'الأحد',
   };
-  const restDays = program?.training_program?.rest_days ?? program?.training?.rest_days ?? null;
+  // B25-C11: the rest-day cards use the same shared derivation as the
+  // client tab — the stored rest_days when present, else the complement
+  // of the week's own scheduled days (a stored plan from before the field
+  // still carries its pattern in the sessions).
+  const restDays = deriveRestDays({
+    sessions: rawSessions,
+    restDays: program?.training_program?.rest_days ?? program?.training?.rest_days ?? null,
+  });
   const restEntries = Array.isArray(restDays)
     ? restDays.filter((day) => DAY_NAME_AR[day]).map((day) => ({
         is_rest_day: true,

@@ -4,7 +4,7 @@ import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
 import { enqueueOfflineAction, flushPendingQueue, getQueueSyncStatus, buildSyncHandler, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
 import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from '../utils/programAdapters.js';
-import { resolveSessionDayInfo, isRestDayForDay, todayClientDayNumber } from '../utils/sessionDayInfo.js';
+import { resolveSessionDayInfo, todayClientDayNumber } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
 import { applyDeloadToSession, resolveIncrementKg } from '../../../utils/progressionEngine.js';
 import { applyFastingToMeals, FASTING_MODES, RAMADAN_CARDIO_GUIDANCE_AR } from '../../../utils/fastingCalendarEngine.js';
@@ -354,11 +354,14 @@ export function useClientInteractiveData() {
         || data.master_program.training_split?.sessions 
         || [];
       // B23-26: a rest day shows the rest card, never a modulo session.
+      // B25-C11: the session for the day comes from the shared day-map —
+      // the session scheduled on this weekday, or the rest card.
       const restDays = data.master_program?.training_program?.rest_days ?? null;
-      if (isRestDayForDay(restDays, selectedDay)) {
+      const dayInfo = resolveSessionDayInfo({ sessions, restDays, selectedDay });
+      if (dayInfo.isRestDay) {
         setWorkoutSession({ is_rest_day: true, title: 'يوم راحة واستشفاء', exercises: [], warmupProtocol: '' });
-      } else if (sessions.length > 0) {
-        const currentIdx = Math.max(0, (selectedDay - 1) % sessions.length);
+      } else if (sessions.length > 0 && dayInfo.sessionIndex !== null && dayInfo.sessionIndex !== undefined) {
+        const currentIdx = dayInfo.sessionIndex;
         const adapted = adaptSessionToInteractiveWorkout(sessions[currentIdx], currentIdx, wData);
         if (adapted && adapted.exercises && adapted.exercises.length > 0) {
           setWorkoutSession(prev => ({
@@ -484,13 +487,16 @@ export function useClientInteractiveData() {
       || clientProgram.master_program?.training_split?.sessions
       || [];
     // B23-26: a rest day shows the rest card, never a modulo session.
+    // B25-C11: the session for the day comes from the shared day-map —
+    // the session scheduled on this weekday, or the rest card.
     const restDays = clientProgram?.master_program?.training_program?.rest_days
       ?? clientProgram?.training_program?.rest_days
       ?? null;
-    if (isRestDayForDay(restDays, selectedDay)) {
+    const dayInfo = resolveSessionDayInfo({ sessions, restDays, selectedDay });
+    if (dayInfo.isRestDay) {
       setWorkoutSession({ is_rest_day: true, title: 'يوم راحة واستشفاء', exercises: [], warmupProtocol: '' });
-    } else if (sessions.length > 0) {
-      const currentIdx = Math.max(0, (selectedDay - 1) % sessions.length);
+    } else if (sessions.length > 0 && dayInfo.sessionIndex !== null && dayInfo.sessionIndex !== undefined) {
+      const currentIdx = dayInfo.sessionIndex;
       const adapted = adaptSessionToInteractiveWorkout(sessions[currentIdx], currentIdx, wData);
       if (adapted && adapted.exercises && adapted.exercises.length > 0) {
         setWorkoutSession(prev => ({
