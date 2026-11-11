@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Camera, Scale, ChevronRight, ChevronDown, ChevronUp, CheckCircle2, Loader2, Activity, Clock, Trash2, MessageCircle, User, AlertCircle, Calendar, ShieldAlert } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../config/api';
@@ -86,6 +86,16 @@ export default function WeeklyCheckinForm() {
   const [showExtraDetails, setShowExtraDetails] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  // B25 (C33): a failed submit must never look dead. The error banner sits
+  // at the top of the page while the submit button is at the bottom — scroll
+  // the banner into view whenever a validation error appears, so the client
+  // always sees WHY the submit stopped.
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error && errorRef.current && typeof errorRef.current.scrollIntoView === 'function') {
+      errorRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [error]);
   const [needsLogin, setNeedsLogin] = useState(false);
 
   // Client Identification (URL Query > localStorage > sessionStorage)
@@ -477,7 +487,7 @@ export default function WeeklyCheckinForm() {
         </div>
 
         {error && (
-          <div style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#B91C1C', padding: '12px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, textAlign: 'right', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div ref={errorRef} style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#B91C1C', padding: '12px 16px', borderRadius: '8px', fontSize: '12.5px', fontWeight: 700, textAlign: 'right', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <AlertCircle size={18} color="#DC2626" style={{ flexShrink: 0 }} />
             <span>{error}</span>
             {needsLogin && (
@@ -721,6 +731,45 @@ export default function WeeklyCheckinForm() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', color: '#64748B', fontWeight: 600 }}>
                   <span>إجهاد وتعب</span>
                   <span>طاقة ونشاط عالي</span>
+                </div>
+              </div>
+
+              {/* Workouts Completed — B25 (C33): REQUIRED, so it lives in the
+                  always-visible core card, never inside the collapsed
+                  "additional details (optional)" section. The re-test's
+                  submit button looked dead because this field was hidden
+                  there with nothing selected. */}
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '8px' }}>
+                  أيام التمرين المكتملة هذا الأسبوع: <span style={{ color: '#DC2626' }}>* مطلوب</span>
+                </label>
+                {formData.workouts_completed === null ? (
+                  <p style={{ fontSize: '11px', color: '#64748B', margin: '0 0 6px 0' }}>
+                    اختر عدد الأيام — اختر 0 لو لم تتمرن هذا الأسبوع.
+                  </p>
+                ) : null}
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  {[0,1,2,3,4,5,6,7].map(num => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => setFormData({...formData, workouts_completed: num})}
+                      style={{
+                        flex: 1,
+                        height: '36px',
+                        borderRadius: '6px',
+                        fontWeight: 800,
+                        fontSize: '13px',
+                        fontFamily: 'JetBrains Mono',
+                        border: formData.workouts_completed === num ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                        background: formData.workouts_completed === num ? '#0F172A' : '#FFFFFF',
+                        color: formData.workouts_completed === num ? '#FFFFFF' : '#475569',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {num}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -1036,36 +1085,6 @@ export default function WeeklyCheckinForm() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', color: '#64748B', fontWeight: 600 }}>
                   <span>شبع مريح</span>
                   <span>جوع متكرر</span>
-                </div>
-              </div>
-
-              {/* Workouts Completed */}
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '8px' }}>
-                  أيام التمرين المكتملة هذا الأسبوع:
-                </label>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  {[0,1,2,3,4,5,6,7].map(num => (
-                    <button 
-                      key={num} 
-                      type="button"
-                      onClick={() => setFormData({...formData, workouts_completed: num})}
-                      style={{
-                        flex: 1,
-                        height: '36px',
-                        borderRadius: '6px',
-                        fontWeight: 800,
-                        fontSize: '13px',
-                        fontFamily: 'JetBrains Mono',
-                        border: formData.workouts_completed === num ? '1px solid #0F172A' : '1px solid #CBD5E1',
-                        background: formData.workouts_completed === num ? '#0F172A' : '#FFFFFF',
-                        color: formData.workouts_completed === num ? '#FFFFFF' : '#475569',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {num}
-                    </button>
-                  ))}
                 </div>
               </div>
 
