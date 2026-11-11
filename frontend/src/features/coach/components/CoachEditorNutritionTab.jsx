@@ -28,10 +28,12 @@ export default function CoachEditorNutritionTab(props) {
     showToast(!isAutoRippleOn ? 'تم تفعيل الموازنة التلقائية اللحظية لكامل اليوم' : 'تم إيقاف الموازنة التلقائية (وضع يدوي ثابت)');
   };
 
-  const targetCal = Number(program?.nutrition?.targets?.calories) || 2000;
-  const targetP = Number(program?.nutrition?.targets?.protein) || 150;
-  const targetC = Number(program?.nutrition?.targets?.carbs) || 200;
-  const targetF = Number(program?.nutrition?.targets?.fats) || 60;
+  // B26 (C39): a missing target stays 0 (no target) — the old
+  // 2000/150/200/60 fallbacks printed invented targets as the client's own.
+  const targetCal = Number(program?.nutrition?.targets?.calories) || 0;
+  const targetP = Number(program?.nutrition?.targets?.protein) || 0;
+  const targetC = Number(program?.nutrition?.targets?.carbs) || 0;
+  const targetF = Number(program?.nutrition?.targets?.fats) || 0;
 
   // Clinical Guardrails & Kidney Disease Safety Analysis
   const clinicalGuardrails = program?.clinical_guardrails ||
@@ -161,6 +163,12 @@ export default function CoachEditorNutritionTab(props) {
 
 
   const handleAutoBalanceMeal = (mealId) => {
+    // B26 (C39): balancing toward invented targets would reshape a real
+    // meal to nothing — without real targets the coach sets them first.
+    if (targetCal <= 0) {
+      showToast('حدد أهداف الماكروز الأول قبل موازنة الوجبة');
+      return;
+    }
     setProgram(prev => {
       const meals = prev.nutrition?.meals || [];
       const meal = meals.find(m => m.id === mealId);

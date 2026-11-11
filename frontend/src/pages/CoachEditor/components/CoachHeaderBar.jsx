@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar';
 import { generateWhatsAppUrl } from '../../../utils/whatsappRemindersEngine';
-import { getClientTier, ClientCodeBadge } from '../../../utils/tierBadgeHelper';
+import { ClientCodeBadge } from '../../../utils/tierBadgeHelper';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel';
 
 export function CoachHeaderBar({
@@ -85,12 +85,18 @@ export function CoachHeaderBar({
             />
 
             <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#101828' }}>
-              {program?.client?.full_name || 'أحمد محمود العوضي'}
+              {/* B26 (C39): no invented person — an unnamed client reads by
+                  his real code, never a made-up name. */}
+              {program?.client?.full_name || (currentCode ? `متدرب #${currentCode}` : '—')}
             </h4>
 
             {(() => {
-              const tier = getClientTier(program?.client);
-              const isMax = tier === 'MAX';
+              // B26 (C39): the package badge only shows a package the record
+              // actually carries; an unknown package shows no badge at all —
+              // the old getClientTier() default invented ELITE.
+              const pkgName = String(program?.client?.package_name || '');
+              if (!pkgName) return null;
+              const isMax = pkgName.toUpperCase().includes('MAX');
               return (
                 <span style={{
                   fontSize: '11px',

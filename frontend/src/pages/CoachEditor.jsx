@@ -18,6 +18,7 @@ export default function CoachEditor() {
 
   const {
     clientCodeParam, trainingCycle, saving, publishing, program, setProgram,
+    loading, hasProgram,
     activeSessionDemand, weeklyVolumeAudit, coachNotes, setCoachNotes,
     activeSessionIdx, setActiveSessionIdx, activeWorkspaceTab, setActiveWorkspaceTab,
     notification, selectedWeek, setSelectedWeek, activeVideoModalEx, setActiveVideoModalEx,
@@ -38,6 +39,30 @@ export default function CoachEditor() {
   } = editor;
 
   const [isPlanQualityOpen, setIsPlanQualityOpen] = React.useState(false);
+
+  // B26 (C39): while a client's data loads, only a loading state shows —
+  // no header, no tabs, no invented fallbacks flashing before real data.
+  if (loading) {
+    return (
+      <AdminLayout fullWidth={true}>
+        <div
+          dir="rtl"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: 'calc(100vh - 132px)',
+            fontFamily: 'Cairo, sans-serif',
+            fontSize: '14px',
+            fontWeight: 700,
+            color: '#475467'
+          }}
+        >
+          جارٍ تحميل بيانات العميل…
+        </div>
+      </AdminLayout>
+    );
+  }
 
   return (
     <AdminLayout fullWidth={true}>
@@ -118,6 +143,19 @@ export default function CoachEditor() {
           handleSelectClient={handleSelectClient}
         />
 
+        {/* B26 (C39): honest empty state — a client with no intake and no
+            plan yet reads as such; the numbers below are his real file data
+            (or empty), never invented. Shown only when there is no pending
+            intake either (that case has its own banner above). */}
+        {hasProgram === false && !editor.pendingIntake && (
+          <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '20px', padding: '14px 18px', display: 'flex', alignItems: 'center', gap: '12px', boxShadow: '0 2px 6px rgba(180, 83, 9, 0.06)' }}>
+            <div>
+              <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, color: '#92400E' }}>لسه مفيش استمارة ولا خطة للعميل ده</h4>
+              <span style={{ fontSize: '11.5px', color: '#78350F' }}>العميل لسه مقدمش استمارة ولسه متعملتلوش خطة — الأرقام الفاضية معناها مفيش بيانات لسه، مش صفر.</span>
+            </div>
+          </div>
+        )}
+
         {/* Pending Intake 1-Click Draft Generation Banner */}
         {editor.pendingIntake && (!program?.nutrition?.meals?.length && !program?.training?.sessions?.length) && (
           <div style={{ background: '#F4F0FD', border: '1px solid #DDD6FE', borderRadius: '20px', padding: '14px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', boxShadow: '0 2px 6px rgba(103, 61, 230, 0.08)' }}>
@@ -154,9 +192,11 @@ export default function CoachEditor() {
           }}
         >
           {[
-            { id: 'TRAINING', label: 'البرنامج التدريبي', count: `${currentSessions?.length || 3} أيام`, icon: Dumbbell },
-            { id: 'NUTRITION', label: 'الخطة الغذائية والماكروز', count: `${program.nutrition?.targets?.calories || 1900} kcal`, icon: Utensils },
-            { id: 'CARDIO_HABITS', label: 'الكارديو والعادات الحيوية', count: `${program.cardio?.neat_target_steps || 8500} خطوة`, icon: Activity }
+            // B26 (C39): a missing count shows as missing ("—"), never an
+            // invented 3 days / 1900 kcal / 8500 steps.
+            { id: 'TRAINING', label: 'البرنامج التدريبي', count: currentSessions?.length ? `${currentSessions.length} أيام` : '—', icon: Dumbbell },
+            { id: 'NUTRITION', label: 'الخطة الغذائية والماكروز', count: program.nutrition?.targets?.calories ? `${program.nutrition.targets.calories} kcal` : '—', icon: Utensils },
+            { id: 'CARDIO_HABITS', label: 'الكارديو والعادات الحيوية', count: program.cardio?.neat_target_steps ? `${program.cardio.neat_target_steps} خطوة` : '—', icon: Activity }
           ].map((tab) => {
             const Icon = tab.icon;
             const isSel = activeWorkspaceTab === tab.id;

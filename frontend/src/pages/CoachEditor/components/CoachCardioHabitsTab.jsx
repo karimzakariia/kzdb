@@ -62,6 +62,10 @@ export function CoachCardioHabitsTab({
     session_exercises: allTrainingExercises,
     is_same_day: true
   });
+  // B26 (C39): the session/duration/step/water displays below never fall
+  // back to invented 3 / 30 / 8500 / 3.8 — a missing value reads as
+  // missing. (The prescription inputs here are internal computation
+  // defaults, not displayed values.)
   const practicalCardio = getPracticalCardioPrescription({
     type: isHiitCardio ? CARDIO_TYPES.HIIT_INTERVALS : CARDIO_TYPES.LISS_TALK_TEST,
     duration_minutes: Number(program.cardio?.session_duration_min) || 30,
@@ -285,7 +289,7 @@ export function CoachCardioHabitsTab({
               }}>
                 <button
                   type="button"
-                  onClick={() => handleUpdateCardioParam('weekly_sessions', Math.max(1, (Number(program.cardio?.weekly_sessions) || 3) - 1))}
+                  onClick={() => handleUpdateCardioParam('weekly_sessions', Math.max(1, (Number(program.cardio?.weekly_sessions) || 0) - 1))}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -305,11 +309,11 @@ export function CoachCardioHabitsTab({
                   <Minus size={13} strokeWidth={2.5} />
                 </button>
                 <span style={{ flex: 1, textAlign: 'center', fontSize: '12.5px', fontWeight: 800, color: '#101828' }} dir="rtl">
-                  {program.cardio?.weekly_sessions || 3} جلسات
+                  {program.cardio?.weekly_sessions || '—'} جلسات
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleUpdateCardioParam('weekly_sessions', (Number(program.cardio?.weekly_sessions) || 3) + 1)}
+                  onClick={() => handleUpdateCardioParam('weekly_sessions', (Number(program.cardio?.weekly_sessions) || 0) + 1)}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -347,7 +351,7 @@ export function CoachCardioHabitsTab({
               }}>
                 <button
                   type="button"
-                  onClick={() => handleUpdateCardioParam('session_duration_min', Math.max(10, (Number(program.cardio?.session_duration_min) || 30) - 5))}
+                  onClick={() => handleUpdateCardioParam('session_duration_min', Math.max(10, (Number(program.cardio?.session_duration_min) || 0) - 5))}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -367,11 +371,11 @@ export function CoachCardioHabitsTab({
                   <Minus size={13} strokeWidth={2.5} />
                 </button>
                 <span style={{ flex: 1, textAlign: 'center', fontSize: '12.5px', fontWeight: 800, color: '#101828' }} dir="rtl">
-                  {program.cardio?.session_duration_min || 30} دقيقة
+                  {program.cardio?.session_duration_min || '—'} دقيقة
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleUpdateCardioParam('session_duration_min', (Number(program.cardio?.session_duration_min) || 30) + 5)}
+                  onClick={() => handleUpdateCardioParam('session_duration_min', (Number(program.cardio?.session_duration_min) || 0) + 5)}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -900,8 +904,8 @@ export function CoachCardioHabitsTab({
                 step="500"
                 min="3000"
                 max="30000"
-                value={program.cardio?.neat_target_steps || 8500}
-                onChange={(e) => handleUpdateCardioParam('neat_target_steps', Number(e.target.value) || 8500)}
+                value={program.cardio?.neat_target_steps || ''}
+                onChange={(e) => handleUpdateCardioParam('neat_target_steps', Number(e.target.value) || 0)}
                 style={{
                   width: '68px',
                   height: '100%',
@@ -954,8 +958,8 @@ export function CoachCardioHabitsTab({
                 step="0.2"
                 min="1"
                 max="10"
-                value={program.cardio?.daily_water_target_liters || 3.8}
-                onChange={(e) => handleUpdateCardioParam('daily_water_target_liters', Number(e.target.value) || 3.8)}
+                value={program.cardio?.daily_water_target_liters || ''}
+                onChange={(e) => handleUpdateCardioParam('daily_water_target_liters', Number(e.target.value) || 0)}
                 style={{
                   width: '48px',
                   height: '100%',

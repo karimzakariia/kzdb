@@ -110,7 +110,8 @@ export function evaluateClinicalBiomarkers({
   const isFasting = sampleFastingState === 'FASTING';
   const gender = (client.gender || 'MALE').toUpperCase();
   const isMale = gender === 'MALE';
-  const _weightKg = Number(client.weight_kg || client.weight || 75);
+  // B26 (C39): a missing weight stays null — it is never invented as 75.
+  const _weightKg = Number(client.weight_kg ?? client.weight) || null;
 
   const flags = [];
   const dietaryModifications = {
