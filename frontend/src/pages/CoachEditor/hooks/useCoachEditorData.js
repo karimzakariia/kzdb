@@ -60,10 +60,17 @@ export function useCoachEditorData() {
   const navigate = useNavigate();
   const clientCodeParam = userId || searchParams.get('user_id') || searchParams.get('code') || '1';
 
-  const [loading, setLoading] = useState(false);
+  // B26 (C39): the editor starts LOADING — the first paint is a loading
+  // state only, never the empty program with invented fallbacks flashing
+  // before the real data arrives.
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [pendingIntake, setPendingIntake] = useState(null);
+  // B26 (C39): whether the server returned a real plan for this client.
+  // null until the first fetch resolves; false means the client genuinely
+  // has no plan yet (honest empty state), never a demo plan.
+  const [hasProgram, setHasProgram] = useState(null);
   const [generatingDraft, setGeneratingDraft] = useState(false);
   
   // Starts empty: an unsaved screen shows nothing rather than another client's demo plan.
@@ -231,11 +238,17 @@ export function useCoachEditorData() {
       const targetCode = String(code || '1');
       setClientFasting(null);
       setTrainingCycle(null);
+      // B26 (C39): clear the previous client's program at once — while a
+      // new client loads, nothing of the old client may stay on screen.
+      setProgram(EMPTY_PROGRAM);
+      setHasProgram(null);
+      setPendingIntake(null);
 
       // 1. Check if we have custom saved program in DB
+      let data = null;
       const res = await fetch(`${API_BASE}/api/v1/programs/active/${targetCode}`);
       if (res.ok) {
-        const data = await res.json();
+        data = await res.json();
         setClientProgression(data.progression || null);
         setClientFasting(data.fasting_context || null);
         setTrainingCycle(data.training_cycle || null);
@@ -250,6 +263,7 @@ export function useCoachEditorData() {
           const userMeta = data.user || {};
           const mapped = mapMasterToEditor(data.master_program, userMeta);
           setProgram(mapped);
+          setHasProgram(true);
           setLoadedMealCount(mapped?.nutrition?.meals?.length ?? null);
           if (data.master_program.coach_notes) setCoachNotes(data.master_program.coach_notes);
           return;
@@ -257,11 +271,30 @@ export function useCoachEditorData() {
       }
 
       // No plan on the server for this client: an empty editor, not a demo plan.
-      setProgram({ ...EMPTY_PROGRAM, client: { ...EMPTY_PROGRAM.client, client_code: targetCode } });
+      // B26 (C39): the client's REAL identity still comes from the server's
+      // user block (name, phone, package) — the editor used to throw it away
+      // and show invented fallbacks instead. Plan parts stay honestly empty.
+      const noPlanUser = data?.user || {};
+      const pkgLabel = noPlanUser.subscription_package
+        ? (String(noPlanUser.subscription_package).includes('MAX') ? 'باقة MAX' : 'باقة ELITE')
+        : '';
+      setProgram({
+        ...EMPTY_PROGRAM,
+        client: {
+          ...EMPTY_PROGRAM.client,
+          id: noPlanUser.id || null,
+          client_code: targetCode,
+          full_name: noPlanUser.full_name || '',
+          phone_number: noPlanUser.phone_number || '',
+          package_name: pkgLabel
+        }
+      });
+      setHasProgram(false);
       setCoachNotes('');
     } catch (e) {
       console.warn('fetchClientProgram error:', e);
       setProgram(EMPTY_PROGRAM);
+      setHasProgram(false);
     } finally {
       setLoading(false);
     }
@@ -269,7 +302,12 @@ export function useCoachEditorData() {
 
   // Mapper for Server Master Program (Handles Training Mesocycle V2, Nutrition V2, and Cardio V2)
   const mapMasterToEditor = (master, user = {}) => {
-    const pkg = (user.subscription_package && user.subscription_package.includes('MAX')) ? 'باقة MAX' : 'باقة ELITE';
+    // B26 (C39): a package is a fact from the subscription, never a guess —
+    // when the server carries no package, the badge stays empty (the header
+    // hides it) instead of inventing ELITE.
+    const pkg = user.subscription_package
+      ? (String(user.subscription_package).includes('MAX') ? 'باقة MAX' : 'باقة ELITE')
+      : '';
     const clientInfo = master.client || {};
     // The plan's own summary of the intake (plans built before it existed fall back as before).
     const clientProfile = master.client_profile || null;
@@ -392,10 +430,13 @@ export function useCoachEditorData() {
 
     const resolvedNutrition = {
       targets: {
-        calories: rawNutrition?.macro_targets?.calories_kcal || rawNutrition?.targets?.calories || 2000,
-        protein: rawNutrition?.macro_targets?.protein_g || rawNutrition?.targets?.protein || 150,
-        carbs: rawNutrition?.macro_targets?.carbohydrate_g || rawNutrition?.targets?.carbs || 200,
-        fats: rawNutrition?.macro_targets?.fat_g || rawNutrition?.targets?.fats || 50,
+        // B26 (C39): a missing target stays 0 (no target) — the old
+        // 2000/150/200/50 fallbacks printed invented targets as the
+        // client's own plan.
+        calories: rawNutrition?.macro_targets?.calories_kcal || rawNutrition?.targets?.calories || 0,
+        protein: rawNutrition?.macro_targets?.protein_g || rawNutrition?.targets?.protein || 0,
+        carbs: rawNutrition?.macro_targets?.carbohydrate_g || rawNutrition?.targets?.carbs || 0,
+        fats: rawNutrition?.macro_targets?.fat_g || rawNutrition?.targets?.fats || 0,
         clinical_guardrails: rawClinicalGuardrails
       },
       clinical_guardrails: rawClinicalGuardrails,
@@ -1948,6 +1989,8 @@ export function useCoachEditorData() {
     setSearchParams,
     loading,
     setLoading,
+    hasProgram,
+    setHasProgram,
     saving,
     setSaving,
     publishing,

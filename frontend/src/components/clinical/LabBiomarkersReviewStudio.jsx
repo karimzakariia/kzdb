@@ -184,7 +184,9 @@ export default function LabBiomarkersReviewStudio({
               استوديو التحاليل والمؤشرات السريرية (Clinical Labs Analyzer)
             </h3>
             <span style={{ fontSize: '11px', color: '#64748B' }}>
-              المشترك: <strong>{client.full_name || client.name}</strong> (#{client.client_code || client.code}) • الوزن: {client.weight_kg || 75} كجم
+              {/* B26 (C39): a missing weight reads as missing ("—"), never
+                  the invented 75 kg. */}
+              المشترك: <strong>{client.full_name || client.name}</strong> (#{client.client_code || client.code}) • الوزن: {client.weight_kg != null && client.weight_kg !== '' ? `${client.weight_kg} كجم` : '—'}
             </span>
           </div>
         </div>
