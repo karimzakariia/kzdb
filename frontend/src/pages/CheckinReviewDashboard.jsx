@@ -1,5 +1,5 @@
 import { API_BASE } from '../config/api';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -679,6 +679,15 @@ export default function CheckinReviewDashboard() {
   const [programTargetsByCode, setProgramTargetsByCode] = useState({});
   // A failed approval must stay visible: the check-in stays in the queue until the server confirms.
   const [approveError, setApproveError] = useState(null);
+  // C35: visible confirmation / explanation for the suggestion buttons.
+  // The old code silently returned when no baseline was known, so the
+  // buttons looked dead. { text, tone: 'ok' | 'warn' } or null.
+  const [suggestionNotice, setSuggestionNotice] = useState(null);
+  // C35: which check-in the macro draft currently belongs to. The lazy
+  // program fetch lands after the coach may have started typing, so the
+  // draft sync must tell a new selection (full reset) apart from the same
+  // check-in gaining its baseline late (fill empty fields only).
+  const draftCheckinRef = useRef(null);
   const [inspectionTab, setInspectionTab] = useState('PHOTOS'); // 'PHOTOS' | 'CHART' | 'LABS'
   const [isMilestoneModalOpen, setIsMilestoneModalOpen] = useState(false);
   const [isEditMeasurementsOpen, setIsEditMeasurementsOpen] = useState(false);
@@ -974,13 +983,40 @@ export default function CheckinReviewDashboard() {
   };
 
   // Sync state when switching clients
+  // C35: a new selection (different check-in) resets the draft from that
+  // client's baseline. The SAME check-in gaining its baseline late — the
+  // lazy program fetch resolves after mount — only fills fields that are
+  // still empty or zero, so it can never clobber numbers the coach has
+  // already typed, and never resets the reply / deload decision / preview.
   useEffect(() => {
-    if (activeCheckin) {
+    if (!activeCheckin) return;
+    const checkinKey = activeCheckin.raw_id ?? activeCheckin.id;
+    const isNewSelection = draftCheckinRef.current !== checkinKey;
+    if (isNewSelection) {
+      draftCheckinRef.current = checkinKey;
       setMacroAdjustments(activeCheckin?.baseline_macros || EMPTY_MACRO_DRAFT);
       setEditedMacroFields({});
       setCoachReply(activeCheckin?.suggested_reply || "");
       setDeloadDecision(activeCheckin?.analysis_output?.deload_decision || null);
       setAdaptationPreview(null);
+      setSuggestionNotice(null);
+      return;
+    }
+    if (activeCheckin?.baseline_macros) {
+      const base = activeCheckin.baseline_macros;
+      setMacroAdjustments((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const field of ['calories', 'protein', 'carbs', 'fats']) {
+          const prevNum = Number(prev[field]);
+          const baseNum = Number(base[field]);
+          if (Number.isFinite(baseNum) && baseNum > 0 && (!Number.isFinite(prevNum) || prevNum <= 0)) {
+            next[field] = baseNum;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
     }
   }, [activeCheckin]);
 
@@ -1001,20 +1037,41 @@ export default function CheckinReviewDashboard() {
         if (!res.ok) return;
         const data = await res.json();
         const master = data.master_program || {};
-        const targets = master.nutrition?.targets
-          || master.nutrition_program?.stages?.macro_targets
-          || master.nutrition_program?.macro_targets
-          || null;
-        const cardio = data.client_view?.cardio || null;
-        const hasAnyTarget = targets && [targets.calories, targets.calories_kcal, targets.target_calories_kcal, targets.protein, targets.protein_g].some((v) => Number(v) > 0);
+        // C35: read the targets the V2-aware way — the same key order the
+        // server's readProgramMacroTargets uses. The server-computed
+        // client_view.target_macros wins (exactly the numbers the client
+        // sees); the stored flat macro_targets is the fallback. The nested
+        // stages.macro_targets shape ({ target_g } objects, target_calories)
+        // is NOT a source: the old reader took it first, so every value
+        // came out '' or an object, hasAnyTarget was false, baseline
+        // stayed null forever, and the draft stayed empty on every load.
+        const numOrNull = (v) => {
+          const n = Number(v);
+          return Number.isFinite(n) && n > 0 ? n : null;
+        };
+        const served = data.client_view?.target_macros || null;
+        const macroTargets = master.nutrition_program?.macro_targets || null;
+        const legacyTargets = master.nutrition_program?.targets || master.nutrition?.targets || null;
+        const found = {
+          calories: numOrNull(served?.calories)
+            ?? numOrNull(macroTargets?.calories_kcal ?? legacyTargets?.target_calories_kcal ?? legacyTargets?.calories_kcal ?? legacyTargets?.calories),
+          protein: numOrNull(served?.protein_g)
+            ?? numOrNull(macroTargets?.protein_g ?? macroTargets?.total_protein_g ?? legacyTargets?.protein_g ?? legacyTargets?.protein),
+          carbs: numOrNull(served?.carbs_g)
+            ?? numOrNull(macroTargets?.carbohydrate_g ?? macroTargets?.carb_g ?? legacyTargets?.carbohydrate_g ?? legacyTargets?.carb_g ?? legacyTargets?.carbs),
+          fats: numOrNull(served?.fat_g)
+            ?? numOrNull(macroTargets?.fat_g ?? macroTargets?.total_fat_g ?? legacyTargets?.fat_g ?? legacyTargets?.fats),
+        };
+        const hasAnyTarget = [found.calories, found.protein, found.carbs, found.fats].some((v) => v !== null);
         const baseline = hasAnyTarget
           ? {
-              calories: targets.calories ?? targets.calories_kcal ?? targets.target_calories_kcal ?? '',
-              protein: targets.protein ?? targets.protein_g ?? '',
-              carbs: targets.carbs ?? targets.carbohydrate_g ?? targets.carb_g ?? targets.carbs_g ?? '',
-              fats: targets.fats ?? targets.fat_g ?? ''
+              calories: found.calories ?? '',
+              protein: found.protein ?? '',
+              carbs: found.carbs ?? '',
+              fats: found.fats ?? ''
             }
           : null;
+        const cardio = data.client_view?.cardio || null;
         const cardioTarget = formatCardioLine(cardio);
         if (cancelled) return;
         setProgramTargetsByCode((prev) => ({ ...prev, [code]: { baseline_macros: baseline, cardio_target: cardioTarget } }));
@@ -1155,6 +1212,28 @@ export default function CheckinReviewDashboard() {
       return;
     }
     if (!activeCheckin) return;
+    // C35: approving a plan update while the draft carries no positive
+    // numbers would send the plan out with zeros. The effective number
+    // for a field is what the coach typed, else the known current target
+    // (the auto-filled draft); anything still missing or zero blocks the
+    // approval with a clear warning instead of a silent zero-plan. The
+    // review-only path (applyAdaptation false) never touches the plan,
+    // so it needs no guard.
+    if (applyAdaptation) {
+      const base = activeCheckin?.baseline_macros || {};
+      const labels = { calories: 'السعرات', protein: 'البروتين', carbs: 'الكارب', fats: 'الدهون' };
+      for (const field of ['calories', 'protein', 'carbs', 'fats']) {
+        const typed = Number(macroAdjustments[field]);
+        const known = Number(base[field]);
+        const value = editedMacroFields[field]
+          ? typed
+          : (Number.isFinite(known) && known > 0 ? known : typed);
+        if (!Number.isFinite(value) || value <= 0) {
+          setApproveError(`لا يمكن اعتماد تحديث الخطة: ${labels[field]} صفر أو غير معروف في المسودة — أدخل رقماً صحيحاً للأسبوع القادم أو اضغط "تطبيق المقترح" قبل الاعتماد.`);
+          return;
+        }
+      }
+    }
     setIsSubmitting(true);
 
     const checkinDbId = activeCheckin.raw_id;
@@ -2574,10 +2653,18 @@ export default function CheckinReviewDashboard() {
                       <button
                         type="button"
                         onClick={() => {
-                          if (!safeMacros) return;
+                          // C35: never a silent no-op. With no known
+                          // targets the button explains why instead of
+                          // looking dead; with targets it applies them
+                          // and says so.
+                          if (!safeMacros) {
+                            setSuggestionNotice({ tone: 'warn', text: 'لا توجد أهداف حالية معروفة لهذا المتدرب — الاقتراحات السريعة معطلة حتى يتحمل برنامجه، ويمكنك إدخال الأرقام يدويًا.' });
+                            return;
+                          }
                           setMacroAdjustments(safeMacros);
                         setEditedMacroFields({});
                           setCoachReply(activeCheckin.suggested_reply);
+                          setSuggestionNotice({ tone: 'ok', text: `تم تطبيق أرقام الخطة الحالية في المسودة: ${safeMacros.calories} سعرة / بروتين ${safeMacros.protein} جم / كارب ${safeMacros.carbs} جم / دهون ${safeMacros.fats} جم.` });
                         }}
                         style={{
                           height: '26px',
@@ -2600,7 +2687,16 @@ export default function CheckinReviewDashboard() {
                       </button>
                     </div>
                   </div>
-                  
+
+                  {/* C35: the apply / preset buttons never fail silently —
+                      the outcome (applied numbers, or why there is nothing
+                      to apply) is always shown right under the button. */}
+                  {suggestionNotice && (
+                    <div style={{ margin: '2px 0 8px 0', padding: '6px 10px', borderRadius: '12px', fontSize: '11.5px', fontWeight: 700, background: suggestionNotice.tone === 'ok' ? '#F0FDF4' : '#FFFBEB', border: suggestionNotice.tone === 'ok' ? '1px solid #BBF7D0' : '1px solid #FDE68A', color: suggestionNotice.tone === 'ok' ? '#166534' : '#92400E' }}>
+                      {suggestionNotice.text}
+                    </div>
+                  )}
+
                   <p style={{ fontSize: '12px', color: '#334155', margin: '0 0 8px 0', lineHeight: 1.55 }}>
                     {safeAi.recommendation}
                   </p>
@@ -2807,10 +2903,14 @@ export default function CheckinReviewDashboard() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!safeMacros) return;
+                        if (!safeMacros) {
+                          setSuggestionNotice({ tone: 'warn', text: 'لا توجد أهداف حالية معروفة لهذا المتدرب — الاقتراحات السريعة معطلة حتى يتحمل برنامجه، ويمكنك إدخال الأرقام يدويًا.' });
+                          return;
+                        }
                         setMacroAdjustments(safeMacros);
                         setEditedMacroFields({});
                         setCoachReply(`عاش يا ${clientFirstName}! مستواك الأسبوع ده ممتاز ونتايجك ماشية على الخطة بالظبط. هنثبت على نفس السعرات والماكروز عشان نواصل التقدم بنفس الزخم. كمل بنفس القوة يا بطل!`);
+                        setSuggestionNotice({ tone: 'ok', text: `تم تثبيت أرقام الخطة الحالية في المسودة: ${safeMacros.calories} سعرة / بروتين ${safeMacros.protein} جم / كارب ${safeMacros.carbs} جم / دهون ${safeMacros.fats} جم.` });
                       }}
                       style={{
                         height: '32px',
@@ -2835,13 +2935,17 @@ export default function CheckinReviewDashboard() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!safeMacros) return;
+                        if (!safeMacros) {
+                          setSuggestionNotice({ tone: 'warn', text: 'لا توجد أهداف حالية معروفة لهذا المتدرب — الاقتراحات السريعة معطلة حتى يتحمل برنامجه، ويمكنك إدخال الأرقام يدويًا.' });
+                          return;
+                        }
                         const p = safeMacros.protein;
                         const c = Math.max(100, safeMacros.carbs - 25);
                         const f = Math.max(35, safeMacros.fats - 5);
                         const newCals = (p * 4) + (c * 4) + (f * 9);
                         setMacroAdjustments({ calories: newCals, protein: p, carbs: c, fats: f });
                         setEditedMacroFields({});
+                        setSuggestionNotice({ tone: 'ok', text: `تم تطبيق عجز 150 سعرة في المسودة: ${newCals} سعرة / بروتين ${p} جم / كارب ${c} جم / دهون ${f} جم.` });
                         setCoachReply(`أداء ممتاز يا ${clientFirstName}! بناءً على قراءة الأسبوع، عملنا عجز تدريجي بسيط بمقدار 150 سعرة (خصم 25 جم كارب و 5 جم دهون) لتنشيط معدل الحرق واستمرار نزول الدهون بدون التأثير على طاقتك. ركز على شرب الماء والخطوات!`);
                       }}
                       style={{
@@ -2867,13 +2971,17 @@ export default function CheckinReviewDashboard() {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!safeMacros) return;
+                        if (!safeMacros) {
+                          setSuggestionNotice({ tone: 'warn', text: 'لا توجد أهداف حالية معروفة لهذا المتدرب — الاقتراحات السريعة معطلة حتى يتحمل برنامجه، ويمكنك إدخال الأرقام يدويًا.' });
+                          return;
+                        }
                         const p = safeMacros.protein + 5;
                         const c = safeMacros.carbs + 30;
                         const f = safeMacros.fats;
                         const newCals = (p * 4) + (c * 4) + (f * 9);
                         setMacroAdjustments({ calories: newCals, protein: p, carbs: c, fats: f });
                         setEditedMacroFields({});
+                        setSuggestionNotice({ tone: 'ok', text: `تم تطبيق زيادة 150 سعرة في المسودة: ${newCals} سعرة / بروتين ${p} جم / كارب ${c} جم / دهون ${f} جم.` });
                         setCoachReply(`عاش يا ${clientFirstName}! عشان نغذي البناء العضلي ونرفع كفاءة الطاقة في الجيم، زودنالك 150 سعرة إضافية (30 جم كارب و 5 جم بروتين). استغل الطاقة دي في كسر أوزان جديدة في التمرين!`);
                       }}
                       style={{
