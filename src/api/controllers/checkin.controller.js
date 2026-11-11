@@ -339,6 +339,24 @@ export async function submitCheckin(req, res) {
     // direct recomposition plan leaves it empty — fall back to the
     // always-present `resolved_goal` before the intake goal.
     const planForGoal = await findPlanInUse(targetUserId);
+    // B25-C11: the scheduled session count comes from the client's own
+    // weekly plan — a 3-session plan schedules 3. The old request default
+    // (4) was the only source, because the client form never sends
+    // workouts_scheduled; the review page showed "X / 4" for a 3-session
+    // plan, and the compliance math counted a session that was never
+    // scheduled. An explicitly sent value still wins; without a plan the
+    // old default stays as the last resort.
+    const planScheduledSessions =
+      planForGoal?.program_data?.training_program?.weeks?.[0]?.sessions?.length
+      || planForGoal?.program_data?.training_program?.sessions?.length
+      || planForGoal?.program_data?.training_program?.recommended_days
+      || null;
+    const effectiveWorkoutsScheduled =
+      req.body?.workouts_scheduled != null
+        ? Number(workouts_scheduled)
+        : (Number.isInteger(planScheduledSessions) && planScheduledSessions > 0
+          ? planScheduledSessions
+          : Number(workouts_scheduled));
     const primaryGoal = await resolveClientPrimaryGoal(targetUserId)
       .then((intakeGoal) => planForGoal?.program_data?.nutrition_program?.targets?.effective_goal || planForGoal?.program_data?.nutrition_program?.targets?.resolved_goal || intakeGoal);
     // C37: keep the 1-10 energy/sleep the client actually sent, so the
@@ -372,7 +390,7 @@ export async function submitCheckin(req, res) {
       // fabricate 0% adherence. The engine reads null as "not chosen".
       nutrition_adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
       workouts_completed: Number(workouts_completed),
-      workouts_scheduled: Number(workouts_scheduled),
+      workouts_scheduled: effectiveWorkoutsScheduled,
       biofeedback: {
         hunger_level: toEngineScale(resolveTrioValue(biofeedback, "hunger_level", "hungerLevel", null, 2), req.body.biofeedback_scale),
         energy_level: toEngineScale(resolveTrioValue(biofeedback, "energy_level", "energyLevel", "energy_in_gym", 4), req.body.biofeedback_scale),
@@ -542,7 +560,7 @@ export async function submitCheckin(req, res) {
       // now) — omitting the key would store the fabricated default 100.
       nutrition_adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
       workouts_completed: Number(workouts_completed),
-      workouts_scheduled: Number(workouts_scheduled),
+      workouts_scheduled: effectiveWorkoutsScheduled,
       biofeedback: evalInput.biofeedback,
       pain_reports: evalInput.pain_reports,
       analysis_status: analysisOutput.analysis_status,
