@@ -75,8 +75,14 @@ test("B23-01: a no-animal-protein plate gets the legume stew BEFORE the trim (no
   // Measured after the reorder: 119.5 g through this helper chain
   // (production, with the H8 reconciliation after it, is measured by the
   // matrix re-run against the 114.0 g production baseline).
+  // B28-F (plate redesign, pin move by design): the lunch rice split now
+  // lands on potato (Karim 2026-11-10: rice never splits into pasta),
+  // and the potato part carries ~2 g less protein than the pasta part it
+  // replaces, so the measured value moves 119.5 -> 117.5 g through this
+  // helper chain. The order invariant is unchanged (the stew is still
+  // there, the omelette is still gone); only the measured pin moves.
   const served = servedProtein(meals);
-  assert.ok(served >= 119, `served protein must rise toward 122 g (base helper: 117.5 g), got ${served.toFixed(1)} g`);
+  assert.ok(served >= 117, `served protein must rise toward 122 g (B28-F potato split: 117.5 g), got ${served.toFixed(1)} g`);
 });
 
 test("B23-01: an animal-protein plate is untouched by the legume pass", () => {

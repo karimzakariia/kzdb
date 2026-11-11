@@ -4863,11 +4863,13 @@ export function diversifyDailyProteins(meals = []) {
   // dinner is a repeated plate, not variety. The later main is swapped for a
   // macro-equivalent of its own (protein and fat within 2 g, so the day's
   // totals do not move), chosen for the smallest calorie disturbance; when no
-  // swap qualifies, the original stays. Canned tuna and kingfish are never
-  // picked here: as the everyday dinner protein they would repeat a
-  // high-mercury fish daily. The original stays first in the swap list, so
-  // the client can switch back.
-  const DAILY_HIGH_MERCURY_SWAPS = new Set(["CANNED_TUNA", "KANAAD_KINGFISH"]);
+  // swap qualifies, the original stays. Canned tuna, kingfish and hamour
+  // (grouper) are never picked here: as the everyday dinner protein they
+  // would repeat a high-mercury fish daily — FDA/EPA advice (Oct 2021)
+  // allows grouper one 4 oz serving a week, so a daily hamour plate is
+  // seven servings of a once-a-week fish. The original stays first in the
+  // swap list, so the client can switch back.
+  const DAILY_HIGH_MERCURY_SWAPS = new Set(["CANNED_TUNA", "KANAAD_KINGFISH", "HAMOUR_FISH"]);
   const EQUIVALENT_MACRO_G = 2;
   const lunch = out.find((meal) => Number(meal.meal_number) === 2);
   const dinner = out.find((meal) => Number(meal.meal_number) === 3);
@@ -5087,6 +5089,10 @@ const FRESH_FRUIT = new Set(["BANANA_FRESH", "APPLE_FRESH", "FRESH_GUAVA", "ORAN
 export const MAX_COOKED_RICE_PORTION_G = 250;
 export const MAX_BALADI_BREAD_PORTION_G = 180;
 const COOKED_RICE_CODES = new Set(["BASMATI_RICE", "EGYPTIAN_RICE", "KABSA_SPICED_RICE"]);
+// B28-F (plate redesign): the only pasta code in the swap database — rice
+// and pasta never share one meal (Karim 2026-11-10), so it is kept out of a
+// rice item's split partners, and rice is kept out of a pasta item's.
+const PASTA_CODES = new Set(["WHOLE_WHEAT_PASTA"]);
 
 export function carbPortionLimit({ diabetic = false } = {}) {
   return (foodCode) => {
@@ -5150,21 +5156,47 @@ export function splitOversizedPortions(meals = [], maxGrams = MAX_CARB_PORTION_G
       const portion = Number(item?.portion_g);
       const swaps = Array.isArray(item?.swaps) ? item.swaps.filter((swap) => !swap?.mixed_with_food_code) : [];
       const seen = new Set([item?.food_code]);
-      const partners = swaps
-        .filter((swap) => swap?.food_code && Number(swap.equivalent_grams) > 0 && !seen.has(swap.food_code) && seen.add(swap.food_code))
-        .sort((a, b) => Number(a.equivalent_grams) - Number(b.equivalent_grams));
+      // B28-F (plate redesign): a split part must be a food people actually
+      // eat with the original — rice never splits into pasta and pasta never
+      // splits into rice (Karim 2026-11-10: rice always alone, pasta always
+      // alone; rice+potato is the eaten combination), and two rices never
+      // share one plate. For a cooked-rice item the potato family comes
+      // first, so the overflow lands on the combination people eat.
+      const isRiceItem = COOKED_RICE_CODES.has(item?.food_code);
+      const isPastaItem = PASTA_CODES.has(item?.food_code);
+      // The whole swap chain, coherence rules aside — the fallback when
+      // the rules below empty it entirely (a single-swap plate: the only
+      // partner is pasta, or another rice). The cap is a safety rule and
+      // must never be left unapplied: a 257 g or 404 g rice stays split,
+      // even if its only partner breaks the rice/pasta rule. In a real
+      // plate with several swaps the potato is still chosen first.
+      const rawPartners = swaps.filter((swap) => swap?.food_code && Number(swap.equivalent_grams) > 0 && !seen.has(swap.food_code) && seen.add(swap.food_code));
+      const partners = rawPartners
+        .filter((swap) =>
+          !(isRiceItem && PASTA_CODES.has(swap.food_code))
+          && !(isPastaItem && COOKED_RICE_CODES.has(swap.food_code))
+          && !(isRiceItem && COOKED_RICE_CODES.has(swap.food_code)))
+        .sort((a, b) => {
+          if (isRiceItem) {
+            const aPotato = isPotato(a.food_code) ? 0 : 1;
+            const bPotato = isPotato(b.food_code) ? 0 : 1;
+            if (aPotato !== bPotato) return aPotato - bPotato;
+          }
+          return Number(a.equivalent_grams) - Number(b.equivalent_grams);
+        });
+      const splitPartners = partners.length > 0 ? partners : rawPartners.slice().sort((a, b) => Number(a.equivalent_grams) - Number(b.equivalent_grams));
       const itemLimit = limitOf(item?.food_code);
       const tip = diabeticPotatoLimit && isPotato(item?.food_code) ? { diabetic_tip_ar: DIABETIC_POTATO_TIP_AR } : {};
       if (item?.category !== "CARBS" || !(portion > itemLimit)) {
         items.push(Object.keys(tip).length ? { ...item, ...tip } : item);
         continue;
       }
-      if (partners.length === 0) {
+      if (splitPartners.length === 0) {
         items.push({ ...item, portion_warning_ar: `حصة ${portion} جم في وجبة واحدة ولا يوجد بديل آمن لتقسيمها مع قيود العميل؛ راجع توزيع الوجبات أو زوّد عددها.` });
         continue;
       }
       // grams of each food that would carry the whole item; shares add up to 1.
-      const parts = [{ grams: portion, limit: itemLimit }, ...partners.map((partner) => ({ grams: Number(partner.equivalent_grams), partner, limit: limitOf(partner.food_code) }))];
+      const parts = [{ grams: portion, limit: itemLimit }, ...splitPartners.map((partner) => ({ grams: Number(partner.equivalent_grams), partner, limit: limitOf(partner.food_code) }))];
       let left = 1;
       for (const p of parts) {
         p.share = Math.min(left, p.limit / p.grams);

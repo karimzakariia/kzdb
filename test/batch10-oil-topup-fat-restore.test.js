@@ -325,6 +325,18 @@ test("B10-3 end-to-end: C13 is untouched (fat already over target, control case)
   // tolerance). Fat is unchanged (65.2, still over target 63), so the
   // top-up still leaves her alone and the control-case invariant holds;
   // only the measured kcal pin moves.
+  // B28-F (plate redesign, pin move by design): the lunch rice split now
+  // lands on potato (Karim 2026-11-10: rice never splits into pasta), so
+  // her lunch starch carries less protein and the reconciler re-balances
+  // the day — kcal 2605 -> 2610 (target 2594, +16; the +16 is the
+  // builder's own overshoot, already there at reconciler entry, and the
+  // reconciler adds nothing — headroom is -1 — still inside the ±30
+  // merge-guard tolerance). Fat is unchanged (65.2, still over target
+  // 63), so the top-up still leaves her alone and the control-case
+  // invariant holds; only the measured kcal pin moves. (Measured 2610 in
+  // every configuration with the filter on — swap off/clamp on, swap
+  // off/clamp off, and the final gated swap — so the move is the
+  // filter's, not the swap's.)
   assert.ok(Math.abs(served.f - 65.2) < 0.5, `C13 served fat must stay 65.2: ${served.f}`);
-  assert.ok(Math.abs(served.kcal - 2605) <= 1, `C13 day kcal must stay 2605: ${served.kcal}`);
+  assert.ok(Math.abs(served.kcal - 2610) <= 1, `C13 day kcal must stay 2610: ${served.kcal}`);
 });

@@ -167,18 +167,21 @@ test("B26-A P5-C8: the generated day moves toward its targets and stays inside t
   });
   const t = plan.nutrition_program.macro_targets;
   const served = dayTotals(plan.nutrition_program.culinary_meals);
-  // Targets 2280 / 176 / 268 / 56. Pre-fix the served day was
-  // 2283 / 174.6 / 254.1 / 54.8 (carbs -13.9 g): the solver spends the
-  // headroom up to the target+15 cap, so carbs move toward target and
-  // kcal never passes the cap. The ±2 g aim is NOT met on this plate and
-  // is recorded, not hidden: the catalog's label kcal runs ~75 kcal above
-  // the 4/4/9 macro sum, so no scaling can satisfy the label-kcal target
-  // AND all three macro targets at once — that needs a kcal-neutral swap
-  // (a follow-up, not this package). What this package guarantees: the
-  // day never gets worse on the solver's own terms (kcal inside the cap,
-  // every macro at least as close as before except whole-gram rounding).
+  // Targets 2280 / 176 / 268 / 56. Batch 28 follow-up: the kcal-neutral
+  // swap step (B28-F) is bread-only — it frees a few kcal on the two
+  // breads so the scaling can add carbs, and the rice variety never
+  // changes (a rice swap broke the pinned plates' rice identity, so the
+  // full swap was dropped). The served day is 2294 / 176.5 / 259.8 / 57
+  // (carbs -8.2 g, inside the target+15 cap): lunch is basmati 250 g
+  // plus roasted potato 122 g (never rice plus pasta), breads are saj.
+  // The ±2 g carb aim is still not met on this plate — the catalog's
+  // label kcal runs ~20 kcal above the 4/4/9 macro sum even after the
+  // swaps, so no scaling can satisfy the label-kcal target AND all three
+  // macro targets at once — and that is recorded, not hidden: the guards
+  // below are the contract (kcal inside the cap, every macro at least as
+  // close as the pre-fix 254.1 g carbs).
   assert.ok(served.kcal <= t.calories_kcal + 15, `kcal must stay inside target+15: ${served.kcal} vs ${t.calories_kcal}`);
-  assert.ok(served.c > 254.1, `carbs must move toward target (was 254.1): ${served.c}`);
+  assert.ok(served.c > 259, `carbs must improve on the pre-fix 254.1 g (measured 259.8): ${served.c}`);
   assert.ok(Math.abs(served.p - t.protein_g) <= 3, `protein must stay close: ${served.p} vs ${t.protein_g}`);
   assert.ok(Math.abs(served.f - t.fat_g) <= 2, `fat must stay close: ${served.f} vs ${t.fat_g}`);
 });

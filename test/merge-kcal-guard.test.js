@@ -262,10 +262,20 @@ test("R2 LO-1: first merge must not inflate the served food above the new target
     // (+14 vs target 2517, still inside the 30 kcal tolerance, so the
     // guard still does not fire), rice 224 -> 225 g, chicken stays 103 g.
     // The invariant is unchanged; only the measured pins move.
-    assert.equal(newCal, 2531, `merged day kcal must stay 2531 (guard must not fire at +14), got ${newCal}`);
+    // B28-F (plate redesign, pin move by design): the rice split now lands
+    // on potato (Karim 2026-11-10: rice never splits into pasta), so the
+    // day-0 lunch is basmati 250 g + roasted potato 326 g + chicken 127 g
+    // (the potato part carries less protein than the pasta part it
+    // replaces, so the builder sizes the chicken up to hold the meal's
+    // protein), and the titration follows that plate: the merged day
+    // moves 2531 -> 2532 kcal (+15 vs target 2517, still inside the
+    // 30 kcal tolerance, so the guard still does not fire), rice
+    // 225 -> 233 g, chicken 103 -> 126 g. The invariant is unchanged;
+    // only the measured pins move.
+    assert.equal(newCal, 2532, `merged day kcal must stay 2532 (guard must not fire at +15), got ${newCal}`);
     const rice = adaptedMeals[1].items.find((it) => it.food_code === "BASMATI_RICE");
     const chicken = adaptedMeals[1].items.find((it) => it.food_code === "CHICKEN_BREAST");
-    assert.equal(rice.portion_g, 225, "rice portion unchanged");
-    assert.equal(chicken.portion_g, 103, "chicken portion unchanged (protein corrected toward its target, within the 3% lock)");
+    assert.equal(rice.portion_g, 233, "rice portion unchanged");
+    assert.equal(chicken.portion_g, 126, "chicken portion unchanged (protein corrected toward its target, within the 3% lock)");
   });
 });

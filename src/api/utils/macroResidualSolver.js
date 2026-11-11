@@ -13,12 +13,26 @@
  * Scale one meal item (portion, macros, swaps, household measurement) by
  * a ratio. Shared by the per-category scaling below and the R2 LO-1
  * post-scale kcal guard, so both use exactly the same mechanics.
+ *
+ * B28-F (plate redesign): a CARBS item scaled UP never passes its own
+ * portion cap — the reconciler used to push rice 250 g to 256 g, and the
+ * second pass then re-split it and brought the pasta back. The caps mirror
+ * carbPortionLimit's non-diabetic branches in build-culinary-meals.js
+ * (rice 250, baladi bread 180, everything else 400); the finer caps
+ * (fresh fruit 250, dates 80, diabetic potato 200) still bind in the
+ * post-reconciliation split pass, which re-runs after this solver.
  */
+const CARB_PORTION_CAPS = { BASMATI_RICE: 250, EGYPTIAN_RICE: 250, KABSA_SPICED_RICE: 250, BALADI_BREAD: 180 };
+const CARB_PORTION_CAP_DEFAULT = 400;
 function scaleMealItem(item, ratio) {
   if (!item || typeof item !== "object") return;
   const origPortion = Number(item.portion_g ?? item.amount_g ?? item.amount) || 0;
   if (origPortion > 0 && Math.abs(ratio - 1.0) > 0.0001) {
-    const newPortion = Math.max(5, Math.round(origPortion * ratio));
+    let newPortion = Math.max(5, Math.round(origPortion * ratio));
+    if (ratio > 1 && String(item.category || "").toUpperCase() === "CARBS") {
+      const cap = CARB_PORTION_CAPS[item.food_code] ?? CARB_PORTION_CAP_DEFAULT;
+      if (newPortion > cap) newPortion = cap;
+    }
     item.portion_g = newPortion;
     if (item.amount_g !== undefined) item.amount_g = newPortion;
     if (item.amount !== undefined) item.amount = newPortion;
@@ -196,6 +210,157 @@ function mergeKcalCap(targetKcal, preMergeKcal) {
 
 export { scaleMealItem, mergeKcalCap, closeMacroResiduals, MERGE_KCAL_GUARD_TOLERANCE_KCAL };
 
+// B28-F (plate redesign): a calorie-neutral swap step, generation path
+// only (the merge path calls closeMacroResiduals directly and never sees
+// this). When the day's carbs cannot be closed by scaling inside the
+// target+15 kcal cap — the food labels run above the 4/4/9 macro sum, so
+// no scaling can satisfy the label-kcal target and all three macro
+// targets at once — swap the CARBS items that carry the label gap for
+// equivalents whose labels track their macros: baladi bread for tamees
+// or saj. Bread only: a rice swap changes the served rice variety, and
+// the pinned plates track their rice by name ("Basmati rice must exist
+// in Meal 2"), while a flatbread-for-flatbread swap keeps the plate's
+// character — the trial plate closes its gap on its two breads. A swap
+// qualifies only when it keeps the item's protein, carbs and fat each
+// within 2 g (the day's macros do not move), saves at least 1 kcal,
+// carries no oil change, and lands inside its own portion cap. Proteins
+// are never swapped here: the protein rotation was dropped (the numbers
+// close without it), and a single protein swap would change the plate's
+// protein character — dinner variety stays the C18 diversify step's job.
+// One swap per item at most: a second candidate for the same item would
+// re-swap an already swapped food, and the last one applied would win.
+// Main meals only: snacks (meal_number >= 4) are restored byte-identical
+// by the wrapper and are never touched. Best-effort: when the day already
+// closes by scaling, or no swap qualifies, the plate passes through
+// unchanged and closeMacroResiduals still runs as before.
+const EQUIVALENT_MACRO_TOL_G = 2;
+const BREAD_CODES = new Set(["BALADI_BREAD", "TAMEES_BREAD_WHOLEWHEAT", "SAJ_BREAD_WHOLEWHEAT", "BROWN_TOAST"]);
+
+function dayTotalsOf(meals) {
+  let kcal = 0;
+  let protein = 0;
+  let carbs = 0;
+  let fat = 0;
+  let carbsKcal = 0;
+  let carbsGrams = 0;
+  for (const meal of meals) {
+    if (!Array.isArray(meal?.items)) continue;
+    for (const item of meal.items) {
+      kcal += Number(item.calories_kcal) || 0;
+      protein += Number(item.protein_g) || 0;
+      carbs += Number(item.carb_g) || 0;
+      fat += Number(item.fat_g) || 0;
+      if (String(item.category || "").toUpperCase() === "CARBS") {
+        carbsKcal += Number(item.calories_kcal) || 0;
+        carbsGrams += Number(item.carb_g) || 0;
+      }
+    }
+  }
+  return { kcal, protein, carbs, fat, carbsKcal, carbsGrams };
+}
+
+function applyCalorieNeutralSwaps(meals, { calories, protein, carbs, fat } = {}) {
+  if (!Array.isArray(meals) || meals.length === 0) return;
+  const targetKcal = Number(calories);
+  const targetCarbs = Number(carbs);
+  if (!Number.isFinite(targetKcal) || !Number.isFinite(targetCarbs)) return;
+  const kcalCap = mergeKcalCap(targetKcal);
+  const totals = dayTotalsOf(meals);
+  const carbResidual = targetCarbs - totals.carbs;
+  // B28-F gate: the step only fires on a material carb gap (>= 8 g).
+  // A small residual stays inside the scaling tolerance and must never
+  // change a served food's identity. Step-time residuals measured:
+  // trial 13.6 g (fires), C14 8.0 g and X14 10.7 g (also fire, but
+  // bread-only, so their rice is untouched), C13 2.7 g (never fires).
+  if (carbResidual < 8) return;
+  const kcalPerCarbGram = totals.carbsGrams > 0 ? totals.carbsKcal / totals.carbsGrams : 4.6;
+  const kcalNeeded = carbResidual * kcalPerCarbGram;
+  if (kcalCap - totals.kcal >= kcalNeeded) return;
+
+  const mainMeals = meals.filter((meal) => Number(meal?.meal_number) < 4 || !Number.isFinite(Number(meal?.meal_number)));
+  const noOilChange = (swap) => !(Number(swap?.oil_deduction_g) > 0) && !(Number(swap?.oil_addition_g) > 0);
+  const candidates = [];
+  for (const meal of mainMeals) {
+    for (const item of meal.items || []) {
+      if (String(item?.category || "").toUpperCase() !== "CARBS") continue;
+      // B28-F bread-only: a rice swap changes the served rice variety.
+      if (!BREAD_CODES.has(item.food_code)) continue;
+      if (!Array.isArray(item?.swaps) || item.swaps.length === 0) continue;
+      for (const swap of item.swaps) {
+        if (!swap?.food_code) continue;
+        if (!BREAD_CODES.has(swap.food_code)) continue;
+        const swapGrams = Number(swap.equivalent_grams ?? swap.portion_g) || 0;
+        if (swapGrams <= 0) continue;
+        if (Math.abs((Number(swap.protein_g) || 0) - (Number(item.protein_g) || 0)) > EQUIVALENT_MACRO_TOL_G) continue;
+        if (Math.abs((Number(swap.carb_g) || 0) - (Number(item.carb_g) || 0)) > EQUIVALENT_MACRO_TOL_G) continue;
+        if (Math.abs((Number(swap.fat_g) || 0) - (Number(item.fat_g) || 0)) > EQUIVALENT_MACRO_TOL_G) continue;
+        const kcalSaving = (Number(item.calories_kcal) || 0) - (Number(swap.calories_kcal) || 0);
+        if (kcalSaving < 1) continue;
+        if (!noOilChange(swap)) continue;
+        const cap = CARB_PORTION_CAPS[swap.food_code] ?? CARB_PORTION_CAP_DEFAULT;
+        if (swapGrams > cap) continue;
+        candidates.push({ meal, item, swap, kcalSaving });
+      }
+    }
+  }
+  candidates.sort((a, b) => b.kcalSaving - a.kcalSaving || (a.swap.food_code < b.swap.food_code ? -1 : 1));
+  const swappedItems = new Set();
+  for (const { meal, item, swap } of candidates) {
+    if (swappedItems.has(item)) continue;
+    const now = dayTotalsOf(meals);
+    const residual = targetCarbs - now.carbs;
+    if (residual <= 1) break;
+    const perGram = now.carbsGrams > 0 ? now.carbsKcal / now.carbsGrams : 4.6;
+    if (kcalCap - now.kcal >= residual * perGram) break;
+    const oldPortion = Number(item.portion_g) || 0;
+    const newPortion = Number(swap.equivalent_grams ?? swap.portion_g) || 0;
+    const back = {
+      food_code: item.food_code,
+      name_ar: item.name_ar,
+      name_en: item.name_en,
+      equivalent_grams: item.portion_g,
+      household_desc: item.household_measurement,
+      oil_deduction_g: 0,
+      oil_addition_g: 0,
+      protein_g: item.protein_g,
+      carb_g: item.carb_g,
+      fat_g: item.fat_g,
+      calories_kcal: item.calories_kcal,
+    };
+    const remaining = (item.swaps || []).filter((s) => s !== swap);
+    item.food_code = swap.food_code;
+    item.name_ar = swap.name_ar;
+    item.name_en = swap.name_en;
+    item.portion_g = newPortion;
+    item.household_measurement = swap.household_desc ?? item.household_measurement;
+    item.protein_g = swap.protein_g;
+    item.carb_g = swap.carb_g;
+    item.fat_g = swap.fat_g;
+    item.calories_kcal = swap.calories_kcal;
+    if (item.split_from_portion_g !== undefined) delete item.split_from_portion_g;
+    // The remaining equivalents were calibrated to the old portion; scale
+    // them by the portion ratio (the same approximation scaleMealItem
+    // already uses), so the client still sees correct swap sizes.
+    if (oldPortion > 0 && newPortion > 0) {
+      const ratio = newPortion / oldPortion;
+      for (const rest of remaining) {
+        const origSwap = Number(rest.equivalent_grams ?? rest.portion_g) || 0;
+        if (origSwap <= 0) continue;
+        const newSwap = Math.max(5, Math.round(origSwap * ratio));
+        rest.equivalent_grams = newSwap;
+        if (rest.portion_g !== undefined) rest.portion_g = newSwap;
+        const swapRatio = newSwap / origSwap;
+        if (rest.calories_kcal !== undefined) rest.calories_kcal = Math.round(rest.calories_kcal * swapRatio);
+        if (rest.protein_g !== undefined) rest.protein_g = Math.round(rest.protein_g * swapRatio);
+        if (rest.carb_g !== undefined) rest.carb_g = Math.round(rest.carb_g * swapRatio);
+        if (rest.fat_g !== undefined) rest.fat_g = Math.round(rest.fat_g * swapRatio);
+      }
+    }
+    item.swaps = [back, ...remaining];
+    swappedItems.add(item);
+  }
+}
+
 /**
  * B26-A (P5-C8): close ONE generated day's macro residuals to the plan's
  * targets, reusing the merge path's closeMacroResiduals. `meals` is the
@@ -234,6 +399,9 @@ export function reconcileGenerationDayMacros(meals, { calories, protein, carbs, 
     }
   }
   try {
+    // B28-F: free kcal headroom with calorie-neutral swaps first, so the
+    // scaling below can close the carb residual inside the cap.
+    applyCalorieNeutralSwaps(meals, { calories: targets.finalCalories, protein: targets.finalProtein, carbs: targets.finalCarbs, fat: targets.finalFats });
     closeMacroResiduals(meals, targets);
   } catch (err) {
     console.warn("B26-A (P5-C8): generation macro reconciliation skipped (best-effort):", err?.message || err);
