@@ -44,6 +44,7 @@ import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
 import { evaluateJointPainAndFirewall } from '../utils/biomechanicsFirewallEngine';
 import { generateCheckinApprovalWhatsAppMessage } from '../utils/checkinApprovalWhatsApp';
 import { getCheckinAdherencePercent } from '../utils/checkinAdherence';
+import { biofeedbackDisplay10, biofeedbackEngineTrio } from '../utils/checkinBiofeedbackDisplay';
 import { formatCardioLine } from '../utils/cardioLine';
 
 import DeloadRecommendationCard from '../components/checkin/DeloadRecommendationCard';
@@ -96,12 +97,11 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
     history.reduce((sum, h) => sum + (Number(h.adherence) || 0), 0) / (history.length || 1)
   );
 
-  // Biofeedback composite
+  // Biofeedback composite (C37: energy reads energy_level, the key the
+  // server stores — energy_in_gym is only an input alias, never stored,
+  // so reading it first made this a constant 4).
   const bio = activeCheckin?.biofeedback || {};
-  const sleepVal = Number(bio.sleep_quality || 4);
-  const energyVal = Number(bio.energy_in_gym || 4);
-  const hungerVal = Number(bio.hunger_level || 3);
-  const stressVal = Number(bio.stress_level || 2);
+  const { sleep: sleepVal, energy: energyVal, hunger: hungerVal, stress: stressVal } = biofeedbackEngineTrio(bio);
   const recoveryScore = Math.round(((sleepVal + energyVal + Math.max(1, 6 - stressVal)) / 15) * 10);
 
   // Chart data extraction based on activeTab
@@ -961,6 +961,9 @@ export default function CheckinReviewDashboard() {
   const safeClient = activeCheckin?.client || {};
   const safeMetrics = activeCheckin?.metrics || {};
   const safeBio = activeCheckin?.biofeedback || {};
+  // C37: the "/10" cells read the sent 1-10 values (energy_10/sleep_10),
+  // not safeBio.energy/safeBio.sleep — keys the server never stored.
+  const displayBio = biofeedbackDisplay10(safeBio);
   const safeReflect = activeCheckin?.reflections || {};
   const safeAi = activeCheckin?.ai_analysis || {
     status_badge: safeMetrics?.status_badge || 'مستقر',
@@ -2069,11 +2072,11 @@ export default function CheckinReviewDashboard() {
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>مستوى الطاقة:</span>
-                          <strong style={{ color: '#101828' }}>{safeBio.energy}/10</strong>
+                          <strong style={{ color: '#101828' }}>{displayBio.energy ?? ''}/10</strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>جودة النوم:</span>
-                          <strong style={{ color: '#101828' }}>{safeBio.sleep}/10</strong>
+                          <strong style={{ color: '#101828' }}>{displayBio.sleep ?? ''}/10</strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>تراكم السهر:</span>

@@ -341,6 +341,24 @@ export async function submitCheckin(req, res) {
     const planForGoal = await findPlanInUse(targetUserId);
     const primaryGoal = await resolveClientPrimaryGoal(targetUserId)
       .then((intakeGoal) => planForGoal?.program_data?.nutrition_program?.targets?.effective_goal || planForGoal?.program_data?.nutrition_program?.targets?.resolved_goal || intakeGoal);
+    // C37: keep the 1-10 energy/sleep the client actually sent, so the
+    // coach review page can show them as "/10". The engine trio below
+    // stays 1-5; the display keys are separate (energy_10/sleep_10)
+    // because other readers (mesocycle debrief, retention radar,
+    // milestone metrics) already read biofeedback.energy / .sleep as
+    // engine-scale 1-5 fallbacks — storing 8 there would corrupt their
+    // averages. Only when the submitted scale is 10: any other scale is
+    // already engine scale and has no honest /10 value (the key is left
+    // absent, never fabricated); a value the client never chose stays
+    // absent too (resolveTrioValue with a null fallback).
+    const formBiofeedbackScale10 = Number(req.body.biofeedback_scale) === 10;
+    const rawEnergy10 = formBiofeedbackScale10
+      ? nullableNumber(resolveTrioValue(biofeedback, "energy_level", "energyLevel", "energy_in_gym", null))
+      : null;
+    const rawSleep10 = formBiofeedbackScale10
+      ? nullableNumber(resolveTrioValue(biofeedback, "sleep_quality", "sleepQuality", null, null))
+      : null;
+
     const evalInput = {
       primary_goal: primaryGoal,
       weight_kg: weeklyWeight,
@@ -359,6 +377,11 @@ export async function submitCheckin(req, res) {
         hunger_level: toEngineScale(resolveTrioValue(biofeedback, "hunger_level", "hungerLevel", null, 2), req.body.biofeedback_scale),
         energy_level: toEngineScale(resolveTrioValue(biofeedback, "energy_level", "energyLevel", "energy_in_gym", 4), req.body.biofeedback_scale),
         sleep_quality: toEngineScale(resolveTrioValue(biofeedback, "sleep_quality", "sleepQuality", null, 4), req.body.biofeedback_scale),
+        // C37: the sent 1-10 values, for the coach review page's "/10"
+        // cells. Absent when the client never chose, or the input was
+        // not on the 1-10 scale — never fabricated, never a fallback.
+        ...(rawEnergy10 != null ? { energy_10: rawEnergy10 } : {}),
+        ...(rawSleep10 != null ? { sleep_10: rawSleep10 } : {}),
         sleep_hours: Number(biofeedback.sleep_hours ?? biofeedback.sleepHours ?? 7),
         stress_level: Number(biofeedback.stress_level ?? biofeedback.stressLevel ?? 2),
       },
