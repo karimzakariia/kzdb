@@ -175,11 +175,13 @@ export default function MealsTab({
           <div style={{ fontSize: '0.78rem', color: '#B45309', fontWeight: 700 }}>الأهداف غير متاحة — لا توجد خطة معتمدة بعد لمقارنة المتناول بها.</div>
         )}
       </div>
-      {meals.some((m) => m.source === 'legacy') && (
-        <div style={{ fontSize: '0.72rem', color: '#64748B', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '8px 12px' }}>
-          بعض الوجبات معروضة من النسخة القديمة للوجبات — قد تختلف عن الخطة الحالية المعتمدة.
-        </div>
-      )}
+      {/* B26-C9: no old-version banner. There used to be one here, fired on
+          the legacy format label — but the tab only ever shows the ACTIVE
+          program (the hook gates on APPROVED/PUBLISHED), so the displayed
+          meals ARE the current approved plan's meals in either stored
+          shape. A pre-fix plan stored in the legacy shape is still the one
+          approved plan; the warning was false in every case it could fire
+          (the live re-test found it on the approved trial plan). */}
 
       {/* Meals List */}
       {meals.map((meal) => (
