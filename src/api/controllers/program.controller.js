@@ -19,6 +19,7 @@ import { resolveFastingContext, FASTING_OVERRIDES, applyFastingToMeals, RAMADAN_
 import { getGulfHeatAdvisory, getPracticalCardioPrescription } from "../../execution-engines/cardio-zones-engine.js";
 import { calculateSessionDemand, auditWeeklyMuscleVolume, auditDeficitVolumeShield, evaluateProteinSparingRequirement } from "../utils/trainingNutritionCoupling.js";
 import { buildClientTargets } from "../utils/calculateClientTargets.js";
+import { resolveStoredClientName } from "../utils/clientDisplayName.js";
 import { diffPlanDrivingIntakeFields, buildCorrectionFlags } from "../../intake-correction-diff.js";
 import { applyDeloadToSession, READINESS_GUIDANCE_AR } from "../../../src/training-engine-v2/progression/index.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS, resolveSubscriptionState, subscriptionNeedsAttention, startCycleOnPublish } from "../services/trainingCycleService.js";
@@ -712,7 +713,11 @@ export const generateAndSaveProgram = async (req, res) => {
     });
 
     // 3. Find or Create User in MariaDB `z`
-    const clientName = full_name || `${intakePayload.personal.firstName || ""} ${intakePayload.personal.lastName || ""}`.trim() || "متدرب جديد";
+    // B26-C5: a name is only stored when one is actually supplied. A
+    // generic placeholder is never persisted as the client's name: a
+    // nameless client is stored with no name (null), and every display
+    // falls back to a code-derived label instead.
+    const suppliedName = full_name || `${intakePayload.personal.firstName || ""} ${intakePayload.personal.lastName || ""}`.trim();
     const clientPhone = phone_number || "01000000000";
     const clientEmail = email || `${intakePayload.personal.firstName?.toLowerCase() || "client"}.${Date.now()}@example.com`;
     const code = client_code || `CLIENT-${Date.now().toString().slice(-4)}`;
@@ -728,16 +733,16 @@ export const generateAndSaveProgram = async (req, res) => {
     if (!user) {
       user = await User.create({
         client_code: code,
-        full_name: clientName,
+        full_name: suppliedName || null,
         phone_number: clientPhone,
         email: clientEmail,
         role: "CLIENT",
       });
     } else {
       // B26-A (P2): same rule as submitPublicIntake — a generated draft
-      // must not overwrite the stored name with the "متدرب جديد"
-      // fallback when the intake supplies no name.
-      const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
+      // must not overwrite the stored name when the intake supplies no
+      // name. The old fallback used to erase the name the coach entered
+      // at creation ("عميل تجريبي" became "متدرب جديد").
       if (suppliedName) user.full_name = suppliedName;
       if (clientPhone && user.phone_number === "01000000000") {
         user.phone_number = clientPhone;
@@ -2550,6 +2555,14 @@ export const getActiveProgramByUserId = async (req, res) => {
     // existed; a missing measurement stays null.
     const servedUserRow = program.user || user;
     const servedUserBase = servedUserRow && typeof servedUserRow.toJSON === "function" ? servedUserRow.toJSON() : servedUserRow;
+    // B26-C5: the served user object carries the stored name, or a
+    // code-derived label when the account has no name — never a generic
+    // placeholder. (The early-return branches above already fall back to
+    // the code; this success branch spread the row as-is, so a nameless
+    // client reached the dashboard and the editor with a null name.)
+    if (servedUserBase) {
+      servedUserBase.full_name = resolveStoredClientName(servedUserBase) || `متدرب #${servedUserBase.client_code}`;
+    }
     const servedProfile = program.program_data?.client_profile || {};
     const servedBlock = program.program_data?.client || {};
     // C38 (batch 25): live measurements for the client panel and the plan

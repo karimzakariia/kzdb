@@ -298,7 +298,11 @@ export const saveDraftIntake = async (req, res) => {
     const cleanClientCode = String(rawCode).replace(/^#+/, '').trim();
     const rawPhone = phone_number || phone || intakePayload.personal?.phone || "";
     const cleanPhone = rawPhone.trim() && rawPhone !== "01000000000" ? rawPhone.trim() : null;
-    const name = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim() || "متدرب جديد (قيد التعبئة)";
+    // B26-C5: a name is only stored when one is actually supplied. A
+    // generic placeholder is never persisted as the client's name: a
+    // nameless client is stored with no name (null), and every display
+    // falls back to a code-derived label instead.
+    const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
 
     let user = null;
     if (cleanClientCode) {
@@ -325,7 +329,7 @@ export const saveDraftIntake = async (req, res) => {
       user = await User.create({
         client_code: nextCode,
         phone_number: cleanPhone || `TEMP_${Date.now().toString().slice(-8)}`,
-        full_name: name,
+        full_name: suppliedName || null,
         role: 'CLIENT',
         payment_status: 'PENDING',
         plan_approval_status: 'PENDING_COACH_REVIEW'
@@ -402,7 +406,11 @@ export const submitPublicIntake = async (req, res) => {
     const cleanClientCode = String(rawCode).replace(/^#+/, '').trim();
     const rawPhone = phone_number || phone || intakePayload.personal?.phone || "";
     const cleanPhone = rawPhone.trim() && rawPhone !== "01000000000" ? rawPhone.trim() : null;
-    const name = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim() || "متدرب جديد";
+    // B26-C5: a name is only stored when one is actually supplied. A
+    // generic placeholder is never persisted as the client's name: a
+    // nameless client is stored with no name (null), and every display
+    // falls back to a code-derived label instead.
+    const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
 
     let user = null;
     if (cleanClientCode) {
@@ -430,18 +438,17 @@ export const submitPublicIntake = async (req, res) => {
       user = await User.create({
         client_code: nextCode,
         phone_number: cleanPhone || `TEMP_${Date.now().toString().slice(-8)}`,
-        full_name: name,
+        full_name: suppliedName || null,
         role: 'CLIENT',
         payment_status: 'PENDING',
         plan_approval_status: 'PENDING_COACH_REVIEW'
       });
     } else {
-      // B26-A (P2): never overwrite a stored name with the "متدرب جديد"
-      // fallback. The intake form collects no name for an existing client,
-      // so the fallback used to erase the name the coach entered at
-      // creation ("عميل تجريبي" became "متدرب جديد"). Only a name the
-      // intake actually supplies replaces the stored one.
-      const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
+      // B26-A (P2): never overwrite a stored name when the intake
+      // supplies none. The intake form collects no name for an existing
+      // client, so the old fallback used to erase the name the coach
+      // entered at creation ("عميل تجريبي" became "متدرب جديد"). Only a
+      // name the intake actually supplies replaces the stored one.
       if (suppliedName) user.full_name = suppliedName;
       if (cleanPhone && user.phone_number.startsWith('TEMP_')) {
         user.phone_number = cleanPhone;

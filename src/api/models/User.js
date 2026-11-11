@@ -1,6 +1,7 @@
 import { DataTypes } from "sequelize";
 import sequelize from "../config/database.js";
 import { parseUserUnitPreferences } from "../../../frontend/src/utils/unitConverter.js";
+import { GENERIC_CLIENT_PLACEHOLDER_NAMES } from "../utils/clientDisplayName.js";
 
 const User = sequelize.define("User", {
   id: {
@@ -35,6 +36,20 @@ const User = sequelize.define("User", {
   full_name: {
     type: DataTypes.STRING,
     allowNull: true,
+    // B26-C5: a generic placeholder stored as a name is not a name. The
+    // intake / plan create paths used to persist "متدرب جديد" (and its
+    // draft variant) when no name was supplied, and every display then
+    // showed it. A stored placeholder reads back as no name, so no
+    // surface can present it as the client's name again. The stored value
+    // itself is left untouched (history is not rewritten); writes still
+    // store exactly what was assigned.
+    get() {
+      const raw = this.getDataValue("full_name");
+      if (raw == null) return null;
+      const cleaned = String(raw).replace(/\s+/g, " ").trim();
+      if (!cleaned || GENERIC_CLIENT_PLACEHOLDER_NAMES.has(cleaned)) return null;
+      return raw;
+    },
   },
   role: {
     type: DataTypes.ENUM("ADMIN", "COACH", "CLIENT"),

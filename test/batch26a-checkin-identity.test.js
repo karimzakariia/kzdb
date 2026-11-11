@@ -251,7 +251,7 @@ test("B26-A P2: submitting the intake without a name never overwrites the stored
   }
 });
 
-test("B26-A P2: a brand-new client created by intake still gets the generic fallback name", async () => {
+test("B26-C5: a brand-new client created by intake stores no name — never the generic placeholder", async () => {
   try {
     const submit = mockRes();
     await submitPublicIntake({ body: { client_code: CODE_B, phone_number: "01099002604", answers: formAnswers() } }, submit.res);
@@ -262,7 +262,7 @@ test("B26-A P2: a brand-new client created by intake still gets the generic fall
     const created = await User.findOne({ where: { phone_number: "01099002604" } });
     assert.ok(created, "intake must create the client row");
     assert.match(created.client_code, /^\d+$/, "the new client gets a generated sequential code");
-    assert.equal(created.full_name, "متدرب جديد");
+    assert.equal(created.full_name, null, "no name supplied means no name stored — the placeholder must never become the client's name");
   } finally {
     await cleanupAll();
   }
