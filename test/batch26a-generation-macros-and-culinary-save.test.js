@@ -220,18 +220,21 @@ test("B26-A P5-C9: a stored program with no culinary meals carries nothing (genu
   assert.deepEqual(preserveCulinaryMealsOnSave({}, null), {}, "null previous data is safe");
 });
 
-test("B26-A P5-C9: the legacy banner stays, but only for genuinely pre-fix programs", () => {
-  // The C9 fix retires the banner by making it unreachable on post-fix
-  // saves (the plate is carried, so the adapter never takes the legacy
-  // branch). The condition itself stays: a program whose stored data
-  // genuinely has no culinary meals still shows its warning honestly.
-  assert.ok(MEALS_TAB.includes("m.source === 'legacy'"), "the banner still fires on legacy-source meals");
-  assert.ok(MEALS_TAB.includes("النسخة القديمة للوجبات"), "the banner text is unchanged");
+test("B26-C9: the legacy banner is gone — the re-test falsified its premise", () => {
+  // B26-A assumed the banner was honest for "genuinely pre-fix" programs
+  // (no stored culinary meals). The live re-test proved otherwise: the
+  // approved trial plan IS such a program, yet its meals are the approved
+  // plan's meals — there is no newer approved plan they could differ from.
+  // The banner and its legacy marker are removed; the carried plate still
+  // takes the culinary branch, and the legacy branch still serves its meals.
+  assert.ok(!MEALS_TAB.includes("النسخة القديمة للوجبات"), "the banner text is gone");
+  assert.ok(!MEALS_TAB.includes("m.source === 'legacy'"), "no banner is conditioned on the legacy label");
   const culinaryAdapted = adaptProgramToInteractiveMeals({ nutrition_program: { culinary_meals: CULINARY }, nutrition: { meals: FLAT_MEALS } });
   assert.equal(culinaryAdapted[0].source, undefined, "a carried plate takes the culinary branch, never legacy");
   assert.deepEqual(culinaryAdapted[0].items[0].allergy_flags, ["EGG"], "the culinary branch keeps allergy flags");
   const legacyAdapted = adaptProgramToInteractiveMeals({ nutrition: { meals: FLAT_MEALS } });
-  assert.equal(legacyAdapted[0].source, "legacy", "a program with no culinary meals still takes the legacy branch");
+  assert.equal(legacyAdapted[0].source, undefined, "a program with no culinary meals serves its meals with no legacy marker");
+  assert.ok(legacyAdapted.length > 0, "the legacy branch still serves the plan's meals");
 });
 
 // --- C9: end-to-end editor save --------------------------------------------

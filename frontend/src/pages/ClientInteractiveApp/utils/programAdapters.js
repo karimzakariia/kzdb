@@ -93,16 +93,21 @@ export function adaptProgramToInteractiveMeals(masterProgram) {
     });
   }
 
-  // P1-B11: the legacy fallback is labelled, never silent. The app and
-  // the PDF both prefer culinary meals; when this branch fires, the meal
-  // carries source 'legacy' so the tab can say so on screen.
+  // B26-C9: the legacy fallback is served WITHOUT a version label. It used
+  // to tag every meal source 'legacy' so the tab could warn that the meals
+  // "may differ from the current approved plan" — but the tab only ever
+  // shows the ACTIVE program (the hook gates on APPROVED/PUBLISHED), so the
+  // displayed meals ARE the current approved plan's meals in either stored
+  // shape. A pre-fix plan stored in the legacy shape is still the one
+  // approved plan; the warning was false in every case it could fire (the
+  // live re-test found it on the approved trial plan) and is gone. The
+  // branch itself stays: pre-fix programs must still display their meals.
   if (rawNutrition?.meals && Array.isArray(rawNutrition.meals) && rawNutrition.meals.length > 0) {
     return rawNutrition.meals.map((m, mIdx) => {
       const mealNum = mIdx + 1;
       const rawTitle = m.title || m.name || `الوجبة ${mealNum}`;
       return {
         ...m,
-        source: 'legacy',
         id: m.id || `m${mealNum}`,
         title: cleanMealTitle(rawTitle, mealNum),
         completed: !!m.completed,
