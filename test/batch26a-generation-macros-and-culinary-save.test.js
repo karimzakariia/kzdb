@@ -73,24 +73,36 @@ test("B26-A P5-C8: a carb-short day WITH kcal headroom closes to its targets", (
   assert.ok(after.kcal <= 1815, "kcal must never pass the target+15 cap");
 });
 
-test("B26-A P5-C8: a day already at its kcal target improves but never passes target+15", () => {
+test("B26-C8: a day already at its kcal target never passes target+5 (generation cap)", () => {
   const meals = makeDay();
   // Same day, kcal target EQUAL to the served total: only 15 kcal of
   // headroom for a 12 g carb gap (~48 kcal), so the solver can only spend
   // what the cap allows. This is the live trial plate's shape.
+  // B26-C8 PIN MOVE (intended, measured): the generation cap is now
+  // target+5, not target+15 — the C8 acceptance is kcal ±5, and the old
+  // cap let a carb-short day land +12/+14 over target (the live plate
+  // served 2536 vs 2533, and 2545 on the current engine). The tight
+  // day below therefore improves by ~0 g of carbs: the +5 cap buys ~1 g
+  // of portion per CARBS item, and 50 g of carbs per 200 g needs 4 g of
+  // portion per gram — whole-gram rounding eats the improvement. The
+  // improvement on a tight REAL plate now comes from the swaps+trim
+  // headroom (the live plate closes P -2.8 and C -8.5 inside ±5); a
+  // swap-less, trim-less day like this one holds its ground instead of
+  // improving, and never passes the cap. The merge path is untouched
+  // (its +15 cap and this shape's +15 landing live in the merge tests).
   reconcileGenerationDayMacros(meals, { calories: 1750, protein: 125, carbs: 272, fat: 32.5 });
   const after = dayTotals(meals);
   // The cap is an aim, not a hard ceiling: the solver shrinks the addition
   // to the remaining headroom, but each scaled item rounds to whole grams
-  // (200 g x 1.015 -> 203 g), so five CARBS items realise a few kcal more
+  // (200 g x 1.005 -> 201 g), so five CARBS items realise a few kcal more
   // than intended. The overshoot is bounded by rounding — at most 0.5 kcal
   // per scaled item (here +3) — and the day stays inside the merge guard's
   // ±30 kcal tolerance, which is the invariant that actually protects the
   // client. The merge path lives with the same rounding (its guard exists
   // precisely because of it).
-  assert.ok(after.kcal <= 1750 + 15 + 3, `kcal must never pass the cap by more than whole-gram rounding (5 scaled items x 0.5 kcal): ${after.kcal}`);
+  assert.ok(after.kcal <= 1750 + 5 + 3, `kcal must never pass the generation cap by more than whole-gram rounding (5 scaled items x 0.5 kcal): ${after.kcal}`);
   assert.ok(after.kcal - 1750 <= 30, `the day stays inside the merge guard's ±30 kcal tolerance: ${after.kcal}`);
-  assert.ok(after.c > 260, `carbs must move toward target, not away: ${after.c}`);
+  assert.ok(after.c >= 260, `carbs must not move away from target: ${after.c}`);
   assert.ok(after.c < 272, "the gap cannot fully close without headroom");
 });
 

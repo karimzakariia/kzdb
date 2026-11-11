@@ -272,10 +272,19 @@ test("R2 LO-1: first merge must not inflate the served food above the new target
     // 30 kcal tolerance, so the guard still does not fire), rice
     // 225 -> 233 g, chicken 103 -> 126 g. The invariant is unchanged;
     // only the measured pins move.
-    assert.equal(newCal, 2532, `merged day kcal must stay 2532 (guard must not fire at +15), got ${newCal}`);
+    // B26-C8 (pin move by design): generation now closes protein first
+    // (it is the label-expensive macro and its bound is the strictest),
+    // caps its additions at target+5 instead of target+15, and trims
+    // only the fat the bread swaps added — so the day-0 plate rebalances
+    // slightly and the titration follows it: the merged day moves
+    // 2532 -> 2533 kcal (+16 vs target 2517, still inside the 30 kcal
+    // tolerance, so the guard still does not fire), rice stays 233 g,
+    // chicken 126 -> 128 g (protein corrected toward its target, within
+    // the 3% lock). The invariant is unchanged; only the measured pins move.
+    assert.equal(newCal, 2533, `merged day kcal must stay 2533 (guard must not fire at +15), got ${newCal}`);
     const rice = adaptedMeals[1].items.find((it) => it.food_code === "BASMATI_RICE");
     const chicken = adaptedMeals[1].items.find((it) => it.food_code === "CHICKEN_BREAST");
     assert.equal(rice.portion_g, 233, "rice portion unchanged");
-    assert.equal(chicken.portion_g, 126, "chicken portion unchanged (protein corrected toward its target, within the 3% lock)");
+    assert.equal(chicken.portion_g, 128, "chicken portion unchanged (protein corrected toward its target, within the 3% lock)");
   });
 });
