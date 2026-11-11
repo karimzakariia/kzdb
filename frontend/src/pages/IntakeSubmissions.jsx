@@ -510,10 +510,12 @@ export default function IntakeSubmissions() {
                 </thead>
                 <tbody>
                   {filteredSubmissions.map((sub) => {
-                    const rawName = sub.user?.full_name || sub.answers?.personal?.firstName || 'متدرب جديد';
-                    const clientPhone = sub.user?.phone_number || sub.answers?.personal?.phone || '-';
+                    // B26-C5: a client with no stored name is shown by code,
+                    // never by the generic placeholder "متدرب جديد".
                     const rawCode = sub.user?.client_code || sub.answers?.client_code || sub.client_code || '1';
                     const cleanCode = String(rawCode).replace(/^client[-_]?/i, '').replace('#', '');
+                    const rawName = sub.user?.full_name || sub.answers?.personal?.firstName || `مشترك #${cleanCode}`;
+                    const clientPhone = sub.user?.phone_number || sub.answers?.personal?.phone || '-';
                     const isApproved = sub.status === 'APPROVED';
                     const rawPrice = sub.user?.subscription_price || sub.subscription_price || null;
                     const submissionDate = sub.createdAt || sub.created_at || sub.user?.createdAt;
