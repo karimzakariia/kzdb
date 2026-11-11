@@ -1247,6 +1247,64 @@ function readProgramMacroTargets(programData) {
 }
 
 /**
+ * C38 (batch 25): an approved check-in's measurements reach the client
+ * file. When the approved check-in is the latest one for the client, its
+ * weight and waist are written into the ACTIVE program — both the
+ * client_profile (same cascade updateCheckinMeasurements applies on a
+ * coach correction) and the editor-written client block the panel and the
+ * plan file read first — so every reader sees the approved numbers
+ * instead of the frozen generation-time ones. An older check-in approved
+ * late never regresses newer measurements. Best effort by design: a sync
+ * failure is logged and never fails the approval itself, because the
+ * serve path also resolves the latest approved check-in directly.
+ */
+async function syncApprovedCheckinMeasurementsToProgram(userId, checkin) {
+  try {
+    const latest = await CheckinSubmission.findOne({
+      where: { user_id: userId },
+      order: [["week_number", "DESC"], ["id", "DESC"]],
+      attributes: ["id"],
+    });
+    if (!latest || latest.id !== checkin.id) return false;
+    const activeProg = await Program.findOne({
+      where: { user_id: userId, status: "ACTIVE" },
+      order: [["id", "DESC"]],
+    });
+    if (!activeProg) return false;
+    const pData = JSON.parse(JSON.stringify(activeProg.program_data || {}));
+    if (!pData.client_profile) pData.client_profile = {};
+    const weight = Number(checkin.average_weight_kg);
+    if (Number.isFinite(weight) && weight > 0) {
+      pData.client_profile.weight = weight;
+      pData.client_profile.weight_kg = weight;
+      pData.client_profile.latest_checkin_weight = weight;
+      if (!pData.client) pData.client = {};
+      pData.client.weight_kg = weight;
+    }
+    const waist = Number(checkin.waist_circumference_cm);
+    if (Number.isFinite(waist) && waist > 0) {
+      pData.client_profile.waist_cm = waist;
+      if (!pData.client) pData.client = {};
+      pData.client.waist_cm = waist;
+    }
+    pData.client_profile.measurement_source = {
+      source: "CHECKIN",
+      week_number: checkin.week_number,
+      checkin_id: checkin.id,
+      is_corrected: false,
+      updated_at: new Date().toISOString(),
+    };
+    activeProg.program_data = pData;
+    activeProg.changed("program_data", true);
+    await activeProg.save();
+    return true;
+  } catch (syncError) {
+    console.warn("C38: approved-measurement sync failed:", syncError?.message || syncError);
+    return false;
+  }
+}
+
+/**
  * 1-Click Coach Approval and Program Auto-Regulation
  */
 export async function approveCheckin(req, res) {
@@ -1572,6 +1630,11 @@ export async function approveCheckin(req, res) {
       if (pendingMerge && latestProgram) checkin.adapted_program_id = latestProgram.id;
       await checkin.save({ transaction: t });
     });
+
+    // C38 (batch 25): the approved measurements reach the client file —
+    // independent of whether the program itself was adapted. Best effort:
+    // the helper logs a sync failure and never fails the approval.
+    await syncApprovedCheckinMeasurementsToProgram(checkin.user_id, checkin);
 
     // P0-A6: a manual macro change is audited with coach identity,
     // client, old/new values, and time (recordAuditEvent stamps the time
@@ -2029,6 +2092,8 @@ export async function bulkApproveCheckins(req, res) {
         checkin.status = "APPROVED";
         await checkin.save();
         approved.push(id);
+        // C38 (batch 25): same measurement sync as a single approval.
+        await syncApprovedCheckinMeasurementsToProgram(checkin.user_id, checkin);
       } catch (saveError) {
         skipped.push({ checkin_id: id, reason: "SAVE_FAILED" });
       }

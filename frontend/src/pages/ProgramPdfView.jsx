@@ -354,9 +354,13 @@ export default function ProgramPdfView() {
   const weightKg = program?.client?.weight_kg || user?.weight || user?.weight_kg || program?.intake_summary?.weight || null;
   const bmi = (heightCm && weightKg) ? (weightKg / ((heightCm / 100) * (heightCm / 100))).toFixed(1) : null;
   const bodyFat = program?.client?.body_fat || user?.body_fat || program?.intake_summary?.body_fat || null;
-  const neckCm = program?.intake_summary?.neck || null;
-  const waistCm = program?.intake_summary?.waist || null;
-  const hipsCm = program?.intake_summary?.hips || null;
+  // C38 (batch 25): the intake summary was never built server-side, so
+  // the circumferences always read empty — fall back to the served user,
+  // whose measurements resolve from the latest approved check-in, then
+  // the program profile, then the intake.
+  const neckCm = program?.intake_summary?.neck || user?.neck_cm || null;
+  const waistCm = program?.intake_summary?.waist || user?.waist_cm || null;
+  const hipsCm = program?.intake_summary?.hips || user?.hips_cm || null;
   // B28 (P10 / C4): the engine's goals come first — a `goal_label` baked
   // by the old bug ("نزول دهون ووزن" for a recomposition plan) must not
   // win over `resolved_goal`, which is the goal that always survives.

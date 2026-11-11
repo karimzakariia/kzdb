@@ -58,6 +58,9 @@ export default function PlanProfileTab({
   // missing means "غير محدد", never a fixed number.
   dailyStepsTarget = null,
   weightKg = null,
+  // C38 (batch 25): the approved waist, written into the program on
+  // check-in approval. Null hides the cell, never a guessed number.
+  waistCm = null,
   activeScenario = null,
   setActiveScenario = null
 }) {
@@ -78,6 +81,8 @@ export default function PlanProfileTab({
     ?? program?.nutrition_program?.targets?.hydration?.recommended_range_liters ?? null;
   const shownHeightCm = heightCm ?? program?.client?.height_cm ?? null;
   const shownAgeYears = ageYears ?? program?.client?.age ?? null;
+  // C38 (batch 25): the waist the approval wrote into the program.
+  const shownWaistCm = waistCm ?? program?.client?.waist_cm ?? program?.client_profile?.waist_cm ?? null;
 
   const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
   const caffeineCutoff = getCaffeineCutoffTime(clientData?.sleep_schedule?.bedtime_hour || clientData?.bedtime_hour || '23:00');
@@ -215,12 +220,18 @@ export default function PlanProfileTab({
         {/* B28 (P11 / C24): body measurements from the plan itself. The
             profile stage used to show no measurements at all. A missing
             measurement is hidden, never a guessed number. */}
-        {(weightKg || shownHeightCm || shownAgeYears) ? (
+        {(weightKg || shownHeightCm || shownAgeYears || shownWaistCm) ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginTop: '8px' }}>
             {weightKg && Number(weightKg) > 0 ? (
               <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
                 <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>الوزن</span>
                 <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(weightKg)} كجم</strong>
+              </div>
+            ) : null}
+            {shownWaistCm && Number(shownWaistCm) > 0 ? (
+              <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>محيط الخصر</span>
+                <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(shownWaistCm)} سم</strong>
               </div>
             ) : null}
             {shownHeightCm && Number(shownHeightCm) > 0 ? (

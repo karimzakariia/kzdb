@@ -261,6 +261,7 @@ export default function ClientInteractiveApp() {
                 setPdfModalOpen={setPdfModalOpen}
                 dailyStepsTarget={clientStepsTarget ?? cardioPrescription?.daily_steps_target ?? null}
                 weightKg={clientProgram?.client?.weight_kg ?? null}
+                waistCm={clientProgram?.client?.waist_cm ?? clientProgram?.client_profile?.waist_cm ?? null}
                 activeScenario={activeScenario} setActiveScenario={setActiveScenario}
               />
             ) : (
