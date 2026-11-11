@@ -2552,11 +2552,52 @@ export const getActiveProgramByUserId = async (req, res) => {
     const servedUserBase = servedUserRow && typeof servedUserRow.toJSON === "function" ? servedUserRow.toJSON() : servedUserRow;
     const servedProfile = program.program_data?.client_profile || {};
     const servedBlock = program.program_data?.client || {};
+    // C38 (batch 25): live measurements for the client panel and the plan
+    // file. The latest APPROVED (or auto-applied) check-in outranks the
+    // frozen generation-time profile — so a check-in approved before this
+    // fix still displays correctly — and the intake circumferences fill
+    // the gaps the engine never stored (neck/waist/hips). A missing value
+    // stays null, never an invented number.
+    const servedApprovedCheckin = await CheckinSubmission.findOne({
+      where: { user_id: user.id, status: { [Op.in]: ["APPROVED", "AUTO_APPLIED"] } },
+      order: [["week_number", "DESC"], ["id", "DESC"]],
+      attributes: ["average_weight_kg", "waist_circumference_cm"],
+    }).catch(() => null);
+    const servedIntakeAnswers = (await loadLatestIntakeAnswers(user.id).catch(() => null)) || {};
+    const servedCircumferences = servedIntakeAnswers.circumferences || {};
+    const firstPositiveMeasurement = (...values) => {
+      for (const value of values) {
+        const num = Number(value);
+        if (Number.isFinite(num) && num > 0) return num;
+      }
+      return null;
+    };
     const servedUser = {
       ...servedUserBase,
       age: servedProfile.age ?? servedBlock.age ?? null,
       height_cm: servedProfile.height_cm ?? servedBlock.height_cm ?? null,
-      weight_kg: servedProfile.weight_kg ?? servedBlock.weight_kg ?? null,
+      weight_kg: firstPositiveMeasurement(
+        servedApprovedCheckin?.average_weight_kg,
+        servedProfile.weight_kg,
+        servedBlock.weight_kg,
+        servedIntakeAnswers.weight_kg,
+      ),
+      waist_cm: firstPositiveMeasurement(
+        servedApprovedCheckin?.waist_circumference_cm,
+        servedProfile.waist_cm,
+        servedBlock.waist_cm,
+        servedCircumferences.waist_cm,
+      ),
+      hips_cm: firstPositiveMeasurement(
+        servedProfile.hips_cm,
+        servedBlock.hips_cm,
+        servedCircumferences.hips_cm,
+      ),
+      neck_cm: firstPositiveMeasurement(
+        servedProfile.neck_cm,
+        servedBlock.neck_cm,
+        servedCircumferences.neck_cm,
+      ),
     };
 
     return res.status(200).json({
