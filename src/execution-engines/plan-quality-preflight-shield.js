@@ -41,9 +41,23 @@ export function auditPlanPreflightQuality({
   // ----------------------------------------------------
   // 1. Volume Landmark Validation (0 - 20 pts)
   // ----------------------------------------------------
-  const workoutDays = Array.isArray(trainingPlan.days) 
-    ? trainingPlan.days 
-    : (Array.isArray(trainingPlan.workout_days) ? trainingPlan.workout_days : []);
+  // C40: the live editor plan stores training as `sessions` (flat) and
+  // `weeks[].sessions` (mesocycle), never `days` / `workout_days` — so a
+  // real 3-day / 20-exercise / 68-set plan read as empty and blocked
+  // publishing. The master program rides through as training_program.
+  const collectWorkoutDays = (plan) => {
+    if (!plan || typeof plan !== 'object') return [];
+    if (Array.isArray(plan.days) && plan.days.length > 0) return plan.days;
+    if (Array.isArray(plan.workout_days) && plan.workout_days.length > 0) return plan.workout_days;
+    if (Array.isArray(plan.sessions) && plan.sessions.length > 0) return plan.sessions;
+    if (Array.isArray(plan.weeks)) {
+      const fromWeeks = plan.weeks.flatMap((w) => (Array.isArray(w?.sessions) ? w.sessions : []));
+      if (fromWeeks.length > 0) return fromWeeks;
+    }
+    return [];
+  };
+  let workoutDays = collectWorkoutDays(trainingPlan);
+  if (workoutDays.length === 0) workoutDays = collectWorkoutDays(program.training_program || {});
 
   let totalWeeklySets = 0;
   const muscleSetsMap = {};
@@ -53,8 +67,15 @@ export function auditPlanPreflightQuality({
     exercises.forEach(ex => {
       const sets = Number(ex.sets) || 3;
       totalWeeklySets += sets;
-      const targetMuscle = String(ex.target_muscle || ex.muscle_group || 'other').toLowerCase();
-      muscleSetsMap[targetMuscle] = (muscleSetsMap[targetMuscle] || 0) + sets;
+      // C40: the editor's exercises carry no per-exercise muscle, so an
+      // unlabelled exercise counts toward the weekly total (the emptiness
+      // check) but never toward the per-muscle map — lumping 68 sets into
+      // one 'other' bucket would fake an MRV breach on a real plan.
+      const targetMuscle = ex.target_muscle || ex.muscle_group;
+      if (targetMuscle) {
+        const key = String(targetMuscle).toLowerCase();
+        muscleSetsMap[key] = (muscleSetsMap[key] || 0) + sets;
+      }
     });
   });
 
@@ -100,12 +121,33 @@ export function auditPlanPreflightQuality({
   // ----------------------------------------------------
   // 2. Macro & Caloric Deficit Feasibility (0 - 20 pts)
   // ----------------------------------------------------
-  const targetCalories = Number(nutritionPlan.target_calories || nutritionPlan.calories || 2000);
-  const proteinGrams = Number(nutritionPlan.target_protein || nutritionPlan.protein_g || 150);
+  // C40: the live editor plan stores macros under nutrition.targets
+  // ({calories, protein}) and the master program under macro_targets /
+  // targets.{target_calories, protein_g} — the old keys fell back to the
+  // invented 2000 kcal / 150 g, so 1002 read 150 g (1.63 g/kg) instead of
+  // the real 180 g (1.96 g/kg).
+  const targetCalories = Number(
+    nutritionPlan.target_calories || nutritionPlan.calories
+    || nutritionPlan.targets?.calories || nutritionPlan.targets?.target_calories
+    || nutritionPlan.macro_targets?.calories_kcal
+    || program.nutrition_program?.targets?.target_calories
+    || program.nutrition_program?.macro_targets?.calories_kcal
+    || 2000
+  );
+  const proteinGrams = Number(
+    nutritionPlan.target_protein || nutritionPlan.protein_g
+    || nutritionPlan.targets?.protein || nutritionPlan.targets?.protein_g
+    || nutritionPlan.macro_targets?.protein_g
+    || program.nutrition_program?.targets?.protein_g
+    || program.nutrition_program?.macro_targets?.protein_g
+    || 150
+  );
   // B26-A (P1): no invented 80 kg. Without a real weight the per-kg
   // protein check cannot run — it blocks the plan as unmeasurable instead
   // of passing or failing it on a stranger's body.
-  const rawTraineeWeight = Number(trainee.weight_kg);
+  // C40: the weight is the intake weight — the editor carries it on
+  // client.weight_kg, and client_profile holds the same intake value.
+  const rawTraineeWeight = Number(trainee.weight_kg ?? program.client_profile?.weight_kg);
   const traineeWeight = Number.isFinite(rawTraineeWeight) && rawTraineeWeight > 20 && rawTraineeWeight <= 350 ? rawTraineeWeight : null;
   const proteinPerKg = traineeWeight ? Number((proteinGrams / traineeWeight).toFixed(2)) : null;
 
@@ -224,7 +266,17 @@ export function auditPlanPreflightQuality({
     warnings.push('توزيع الوجبات اليومي محدود جداً (< 2 وجبات)، مما يصعب امتصاص المغذيات والالتزام.');
   }
 
-  const hydrationTarget = nutritionPlan.hydration_liters || nutritionPlan.water_liters;
+  // C40: the live plan stores water as cardio.daily_water_target_liters
+  // (3.5 L/day for 1002) and in the master program as water_liters /
+  // hydration.rest_day_water_liters — the old keys read it as unset.
+  const cardioPlan = program.cardio_program || program.cardio || {};
+  const hydrationTarget = nutritionPlan.hydration_liters || nutritionPlan.water_liters
+    || nutritionPlan.hydration?.rest_day_water_liters
+    || nutritionPlan.targets?.water_liters
+    || cardioPlan.daily_water_target_liters || cardioPlan.daily_water_liters
+    || program.nutrition_program?.water_liters
+    || program.nutrition_program?.hydration?.rest_day_water_liters
+    || program.nutrition_program?.targets?.water_liters;
   if (!hydrationTarget) {
     varietyScore -= 3;
     warnings.push('لم يتم تحديد مؤشر الترطيب اليومي الاسترشادي للماء (الموصى به 3.5 - 4.0 لتر).');
@@ -249,8 +301,9 @@ export function auditPlanPreflightQuality({
   workoutDays.forEach(day => {
     const exercises = Array.isArray(day.exercises) ? day.exercises : [];
     exercises.forEach(ex => {
-      if (!ex.rest_seconds && !ex.rest_time) exercisesWithoutRest++;
-      if (!ex.notes && !ex.technique_notes && !ex.form_cue) exercisesWithoutTechNotes++;
+      // C40: the editor stores rest as restSec and notes as safetyNote.
+      if (!ex.rest_seconds && !ex.rest_time && !ex.restSec) exercisesWithoutRest++;
+      if (!ex.notes && !ex.technique_notes && !ex.form_cue && !ex.safetyNote) exercisesWithoutTechNotes++;
     });
   });
 
