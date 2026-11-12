@@ -158,7 +158,14 @@ export function getItemPortionMeta(item) {
 
   const name = item.name_ar || item.name || item.name_en || '';
   const unit = item.unit || 'جم';
-  const amount = Number(item.amount_g ?? item.amount ?? item.grams ?? item.weight_g ?? 0);
+  // Batch 28 P3: generated plan items store the quantity in `portion_g`
+  // (the engine's canonical field — build-culinary-meals, the residual
+  // solver, program.controller and the meals-tab adapters all read
+  // portion_g first). The PDF renders raw items through here, so without
+  // portion_g every item resolved to 0 and the badge read "0 جم" while
+  // the editor showed the real grams. portion_g first, then the legacy
+  // aliases, in the same precedence the editor adapters use.
+  const amount = Number(item.portion_g ?? item.amount_g ?? item.amount ?? item.grams ?? item.weight_g ?? 0);
 
   // If unit is count / spoon / scoop (not grams)
   if (unit !== 'جم' && unit !== 'g' && unit !== 'grams') {
