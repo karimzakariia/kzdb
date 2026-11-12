@@ -208,6 +208,11 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
     title,
     duration: session.duration || '55 دقيقة',
     warmupProtocol,
+    // B28-F1 (C11): a training session is never a rest day. The hook merges
+    // this object over the previous session, so the flag must be spelled out
+    // here — otherwise a rest-day flag from the previously viewed day
+    // survives the merge and the training card shows the rest header.
+    is_rest_day: false,
     exercises: exercises.length > 0 ? exercises : undefined
   };
 }

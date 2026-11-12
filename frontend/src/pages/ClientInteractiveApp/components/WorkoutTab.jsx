@@ -47,7 +47,13 @@ export default function WorkoutTab({
 
   // B23-26: a rest day (from the plan's rest_days) shows the recovery card
   // instead of a session — the hook sets both the marker and the flag.
-  const isRestDay = sessionDayInfo?.isRestDay === true || workoutSession?.is_rest_day === true;
+  // B28-F1 (C11): the day-type label has ONE source — the day-map. The old
+  // OR let a stale `is_rest_day` on the session object (kept by the hook's
+  // merge over the previously viewed rest day) paint a training day green
+  // as a rest day while the session line underneath said "جلسة 1 من 3".
+  // Only when there is no day-map at all (no sessions) does the session's
+  // own flag decide.
+  const isRestDay = sessionDayInfo ? sessionDayInfo.isRestDay === true : workoutSession?.is_rest_day === true;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
