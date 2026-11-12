@@ -12,7 +12,8 @@ import {
   Check,
   RotateCw,
   Filter,
-  Target
+  Target,
+  Pencil
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import AdminLayout from '../components/layout/AdminLayout';
@@ -59,6 +60,13 @@ export default function Customers() {
   const [whatsappModalCustomText, setWhatsappModalCustomText] = useState(null);
   const [renewalModalClient, setRenewalModalClient] = useState(null);
   const [freezingClientId, setFreezingClientId] = useState(null);
+
+  // Inline rename (edit-name control next to the client name). One row
+  // edits at a time; the list updates in place after a successful save.
+  const [editingClientId, setEditingClientId] = useState(null);
+  const [editingName, setEditingName] = useState('');
+  const [renameError, setRenameError] = useState('');
+  const [renamingClientId, setRenamingClientId] = useState(null);
 
   // Fetch Clients Data
   const fetchClients = async () => {
@@ -183,6 +191,63 @@ export default function Customers() {
       alert('تعذر الاتصال بالخادم لتعديل حالة التجميد');
     } finally {
       setFreezingClientId(null);
+    }
+  };
+
+  // Inline rename: open the editor for one client row.
+  const startRename = (client) => {
+    setEditingClientId(client.id);
+    setEditingName(client.full_name || client.name || '');
+    setRenameError('');
+  };
+
+  const cancelRename = () => {
+    setEditingClientId(null);
+    setEditingName('');
+    setRenameError('');
+  };
+
+  // Save the new name through the EXISTING admin endpoint
+  // POST /api/v1/coach/update-client with the internal user id
+  // (client.id — never the client_code). Empty names are rejected
+  // client-side and never sent. On success the list updates in place.
+  const saveRename = async (client) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      setRenameError('اكتب اسم المشترك الأول');
+      return;
+    }
+    if (trimmed === (client.full_name || client.name || '')) {
+      cancelRename();
+      return;
+    }
+    try {
+      setRenamingClientId(client.id);
+      setRenameError('');
+      const token = localStorage.getItem('token') || localStorage.getItem('coach_token') || localStorage.getItem('admin_token');
+      const res = await fetch(`${API_BASE}/api/v1/coach/update-client`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ client_id: client.id, full_name: trimmed })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setClients(prev => prev.map(c => (c.id === client.id ? { ...c, full_name: trimmed } : c)));
+        if (selectedDrawerClient && selectedDrawerClient.id === client.id) {
+          setSelectedDrawerClient(prev => (prev ? { ...prev, full_name: trimmed } : null));
+        }
+        cancelRename();
+      } else {
+        setRenameError(data.message || 'تعذّر حفظ الاسم، حاول مرة أخرى');
+      }
+    } catch (err) {
+      console.error('Rename client error:', err);
+      setRenameError('تعذّر الاتصال بالخادم لحفظ الاسم');
+    } finally {
+      setRenamingClientId(null);
     }
   };
 
@@ -866,22 +931,141 @@ export default function Customers() {
                         {/* 2. Full Name & Sub-meta */}
                         <td style={{ padding: '9px 12px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <strong 
-                              onClick={() => setSelectedDrawerClient(client)}
-                              style={{
-                                color: '#111827',
-                                fontSize: '13px',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                transition: 'color 0.12s ease',
-                                whiteSpace: 'nowrap'
-                              }}
-                              onMouseEnter={(e) => (e.currentTarget.style.color = '#673DE6')}
-                              onMouseLeave={(e) => (e.currentTarget.style.color = '#111827')}
-                              title="فتح لوح تفاصيل المشترك"
-                            >
-                              {client.full_name || client.name || 'مشترك جديد'}
-                            </strong>
+                            {editingClientId === client.id ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <input
+                                    type="text"
+                                    aria-label="اسم المشترك"
+                                    value={editingName}
+                                    onChange={(e) => setEditingName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.stopPropagation();
+                                        saveRename(client);
+                                      } else if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        cancelRename();
+                                      }
+                                    }}
+                                    disabled={renamingClientId === client.id}
+                                    autoFocus
+                                    style={{
+                                      height: '28px',
+                                      minWidth: '120px',
+                                      maxWidth: '180px',
+                                      padding: '0 8px',
+                                      borderRadius: '8px',
+                                      border: renameError ? '1px solid #FECDCA' : '1px solid #D0D5DD',
+                                      background: '#FFFFFF',
+                                      color: '#111827',
+                                      fontSize: '13px',
+                                      fontWeight: 600,
+                                      fontFamily: "'Cairo', sans-serif",
+                                      outline: 'none'
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => saveRename(client)}
+                                    disabled={renamingClientId === client.id}
+                                    style={{
+                                      height: '28px',
+                                      padding: '0 10px',
+                                      borderRadius: '9999px',
+                                      border: '1px solid #DDD6FE',
+                                      background: '#673DE6',
+                                      color: '#FFFFFF',
+                                      fontSize: '11px',
+                                      fontWeight: 700,
+                                      cursor: renamingClientId === client.id ? 'not-allowed' : 'pointer',
+                                      whiteSpace: 'nowrap'
+                                    }}
+                                  >
+                                    حفظ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={cancelRename}
+                                    disabled={renamingClientId === client.id}
+                                    style={{
+                                      height: '28px',
+                                      padding: '0 10px',
+                                      borderRadius: '9999px',
+                                      border: '1px solid #D0D5DD',
+                                      background: '#FFFFFF',
+                                      color: '#344054',
+                                      fontSize: '11px',
+                                      fontWeight: 600,
+                                      cursor: renamingClientId === client.id ? 'not-allowed' : 'pointer',
+                                      whiteSpace: 'nowrap'
+                                    }}
+                                  >
+                                    إلغاء
+                                  </button>
+                                </div>
+                                {renameError && (
+                                  <div role="alert" style={{ fontSize: '11px', fontWeight: 600, color: '#B42318' }}>
+                                    {renameError}
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <strong
+                                  onClick={() => setSelectedDrawerClient(client)}
+                                  style={{
+                                    color: '#111827',
+                                    fontSize: '13px',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    transition: 'color 0.12s ease',
+                                    whiteSpace: 'nowrap'
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.color = '#673DE6')}
+                                  onMouseLeave={(e) => (e.currentTarget.style.color = '#111827')}
+                                  title="فتح لوح تفاصيل المشترك"
+                                >
+                                  {client.full_name || client.name || 'مشترك جديد'}
+                                </strong>
+                                <button
+                                  type="button"
+                                  aria-label={`تعديل اسم ${client.full_name || client.name || 'مشترك جديد'}`}
+                                  title="تعديل اسم المشترك"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    startRename(client);
+                                  }}
+                                  style={{
+                                    height: '22px',
+                                    width: '22px',
+                                    padding: 0,
+                                    borderRadius: '9999px',
+                                    border: '1px solid #EAECF0',
+                                    background: '#FFFFFF',
+                                    color: '#667085',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexShrink: 0,
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = '#F4F0FD';
+                                    e.currentTarget.style.color = '#673DE6';
+                                    e.currentTarget.style.borderColor = '#DDD6FE';
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = '#FFFFFF';
+                                    e.currentTarget.style.color = '#667085';
+                                    e.currentTarget.style.borderColor = '#EAECF0';
+                                  }}
+                                >
+                                  <Pencil size={11} />
+                                </button>
+                              </div>
+                            )}
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span dir="ltr" style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '11px', color: '#667085' }}>
