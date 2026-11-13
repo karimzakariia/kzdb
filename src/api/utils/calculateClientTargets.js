@@ -128,11 +128,12 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
       rawForEngine.age = ageInput;
     }
   }
-  if (bodyFat !== null) {
-    if (!rawForEngine.body || typeof rawForEngine.body !== "object") rawForEngine.body = {};
-    rawForEngine.body.bodyFat = bodyFat;
-  }
-
+  // B30-K2: the coach's body-fat measurement used to travel through the raw
+  // answers (rawForEngine.body.bodyFat) into the targets call. It no longer
+  // does: the targets call now receives the canonical intake (below), so the
+  // overlay is written into the canonical body after the evaluation instead
+  // (see below). The raw write is removed, not moved: the adapter drops a
+  // bodyFat key, so writing it here could never reach the engine.
   const canonicalIntake = adaptIntakePayloadToCanonicalEngine(rawForEngine);
   if (!canonicalIntake.body || typeof canonicalIntake.body !== "object") canonicalIntake.body = {};
   if (!canonicalIntake.cardio || typeof canonicalIntake.cardio !== "object") canonicalIntake.cardio = {};
@@ -140,10 +141,8 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
   // Fresh measurements win over the stored intake; the clinical context
   // (conditions, bloodwork, goal, diet framework) always stays the intake's.
   // Only the canonical contract's own camelCase keys are written: the
-  // evaluation rejects unknown fields, so snake_case duplicates (and a
-  // bodyFat key the contract does not carry) would fail validation. Body fat
-  // travels through the raw answers instead, which is where the engine reads
-  // it from.
+  // evaluation rejects unknown fields, so snake_case duplicates would fail
+  // validation.
   canonicalIntake.body.weightKg = weight;
   canonicalIntake.body.heightCm = height;
   if (steps !== null) {
@@ -170,7 +169,29 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
     );
   }
 
-  const computed = calculateUniversalNutritionTargets(canonicalIntake, evaluationContext, rawForEngine);
+  // B30-K2: the coach's body-fat measurement travels through the canonical
+  // body, written here AFTER the evaluation so the contract's strict field
+  // check never sees the key. The engine reads body.bodyFat first when it
+  // resolves body fat, so an explicit measurement still switches the BMR to
+  // Katch-McArdle; with no measurement the key stays absent, exactly like
+  // generation (the adapter never carries a bodyFat into the canonical body).
+  if (bodyFat !== null) {
+    canonicalIntake.body.bodyFat = bodyFat;
+  }
+
+  // B30-K2: the review panel must show the generator's own targets. The
+  // third argument to calculateUniversalNutritionTargets used to be the RAW
+  // stored answers; the generator passes the ADAPTED canonical intake there.
+  // The raw answers carry neck + waist tape measures, so the review path
+  // resolved a US Navy body-fat estimate and used Katch-McArdle BMR while
+  // the generator (which never sees the tape measures — the adapter carries
+  // waist but drops neck) used Mifflin-St Jeor: same intake, different
+  // targets (Batch 27 re-test: review 2602/202/287/72 vs generator
+  // 2533/180/314/62). Passing the canonical intake here makes the two
+  // calls identical by construction — same BMR formula, same goal, same
+  // medical and biomarker inputs — so the panel can never drift from the
+  // plan again.
+  const computed = calculateUniversalNutritionTargets(canonicalIntake, evaluationContext, canonicalIntake);
   const guardrails = computed.clinical_guardrails || {};
   const targets = {
     target_source: "UNIVERSAL_TARGETS",
