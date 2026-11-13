@@ -36,16 +36,22 @@ test("a 95 kg client bulking on three meals never gets a carbohydrate item over 
 });
 
 test("the split keeps the item's macros and uses its own swaps; with no swap it is flagged, not changed", () => {
-  const rice = { food_code: "BASMATI_RICE", category: "CARBS", portion_g: 900, protein_g: 24, carb_g: 252, fat_g: 3, calories_kcal: 1170,
-    swaps: [{ food_code: "WHOLE_WHEAT_PASTA", equivalent_grams: 600, protein_g: 40, carb_g: 250, fat_g: 6, calories_kcal: 1180 }] };
+  // B28-C18: pasta is never a split partner for rice, so the pasta swap
+  // stays in the list and is ignored; the split lands on the compliant
+  // potato partner instead. A pasta-only swap list leaves the item whole
+  // with a warning — that case is covered in
+  // test/batch28-c18-rice-pasta-never-together.test.js.
+  const rice = { food_code: "BASMATI_RICE", category: "CARBS", portion_g: 500, protein_g: 13, carb_g: 140, fat_g: 2, calories_kcal: 650,
+    swaps: [{ food_code: "WHOLE_WHEAT_PASTA", equivalent_grams: 333, protein_g: 22, carb_g: 140, fat_g: 3, calories_kcal: 655 },
+            { food_code: "ROASTED_POTATOES", equivalent_grams: 657, protein_g: 15, carb_g: 140, fat_g: 0, calories_kcal: 624 }] };
   const [meal] = splitOversizedPortions([{ items: [rice] }]);
-  assert.deepEqual(meal.items.map((i) => i.food_code), ["BASMATI_RICE", "WHOLE_WHEAT_PASTA"]);
+  assert.deepEqual(meal.items.map((i) => i.food_code), ["BASMATI_RICE", "ROASTED_POTATOES"]);
   assert.ok(meal.items.every((i) => i.portion_g <= MAX_CARB_PORTION_G));
-  assert.ok(Math.abs(meal.items.reduce((s, i) => s + i.carb_g, 0) - 252) <= 1);
+  assert.ok(Math.abs(meal.items.reduce((s, i) => s + i.carb_g, 0) - 140) <= 1);
 
   const [alone] = splitOversizedPortions([{ items: [{ ...rice, swaps: [] }] }]);
   assert.equal(alone.items.length, 1);
-  assert.equal(alone.items[0].portion_g, 900);
+  assert.equal(alone.items[0].portion_g, 500);
   assert.match(alone.items[0].portion_warning_ar, /راجع/);
 });
 

@@ -184,8 +184,12 @@ test("the culinary splitter folds a crumb back only within the limit, never 10 g
   // 250 g limit. The split leaves a 7 g crumb of the next swap; folding it
   // back used to be allowed up to limit + 10 g, which served 257 g. A fold
   // must respect the limit strictly — the crumb becomes a real part instead.
+  // B28-C18: the kabsa swap stays in the list but is filtered out as a
+  // split partner (never two rices on one plate), so the split lands on the
+  // compliant potato partner; rice+potato stays allowed.
   const rice = { food_code: "BASMATI_RICE", category: "CARBS", portion_g: 257, protein_g: 7, carb_g: 72, fat_g: 1, calories_kcal: 334,
-    swaps: [{ food_code: "KABSA_SPICED_RICE", equivalent_grams: 257, protein_g: 7, carb_g: 72, fat_g: 1, calories_kcal: 334 }] };
+    swaps: [{ food_code: "KABSA_SPICED_RICE", equivalent_grams: 257, protein_g: 7, carb_g: 72, fat_g: 1, calories_kcal: 334 },
+            { food_code: "ROASTED_POTATOES", equivalent_grams: 338, protein_g: 8, carb_g: 72, fat_g: 0, calories_kcal: 321 }] };
   const [meal] = splitOversizedPortions([{ items: [rice] }], carbPortionLimit({ diabetic: false }));
   assert.ok(meal.items.every((i) => i.portion_g <= 250), meal.items.map((i) => `${i.food_code} ${i.portion_g}`).join(", "));
   assert.ok(meal.items.length >= 2, `expected the crumb to become a real part, got ${meal.items.map((i) => `${i.food_code} ${i.portion_g}`).join(", ")}`);
@@ -222,8 +226,12 @@ test("carbPortionLimit caps rice at 250 g and baladi bread at 180 g, leaves the 
 });
 
 test("the culinary splitter honours the per-food caps and keeps the meal's macros", () => {
+  // B28-C18: the pasta swap stays in the list but is filtered out as a
+  // split partner (rice and pasta never share one plate), so the split lands
+  // on the compliant potato partner; rice+potato stays allowed.
   const rice = { food_code: "BASMATI_RICE", category: "CARBS", portion_g: 404, protein_g: 11, carb_g: 113, fat_g: 1, calories_kcal: 526,
-    swaps: [{ food_code: "WHOLE_WHEAT_PASTA", equivalent_grams: 400, protein_g: 20, carb_g: 113, fat_g: 3, calories_kcal: 560 }] };
+    swaps: [{ food_code: "WHOLE_WHEAT_PASTA", equivalent_grams: 400, protein_g: 20, carb_g: 113, fat_g: 3, calories_kcal: 560 },
+            { food_code: "ROASTED_POTATOES", equivalent_grams: 531, protein_g: 12, carb_g: 113, fat_g: 0, calories_kcal: 504 }] };
   const [meal] = splitOversizedPortions([{ items: [rice] }], carbPortionLimit({ diabetic: false }));
   assert.ok(meal.items.every((i) => i.portion_g <= 250), meal.items.map((i) => `${i.food_code} ${i.portion_g}`).join(", "));
   assert.ok(Math.abs(meal.items.reduce((s, i) => s + i.carb_g, 0) - 113) <= 2);

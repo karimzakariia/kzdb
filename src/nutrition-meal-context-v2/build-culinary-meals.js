@@ -5164,12 +5164,15 @@ export function splitOversizedPortions(meals = [], maxGrams = MAX_CARB_PORTION_G
       // first, so the overflow lands on the combination people eat.
       const isRiceItem = COOKED_RICE_CODES.has(item?.food_code);
       const isPastaItem = PASTA_CODES.has(item?.food_code);
-      // The whole swap chain, coherence rules aside — the fallback when
-      // the rules below empty it entirely (a single-swap plate: the only
-      // partner is pasta, or another rice). The cap is a safety rule and
-      // must never be left unapplied: a 257 g or 404 g rice stays split,
-      // even if its only partner breaks the rice/pasta rule. In a real
-      // plate with several swaps the potato is still chosen first.
+      // B28-C18 (Karim 2026-11-10): rice always alone, pasta always
+      // alone — there is NO fallback to the unfiltered swap chain. When
+      // the rules below empty the partners entirely (a single-swap plate:
+      // the only partner is pasta, or another rice), the item falls
+      // through to the empty-partners branch below and stays whole with
+      // a coach warning, instead of serving a forbidden combination on
+      // one plate. A 257 g rice with a warning is the honest plate; a
+      // rice + pasta plate is never acceptable. In a real plate with
+      // several swaps the potato is still chosen first.
       const rawPartners = swaps.filter((swap) => swap?.food_code && Number(swap.equivalent_grams) > 0 && !seen.has(swap.food_code) && seen.add(swap.food_code));
       const partners = rawPartners
         .filter((swap) =>
@@ -5184,7 +5187,7 @@ export function splitOversizedPortions(meals = [], maxGrams = MAX_CARB_PORTION_G
           }
           return Number(a.equivalent_grams) - Number(b.equivalent_grams);
         });
-      const splitPartners = partners.length > 0 ? partners : rawPartners.slice().sort((a, b) => Number(a.equivalent_grams) - Number(b.equivalent_grams));
+      const splitPartners = partners;
       const itemLimit = limitOf(item?.food_code);
       const tip = diabeticPotatoLimit && isPotato(item?.food_code) ? { diabetic_tip_ar: DIABETIC_POTATO_TIP_AR } : {};
       if (item?.category !== "CARBS" || !(portion > itemLimit)) {
