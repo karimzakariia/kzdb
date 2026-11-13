@@ -11,3 +11,4 @@ export { default as ExerciseSwapModal } from './ExerciseSwapModal';
 export { default as EmergencyScenarioModal } from './EmergencyScenarioModal';
 export { default as ClientNotificationsBox } from './ClientNotificationsBox';
 export { default as ClientBottomNav } from './ClientBottomNav';
+export { default as CheckinHistorySection } from './CheckinHistorySection';
