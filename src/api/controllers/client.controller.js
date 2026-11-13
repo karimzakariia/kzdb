@@ -237,11 +237,17 @@ export const getClients = async (req, res) => {
       const cardioSessions = cardioSummary.sessions;
 
       // 6. Fitness Goal
+      // B29 (P3 / C4): one canonical wording — the customers list must
+      // spell the goal exactly like the editor, the plan tab and the PDF.
+      // Recomposition first: its full label contains "نزول دهون" and must
+      // not fall through to plain fat loss, and a stored full label must
+      // never be re-shortened.
       const rawGoal = c.goal || intakeAns?.primary_goal || activeProg?.client_profile?.goal || 'FAT_LOSS';
-      let cleanGoal = 'تنشيف ونزول دهون';
-      if (/muscle|bulk|hypertrophy|تضخيم/i.test(rawGoal)) cleanGoal = 'تضخيم وبناء عضلي';
-      else if (/recomp|ريكومب/i.test(rawGoal)) cleanGoal = 'إعادة تشكيل (ريكومب)';
-      else if (/health|لياقة|صحة/i.test(rawGoal)) cleanGoal = 'صحة عامة ولياقة';
+      const rawGoalStr = String(rawGoal || '');
+      let cleanGoal = 'نزول دهون ووزن';
+      if (/recomp|ريكومب|شد وبناء عضل/i.test(rawGoalStr)) cleanGoal = 'نزول دهون مع شد وبناء عضل';
+      else if (/muscle|bulk|hypertrophy|تضخيم|زيادة عضل/i.test(rawGoalStr)) cleanGoal = 'زيادة عضل ووزن';
+      else if (/health|fitness|لياقة|صحة/i.test(rawGoalStr)) cleanGoal = 'صحة عامة ولياقة';
 
       // 7. Clinical & Medical alert
       const hasMedical = Boolean(

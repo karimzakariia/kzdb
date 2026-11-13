@@ -1012,6 +1012,22 @@ export const getPendingCheckins = async (req, res) => {
       ],
       order: [["createdAt", "DESC"]]
     });
+    // B29 (P3 / C4): the review header needs the client's goal, and this
+    // payload never carried one — the review page hardcoded goal_type and
+    // target_goal to null, so the badge fell back to plain fat loss and
+    // the goal line read "غير محدد". Resolve it the same way the
+    // check-in submit does: the plan's own goal wins, then the intake
+    // goal. A missing goal never blocks the queue.
+    await Promise.all(checkins.map(async (ch) => {
+      try {
+        const plan = await Program.findOne({ where: { user_id: ch.user_id, status: "ACTIVE" }, order: [["id", "DESC"]] }).catch(() => null);
+        const intakeGoal = await resolveClientPrimaryGoal(ch.user_id).catch(() => null);
+        const goalCode = plan?.program_data?.nutrition_program?.targets?.effective_goal
+          || plan?.program_data?.nutrition_program?.targets?.resolved_goal
+          || intakeGoal || null;
+        if (goalCode && ch.user) ch.user.dataValues.goal_code = goalCode;
+      } catch { /* ignore — the queue must still load */ }
+    }));
     return res.status(200).json({ checkins });
   } catch (err) {
     console.error("getPendingCheckins error:", err);
