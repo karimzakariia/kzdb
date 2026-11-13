@@ -2,6 +2,7 @@ import React from 'react';
 import { Users, AlertCircle, Clock, RotateCw, ShieldAlert } from 'lucide-react';
 import { TableSearch } from '@/shared/components/table-search';
 import { ClientCodeBadge, ClientPackageBadge, getClientTier } from '../../../utils/tierBadgeHelper';
+import { resolveGoalLabelAr } from '../../../utils/goalLabel';
 
 function parseAnswers(answers) {
   if (!answers) return null;
@@ -24,9 +25,14 @@ function getCleanGoalLabel(client, program) {
               (isSelectedClient ? (program.client.goal_label || program.client.primary_goal || program.client.goal) : '') || '';
   if (!raw) return '';
   const s = String(raw).trim();
-  if (/fat_loss|خسارة دهون|تنشيف|حرق|loss/i.test(s)) return 'خسارة دهون وتنشيف';
-  if (/lean_bulk|bulk|تضخيم|بناء عضلي|زيادة وزن/i.test(s)) return 'بناء عضلي صافي';
-  if (/recomp|إعادة تشكيل|تحسين قوام/i.test(s)) return 'إعادة تشكيل وتنسيق';
+  // B29 (P3 / C4): the engine goals go through the one shared resolver
+  // first. The old local mapping re-spelled them, and its muscle branch
+  // even caught the full recomposition label and showed a recomposition
+  // client as muscle gain. The strength / fitness branches below are
+  // queue-only categories with no engine goal, so they stay.
+  const canonical = resolveGoalLabelAr(s);
+  if (canonical) return canonical;
+  if (/lean_bulk|bulk|تضخيم|زيادة وزن/i.test(s)) return 'زيادة عضل ووزن';
   if (/strength|قوة/i.test(s)) return 'زيادة القوة البدنية';
   if (/endurance|لياقة/i.test(s)) return 'رفع اللياقة والتحمل';
   return s.replace(/\s*\([^)]*\)/g, '').trim();

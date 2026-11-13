@@ -258,11 +258,15 @@ export default function Customers() {
     const termCode = term.replace(/^client[-_]?/i, '');
 
     // 1. Goal Filter
+    // B29 (P3 / C4): the filter matches the canonical goal wording the
+    // backend now spells. The fat-loss check uses the full label on
+    // purpose: the recomposition label also starts with "نزول دهون"
+    // but never contains "نزول دهون ووزن".
     if (goalFilter !== 'ALL') {
       const g = String(client.plan_summary?.cleanGoal || client.goal || '').toLowerCase();
-      if (goalFilter === 'FAT_LOSS' && !g.includes('تنشيف')) return false;
-      if (goalFilter === 'MUSCLE_GAIN' && !g.includes('تضخيم')) return false;
-      if (goalFilter === 'RECOMP' && !g.includes('تشكيل') && !g.includes('ريكومب')) return false;
+      if (goalFilter === 'FAT_LOSS' && !g.includes('نزول دهون ووزن')) return false;
+      if (goalFilter === 'MUSCLE_GAIN' && !g.includes('زيادة عضل ووزن')) return false;
+      if (goalFilter === 'RECOMP' && !g.includes('شد وبناء عضل')) return false;
       if (goalFilter === 'HEALTH' && !g.includes('صحة') && !g.includes('لياقة')) return false;
     }
 
@@ -364,9 +368,9 @@ export default function Customers() {
   const needsFirstPlanCount = clients.filter(c => Boolean(c.needs_first_plan)).length;
   const pendingCheckinCount = clients.filter(c => Boolean(c.has_pending_checkin)).length;
 
-  const fatLossCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('تنشيف')).length;
-  const muscleGainCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('تضخيم')).length;
-  const recompCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('تشكيل') || (c.plan_summary?.cleanGoal || '').includes('ريكومب')).length;
+  const fatLossCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('نزول دهون ووزن')).length;
+  const muscleGainCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('زيادة عضل ووزن')).length;
+  const recompCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('شد وبناء عضل')).length;
   const healthCount = clients.filter(c => (c.plan_summary?.cleanGoal || '').includes('صحة') || (c.plan_summary?.cleanGoal || '').includes('لياقة')).length;
 
   const STATUS_OPTIONS = [
@@ -379,9 +383,9 @@ export default function Customers() {
 
   const GOAL_OPTIONS = [
     { id: 'ALL', label: 'كافة الأهداف الرياضية', count: clients.length },
-    { id: 'FAT_LOSS', label: 'تنشيف ونزول دهون', count: fatLossCount },
-    { id: 'MUSCLE_GAIN', label: 'تضخيم وبناء عضلي', count: muscleGainCount },
-    { id: 'RECOMP', label: 'إعادة تشكيل (ريكومب)', count: recompCount },
+    { id: 'FAT_LOSS', label: 'نزول دهون ووزن', count: fatLossCount },
+    { id: 'MUSCLE_GAIN', label: 'زيادة عضل ووزن', count: muscleGainCount },
+    { id: 'RECOMP', label: 'نزول دهون مع شد وبناء عضل', count: recompCount },
     { id: 'HEALTH', label: 'صحة عامة ولياقة', count: healthCount },
   ];
 

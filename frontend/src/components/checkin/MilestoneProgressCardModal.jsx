@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Award, Download, Copy, Check } from 'lucide-react';
 import { resolveMilestoneMetrics } from '../../utils/milestoneMetrics';
+import { resolveGoalLabelAr } from '../../utils/goalLabel';
 
 export function MilestoneProgressCardModal({
   isOpen,
@@ -22,7 +23,11 @@ export function MilestoneProgressCardModal({
   const metrics = resolveMilestoneMetrics({ client, activeCheckin, history });
   const clientName = client.full_name || client.name || 'مشترك';
   const clientCode = (client.client_code || client.code) ? `#${client.client_code || client.code}` : '';
-  const goalLabel = client.goal_label || client.target_goal || null;
+  // B29 (P3 / C4): spell the goal through the one shared resolver, so
+  // the card and its WhatsApp copy read exactly like the review header.
+  // A label the resolver does not know keeps its own wording.
+  const goalLabel = resolveGoalLabelAr(client.goal_label || client.target_goal)
+    || client.goal_label || client.target_goal || null;
   const { startWeight, currentWeight, weightDropKg, waistDropCm, weeksCount, avgAdherence, avgReadiness } = metrics;
 
   // Refuse to render a certificate without real weight data.

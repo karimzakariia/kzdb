@@ -24,7 +24,6 @@ export function resolveGoalLabelAr(goal) {
   const str = String(goal).trim();
   if (!str) return null;
   const upper = str.toUpperCase();
-
   // Canonical engine codes and intake ids, in any casing.
   if (upper === 'BODY_RECOMPOSITION' || upper === 'RECOMPOSITION' || upper.includes('RECOMP')) {
     return GOAL_LABELS.BODY_RECOMPOSITION;
@@ -67,6 +66,26 @@ export function resolveGoalLabelFromSources(sources = {}) {
     const label = resolveGoalLabelAr(candidate);
     if (label) return label;
   }
+  return null;
+}
+
+/**
+ * B29 (P3 / C4): the review badge only knows three goal types, so the
+ * canonical label maps to one of them. A lean bulk has no canonical
+ * label (the label resolver returns null for it on purpose), but it is
+ * a muscle-gain goal for the badge. Unknown / empty values return null
+ * so the caller — never this helper — decides what "missing" looks like.
+ */
+export function resolveGoalTypeAr(goal) {
+  if (goal === null || goal === undefined) return null;
+  const str = String(goal).trim();
+  if (!str) return null;
+  const upper = str.toUpperCase();
+  if (upper === 'LEAN_BULK' || upper.includes('LEAN_BULK')) return 'BULKING';
+  const label = resolveGoalLabelAr(goal);
+  if (label === GOAL_LABELS.BODY_RECOMPOSITION) return 'RECOMP';
+  if (label === GOAL_LABELS.MUSCLE_GAIN || label === GOAL_LABELS.HYPERTROPHY) return 'BULKING';
+  if (label === GOAL_LABELS.FAT_LOSS) return 'CUTTING';
   return null;
 }
 

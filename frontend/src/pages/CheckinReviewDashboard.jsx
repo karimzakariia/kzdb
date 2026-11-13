@@ -38,6 +38,7 @@ import LabBiomarkersReviewStudio from '../components/clinical/LabBiomarkersRevie
 import { MilestoneProgressCardModal } from '../components/checkin/MilestoneProgressCardModal';
 import { CorrectMeasurementsModal } from '../components/checkin/CorrectMeasurementsModal';
 import { ClientCodeBadge, ClientPackageBadge } from '../utils/tierBadgeHelper';
+import { resolveGoalLabelAr, resolveGoalTypeAr } from '../utils/goalLabel';
 import { arabicSearchMatch } from '../utils/searchUtils';
 import { extractClientFastingProfile } from '../utils/seasonalFastingRadar';
 import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
@@ -765,8 +766,13 @@ export default function CheckinReviewDashboard() {
                 phone: ch.user?.phone_number || '',
                 country: null,
                 gender: ch.user?.gender || null,
-                goal_type: null,
-                target_goal: null,
+                // B29 (P3 / C4): the header goal comes from the goal code
+                // the pending-checkins endpoint now carries (plan goal
+                // wins, then the intake goal). It used to be hardcoded
+                // null here, so the badge always fell back to plain fat
+                // loss and the goal line read "غير محدد".
+                goal_type: resolveGoalTypeAr(ch.user?.goal_code),
+                target_goal: resolveGoalLabelAr(ch.user?.goal_code),
                 start_weight: ch.average_weight_kg || null,
                 target_weight: null,
                 injuries: ch.user?.injuries || []
@@ -1685,8 +1691,8 @@ export default function CheckinReviewDashboard() {
               const goalConfig = {
                 CUTTING: { label: 'نزول دهون ووزن', bg: '#F8FAFC', border: '#CBD5E1', color: '#101828' },
                 BULKING: { label: 'زيادة عضل ووزن', bg: '#F8FAFC', border: '#CBD5E1', color: '#101828' },
-                RECOMP: { label: 'نزول دهون مع شد وبناء عضل (Recomp)', bg: '#F8FAFC', border: '#CBD5E1', color: '#101828' }
-              }[goalType] || { label: 'تنشيف', bg: '#F8FAFC', border: '#CBD5E1', color: '#101828' };
+                RECOMP: { label: 'نزول دهون مع شد وبناء عضل', bg: '#F8FAFC', border: '#CBD5E1', color: '#101828' }
+              }[goalType] || { label: 'نزول دهون ووزن', bg: '#F8FAFC', border: '#CBD5E1', color: '#101828' };
               const activeChkNumber = activeCheckin.checkin_number || ((activeCheckin?.history?.length > 1) ? (activeCheckin?.history?.length - 1) : activeCheckin.week_number);
 
               return (
