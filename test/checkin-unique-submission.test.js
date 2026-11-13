@@ -81,6 +81,12 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
         throw err;
       }
       const record = { id: 8000 + memoryStore.length + 1, ...data };
+      // B29-P2: a resubmit updates the pending row in place, so the mock
+      // record needs the instance update() the controller calls.
+      record.update = async (patch) => {
+        Object.assign(record, patch);
+        return record;
+      };
       memoryStore.push(record);
       return record;
     };
@@ -113,7 +119,7 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
     assert.equal(memoryStore[0].week_number, 1);
   });
 
-  await suite.test('2. Consecutive second check-in for the exact same week is rejected with HTTP 409 Conflict', async () => {
+  await suite.test('2. B29-P2: second submission for the same week while PENDING_REVIEW is an edit/resubmit (HTTP 201, same row)', async () => {
     // First submission
     const call1 = buildMockReqRes({
       user_id: 9991,
@@ -124,8 +130,9 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
     });
     await submitCheckin(call1.req, call1.res);
     assert.equal(call1.getStatus(), 201);
+    const firstId = call1.getBody().checkin.id;
 
-    // Immediate second submission for the same week
+    // Corrected second submission for the same week, before any coach approval
     const call2 = buildMockReqRes({
       user_id: 9991,
       week_number: 1,
@@ -135,13 +142,74 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
     });
     await submitCheckin(call2.req, call2.res);
 
-    assert.equal(call2.getStatus(), 409, 'Duplicate submission must be rejected with HTTP 409 Conflict');
-    assert.equal(call2.getBody().success, false);
-    assert.equal(call2.getBody().code, 'DUPLICATE_CHECKIN_SUBMISSION');
-    assert.ok(call2.getBody().error.includes('مسبقاً'));
+    assert.equal(call2.getStatus(), 201, 'Resubmit of a pending check-in must succeed with HTTP 201');
+    assert.equal(call2.getBody().success, true);
+    assert.equal(call2.getBody().resubmitted, true, 'Response must flag the resubmit');
+    assert.equal(call2.getBody().checkin.id, firstId, 'Resubmit must update the same row, not create a new one');
+    assert.equal(call2.getBody().checkin.average_weight_kg, 82.3, 'Resubmit must store the corrected weight');
+    assert.equal(call2.getBody().checkin.nutrition_adherence_percent, 90, 'Resubmit must store the corrected adherence');
+    assert.equal(call2.getBody().checkin.status, 'PENDING_REVIEW', 'Resubmitted row stays pending review');
 
-    // Zero duplicate rows in memory store
+    // Still exactly one record: the review queue shows one pending item, not two
     assert.equal(memoryStore.length, 1, 'Memory store must retain exactly 1 record, zero duplicates created');
+  });
+
+  await suite.test('2b. B29-P2: second submission after APPROVAL is locked (HTTP 409)', async () => {
+    const call1 = buildMockReqRes({
+      user_id: 9991,
+      week_number: 1,
+      weight_kg: 82.5,
+      nutrition_adherence_percent: 95,
+      workouts_completed: 4,
+    });
+    await submitCheckin(call1.req, call1.res);
+    assert.equal(call1.getStatus(), 201);
+
+    // Coach approves the check-in
+    memoryStore[0].status = 'APPROVED';
+
+    const call2 = buildMockReqRes({
+      user_id: 9991,
+      week_number: 1,
+      weight_kg: 82.3,
+      nutrition_adherence_percent: 90,
+      workouts_completed: 4,
+    });
+    await submitCheckin(call2.req, call2.res);
+
+    assert.equal(call2.getStatus(), 409, 'Submission after approval must be refused with HTTP 409');
+    assert.equal(call2.getBody().success, false);
+    assert.equal(call2.getBody().code, 'CHECKIN_ALREADY_APPROVED');
+    assert.equal(memoryStore.length, 1, 'No new record may be created after approval');
+    assert.equal(memoryStore[0].average_weight_kg, 82.5, 'Approved values must stay untouched');
+  });
+
+  await suite.test('2c. B29-P2: second submission after AUTO_APPLIED is locked too (HTTP 409)', async () => {
+    const call1 = buildMockReqRes({
+      user_id: 9991,
+      week_number: 1,
+      weight_kg: 82.5,
+      nutrition_adherence_percent: 95,
+      workouts_completed: 4,
+    });
+    await submitCheckin(call1.req, call1.res);
+    assert.equal(call1.getStatus(), 201);
+
+    // Auto-apply at submit time already merged this check-in into the plan
+    memoryStore[0].status = 'AUTO_APPLIED';
+
+    const call2 = buildMockReqRes({
+      user_id: 9991,
+      week_number: 1,
+      weight_kg: 82.3,
+      nutrition_adherence_percent: 90,
+      workouts_completed: 4,
+    });
+    await submitCheckin(call2.req, call2.res);
+
+    assert.equal(call2.getStatus(), 409, 'Submission after auto-apply must be refused with HTTP 409');
+    assert.equal(call2.getBody().code, 'CHECKIN_ALREADY_APPROVED');
+    assert.equal(memoryStore.length, 1, 'No new record may be created after auto-apply');
   });
 
   await suite.test('3. Subsequent check-in for next week (week 2) succeeds without conflict', async () => {
