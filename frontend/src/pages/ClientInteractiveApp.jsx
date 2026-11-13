@@ -101,7 +101,7 @@ export default function ClientInteractiveApp() {
     updateLogDraft,
     repeatLastLog,
     submitSessionLog,
-    clinicalLockout
+    clinicalLockout, checkins
   } = useClientInteractiveData();
 
   // P0-A4: a locked client sees only the lockout screen — no tabs, no
@@ -262,7 +262,7 @@ export default function ClientInteractiveApp() {
                 dailyStepsTarget={clientStepsTarget ?? cardioPrescription?.daily_steps_target ?? null}
                 weightKg={clientProgram?.client?.weight_kg ?? null}
                 waistCm={clientProgram?.client?.waist_cm ?? clientProgram?.client_profile?.waist_cm ?? null}
-                activeScenario={activeScenario} setActiveScenario={setActiveScenario}
+                activeScenario={activeScenario} setActiveScenario={setActiveScenario} checkins={checkins}
               />
             ) : (
               <PendingPlanNotice

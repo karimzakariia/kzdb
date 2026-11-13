@@ -402,6 +402,27 @@ export function useClientInteractiveData() {
     }
   }, [clientData?.code, applyProgramData]);
 
+  // C46 (batch 29): the client's own check-in history — the rows the
+  // history section on the plan tab renders. Fetched from the existing
+  // GET /api/v1/checkin/client/:code endpoint (the coach timeline already
+  // reads the same endpoint); a failed fetch leaves the previous list
+  // untouched instead of showing an empty state for real data.
+  const [checkins, setCheckins] = useState([]);
+  const refreshCheckins = useCallback(async () => {
+    const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
+    if (!rawCode) return false;
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/checkin/client/${rawCode}`);
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      if (!data || !Array.isArray(data.checkins)) return false;
+      setCheckins(data.checkins);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [clientData?.code]);
+
   useEffect(() => {
     const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     if (!rawCode) return;
@@ -414,6 +435,8 @@ export function useClientInteractiveData() {
 
     // 2. Fetch live data if online
     refreshProgram();
+    // C46 (batch 29): the check-in history rides the same mount fetch.
+    refreshCheckins();
 
     // 3. Pre-fetch and cache Gym Rush Equivalence Catalog for instant offline swaps
     if (typeof navigator === 'undefined' || navigator.onLine !== false) {
@@ -428,23 +451,29 @@ export function useClientInteractiveData() {
     } else {
       setIsOffline(true);
     }
-  }, [clientData?.code, applyProgramData, refreshProgram]);
+  }, [clientData?.code, applyProgramData, refreshProgram, refreshCheckins]);
 
   // B26-A (P4): re-check for a newly published plan when the client
   // comes back to the tab and every 60s while it stays open.
+  // C46 (batch 29): the check-in history refreshes on the same beat, so a
+  // check-in the coach just approved appears without a manual reload.
   useEffect(() => {
     if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
-    const onVisible = () => { if (document.visibilityState === 'visible') refreshProgram(); };
-    const onFocus = () => refreshProgram();
+    const onVisible = () => { if (document.visibilityState === 'visible') { refreshProgram(); refreshCheckins(); } };
+    const onFocus = () => { refreshProgram(); refreshCheckins(); };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
+    // B26-A (P4) pins this exact line — the 60s program poll stays one
+    // literal call. The history refreshes on its own 60s beat below.
     const timer = setInterval(() => { refreshProgram(); }, 60000);
+    const checkinsTimer = setInterval(() => { refreshCheckins(); }, 60000);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       clearInterval(timer);
+      clearInterval(checkinsTimer);
     };
-  }, [refreshProgram]);
+  }, [refreshProgram, refreshCheckins]);
 
 
   // 8. Sync Workout Session on Day or Meso Week change
@@ -970,6 +999,8 @@ export function useClientInteractiveData() {
     cardioPrescription,
     cardioAdvisories,
     setCardioPrescription,
-    clientStepsTarget
+    clientStepsTarget,
+    // C46 (batch 29): the client's own check-in history rows.
+    checkins
   };
 }

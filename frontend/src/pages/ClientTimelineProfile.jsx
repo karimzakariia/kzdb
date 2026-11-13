@@ -31,6 +31,9 @@ import LabBiomarkersReviewStudio from '../components/clinical/LabBiomarkersRevie
 import { ClientCodeBadge, ClientPackageBadge } from '../utils/tierBadgeHelper';
 import { generateWhatsAppUrl } from '../utils/whatsappRemindersEngine';
 import { extractClientFastingProfile } from '../utils/seasonalFastingRadar';
+// C46 (batch 29): the history's energy/sleep cells read the sent 1-10
+// values through the same reader the coach review page uses (C37).
+import { biofeedbackDisplay10 } from '../utils/checkinBiofeedbackDisplay';
 
 const PERIODIZATION_PHASES = [
   { 
@@ -1024,6 +1027,12 @@ export default function ClientTimelineProfile() {
                   const weightDiff = (itemWeight && nextWeight)
                     ? (parseFloat(itemWeight) - parseFloat(nextWeight)).toFixed(1)
                     : null;
+                  // C46 (batch 29): the sent 1-10 energy/sleep, read through
+                  // the C37 reader. The cells used to read energyLevel /
+                  // sleepQuality — keys the server never stores — so they
+                  // always showed the 7/10 fallback instead of the real
+                  // values. A pre-C37 row has neither key and shows "—".
+                  const { energy: energy10, sleep: sleep10 } = biofeedbackDisplay10(item.biofeedback);
 
                   const dateStr = item.createdAt ? new Date(item.createdAt).toLocaleDateString('en-CA') : 'الأسبوع الحالي';
 
@@ -1121,7 +1130,7 @@ export default function ClientTimelineProfile() {
                         <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '6px 10px', borderRadius: '7px' }}>
                           <span style={{ color: '#64748B', fontWeight: 700 }}>الطاقة / النوم: </span>
                           <strong style={{ color: '#0284C7', fontFamily: 'JetBrains Mono, monospace' }}>
-                            {item.biofeedback?.energyLevel || 7}/10 • {item.biofeedback?.sleepQuality || 7}/10
+                            {energy10 !== null ? `${energy10}/10` : '—'} • {sleep10 !== null ? `${sleep10}/10` : '—'}
                           </strong>
                         </div>
                       </div>

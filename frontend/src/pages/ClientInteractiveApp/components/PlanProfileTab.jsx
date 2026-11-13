@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel';
+import CheckinHistorySection from './CheckinHistorySection';
 import { 
   FileDown, 
   Zap, 
@@ -62,7 +63,11 @@ export default function PlanProfileTab({
   // check-in approval. Null hides the cell, never a guessed number.
   waistCm = null,
   activeScenario = null,
-  setActiveScenario = null
+  setActiveScenario = null,
+  // C46 (batch 29): the client's own check-in history rows, fetched by the
+  // app shell from GET /api/v1/checkin/client/:code. Empty means none
+  // submitted yet — the section renders its own empty state.
+  checkins = []
 }) {
   const navigate = useNavigate();
 
@@ -509,6 +514,12 @@ export default function PlanProfileTab({
           <ChevronLeft size={16} />
         </button>
       </div>
+
+      {/* 5. Check-in history (C46, batch 29): every check-in the client
+          submitted, newest first — approved ones and pending ones. The
+          re-test found no history section anywhere on the client side, so
+          an approved check-in showed nowhere. */}
+      <CheckinHistorySection checkins={checkins} />
 
     </div>
   );
