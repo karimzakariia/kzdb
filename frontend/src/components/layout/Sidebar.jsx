@@ -1,5 +1,5 @@
 import { API_BASE } from '../../config/api';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -72,55 +72,70 @@ export default function Sidebar({ isCollapsed = false, onToggleSidebar }) {
   const [activeTooltip, setActiveTooltip] = useState(null);
   const [tooltipPos, setTooltipPos] = useState({ top: 0 });
 
+  // B30 (C36): fetchBadges lives outside the mount effect so the sidebar
+  // can refresh its counts on demand — on mount, every 60s, AND the
+  // moment a check-in is approved anywhere (the review dashboard
+  // dispatches 'z-checkins-changed'). Before this, the badge only
+  // refreshed on its 60s tick, so it kept showing "1" right after an
+  // approval while the live queue was already 0.
+  const mountedRef = useRef(true);
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
-    const fetchBadges = async () => {
-      const readJson = async (url) => {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) return null;
-          return await res.json();
-        } catch {
-          return null;
-        }
-      };
-
-      const [chData, inData] = await Promise.all([
-        readJson(`${API_BASE}/api/v1/programs/checkin/pending`),
-        readJson(`${API_BASE}/api/v1/intake/submissions/pending`)
-      ]);
-
-      if (cancelled) return;
-
-      const AWAITING_COACH = ['PENDING_COACH_REVIEW', 'PAYMENT_CONFIRMED', 'DRAFT_GENERATED'];
-
-      setLiveBadges(prev => {
-        // P1-B11: ONE response shape. The server returns { checkins }
-        // (see getPendingCheckins); the old code also accepted `pending`
-        // and a bare array, so the badge could count a different list
-        // than the dashboard and command center read.
-        const checkinsCount = Array.isArray(chData?.checkins) ? chData.checkins.length : prev.checkins;
-        const intakesCount = Array.isArray(inData?.submissions)
-          ? inData.submissions.filter((s) => AWAITING_COACH.includes(String(s?.status || '').toUpperCase())).length
-          : prev.intakes;
-        const total = (Number(checkinsCount) || 0) + (Number(intakesCount) || 0);
-        return {
-          ...prev,
-          checkins: checkinsCount,
-          intakes: intakesCount,
-          actions: total,
-        };
-      });
+  const fetchBadges = useCallback(async () => {
+    const readJson = async (url) => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
     };
 
+    const [chData, inData] = await Promise.all([
+      readJson(`${API_BASE}/api/v1/programs/checkin/pending`),
+      readJson(`${API_BASE}/api/v1/intake/submissions/pending`)
+    ]);
+
+    if (!mountedRef.current) return;
+
+    const AWAITING_COACH = ['PENDING_COACH_REVIEW', 'PAYMENT_CONFIRMED', 'DRAFT_GENERATED'];
+
+    setLiveBadges(prev => {
+      // P1-B11: ONE response shape. The server returns { checkins }
+      // (see getPendingCheckins); the old code also accepted `pending`
+      // and a bare array, so the badge could count a different list
+      // than the dashboard and command center read.
+      const checkinsCount = Array.isArray(chData?.checkins) ? chData.checkins.length : prev.checkins;
+      const intakesCount = Array.isArray(inData?.submissions)
+        ? inData.submissions.filter((s) => AWAITING_COACH.includes(String(s?.status || '').toUpperCase())).length
+        : prev.intakes;
+      const total = (Number(checkinsCount) || 0) + (Number(intakesCount) || 0);
+      return {
+        ...prev,
+        checkins: checkinsCount,
+        intakes: intakesCount,
+        actions: total,
+      };
+    });
+  }, []);
+
+  useEffect(() => {
     fetchBadges();
     const interval = setInterval(fetchBadges, 60000);
     return () => {
-      cancelled = true;
       clearInterval(interval);
     };
-  }, []);
+  }, [fetchBadges]);
+
+  useEffect(() => {
+    const onCheckinsChanged = () => { fetchBadges(); };
+    window.addEventListener('z-checkins-changed', onCheckinsChanged);
+    return () => window.removeEventListener('z-checkins-changed', onCheckinsChanged);
+  }, [fetchBadges]);
 
   // Listen for coach config updates
   useEffect(() => {

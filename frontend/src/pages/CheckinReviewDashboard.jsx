@@ -886,6 +886,9 @@ export default function CheckinReviewDashboard() {
       setBulkResult({ approved: data.approved || [], skipped: data.skipped || [] });
       await fetchLiveCheckins();
       await fetchCoachDigest();
+      // B30 (C36): same as a single approval — the sidebar badge reads
+      // /pending on its own 60s tick, so tell it to refresh now.
+      window.dispatchEvent(new CustomEvent('z-checkins-changed'));
     } catch (e) {
       console.warn('Failed to bulk-approve check-ins:', e);
       setBulkError('تعذر الاتصال بالخادم، لم يتم تنفيذ الموافقة الجماعية.');
@@ -1311,6 +1314,16 @@ export default function CheckinReviewDashboard() {
     if (selectedIdx >= remaining.length && remaining.length > 0) {
       setSelectedIdx(remaining.length - 1);
     }
+
+    // B30 (C36): the digest strip counts come from GET /checkin/digest,
+    // fetched once on mount. Approving used to only drop the row from the
+    // local list, so the strip kept saying "إجمالي: 1 / معلق أصفر: 1"
+    // while the live queue was already 0. Refresh both from the server
+    // (like bulk approve already does) and tell the sidebar to refresh
+    // its badge right away instead of waiting for its 60s tick.
+    await fetchLiveCheckins();
+    await fetchCoachDigest();
+    window.dispatchEvent(new CustomEvent('z-checkins-changed'));
 
     // Trigger non-blocking luxury floating toast with smart WhatsApp action
     const smartWhatsAppSummary = buildSmartWhatsAppSummary(replyMsg, Boolean(applyAdaptation));
