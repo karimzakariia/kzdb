@@ -28,9 +28,24 @@ test("check-ins without week_number go to the next week instead of colliding wit
     }
     assert.deepEqual(weeks, [1, 2]);
 
+    // B29-P2 (Karim's decision 2026-11-12): an explicit week that already
+    // exists is a duplicate ONLY once it is approved. While it is still
+    // PENDING_REVIEW the same submission is an edit/resubmit of that row.
     const explicit = mockRes();
     await submitCheckin({ user: { id: user.id, role: "CLIENT" }, body: { user_id: CODE, week_number: 2, weight_kg: 89, nutrition_adherence_percent: 90 } }, explicit.res);
-    assert.equal(explicit.out.status, 409, "an explicit week that already exists is still a duplicate");
+    assert.equal(explicit.out.status, 201, "an explicit resubmit of a still-pending week is an edit, not a duplicate");
+    assert.equal(explicit.out.body.resubmitted, true);
+    assert.equal(explicit.out.body.checkin.week_number, 2);
+    assert.equal(explicit.out.body.checkin.average_weight_kg, 89);
+    const stillOneRow = await CheckinSubmission.count({ where: { user_id: user.id } });
+    assert.equal(stillOneRow, 2, "resubmit must not create a second row for the week");
+
+    // Once the coach approves it, the same explicit week is locked.
+    await CheckinSubmission.update({ status: "APPROVED" }, { where: { user_id: user.id, week_number: 2 } });
+    const locked = mockRes();
+    await submitCheckin({ user: { id: user.id, role: "CLIENT" }, body: { user_id: CODE, week_number: 2, weight_kg: 88.5, nutrition_adherence_percent: 90 } }, locked.res);
+    assert.equal(locked.out.status, 409, "an explicit week that is already approved is still a duplicate");
+    assert.equal(locked.out.body.code, "CHECKIN_ALREADY_APPROVED");
   } finally {
     await CheckinSubmission.destroy({ where: { user_id: user.id } }).catch(() => {});
     await user.destroy().catch(() => {});

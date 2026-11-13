@@ -205,8 +205,6 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
     order: [["week_number", "ASC"]],
   });
 
-  const submittedWeeks = new Set(existingCheckins.map((c) => Number(c.week_number)));
-
   // Calculate days elapsed from activation in Cairo days
   const activationCairoYmd = getCairoDateString(activationDate);
   const activationMidnightUtc = cairoMidnightToUTC(activationCairoYmd);
@@ -246,7 +244,13 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
   const authoritativeWeekNumber = priorWeeks + targetCycle;
 
   // Check if targetCycle is already submitted
-  const isAlreadySubmitted = submittedWeeks.has(authoritativeWeekNumber);
+  const existingForWeek = existingCheckins.find((c) => Number(c.week_number) === authoritativeWeekNumber) || null;
+  const isAlreadySubmitted = Boolean(existingForWeek);
+  // B29-P2: a still-unapproved (PENDING_REVIEW) check-in for this week is
+  // editable — the client may correct and resubmit it until the coach
+  // approves it (Karim's decision 2026-11-12). An APPROVED or AUTO_APPLIED
+  // row is genuinely closed and stays refused below.
+  const isEditablePending = Boolean(existingForWeek) && existingForWeek.status === "PENDING_REVIEW";
 
   // Check coach override (stored in program_data.checkin_overrides or user.notes)
   const progData = typeof activeProgram.program_data === "string"
@@ -264,7 +268,12 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
   let code = "CHECKIN_WINDOW_NOT_OPEN";
   let messageAr = `نافذة المتابعة مغلقة حالياً. تفتح المتابعة القادمة يوم ${currentSchedule.dueCairoYmd} الساعة 00:00 بتوقيت القاهرة.`;
 
-  if (isAlreadySubmitted) {
+  if (isEditablePending) {
+    status = "OPEN";
+    allowed = true;
+    code = "CHECKIN_EDITABLE_PENDING";
+    messageAr = "تم إرسال متابعة هذا الأسبوع وهي بانتظار مراجعة الكوتش؛ يمكنك تعديلها وإعادة إرسالها حتى يعتمدها الكوتش.";
+  } else if (isAlreadySubmitted) {
     status = "SUBMITTED";
     allowed = false;
     code = "DUPLICATE_CHECKIN_SUBMISSION";
@@ -304,6 +313,8 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
     cadence_days: cadenceDays,
     cycle_sequence: targetCycle,
     expected_week_number: authoritativeWeekNumber,
+    editable_checkin_id: isEditablePending ? existingForWeek.id : null,
+    existing_checkin_status: existingForWeek ? existingForWeek.status : null,
     program_activated_at: activationDate.toISOString(),
     scheduled_due_date: currentSchedule.dueCairoYmd,
     window_opens_at: windowOpensAt.toISOString(),

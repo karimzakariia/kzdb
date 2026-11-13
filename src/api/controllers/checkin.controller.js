@@ -269,19 +269,25 @@ export async function submitCheckin(req, res) {
     const reportedIntake = Number(req.body.average_daily_calories);
     const reportedIntakeKcal = Number.isFinite(reportedIntake) && reportedIntake >= 800 && reportedIntake <= 6000 ? Math.round(reportedIntake) : null;
 
-    // Prevent duplicate check-in submission for the same trainee and week
+    // Prevent duplicate check-in submission for the same trainee and week.
+    // B29-P2 (Karim's decision 2026-11-12): a still-unapproved
+    // (PENDING_REVIEW) check-in for this week is editable — the same
+    // submission is an edit/resubmit of that row (same id, same week), not
+    // a second check-in. An APPROVED or AUTO_APPLIED row is genuinely
+    // closed: after approval the week is locked.
     const existingCheckin = await CheckinSubmission.findOne({
       where: {
         user_id: targetUserId,
         week_number: targetWeekNumber,
       },
     });
+    const isResubmitOfPending = Boolean(existingCheckin) && existingCheckin.status === "PENDING_REVIEW";
 
-    if (existingCheckin) {
+    if (existingCheckin && !isResubmitOfPending) {
       return res.status(409).json({
         success: false,
-        error: `تم إرسال متابعة الأسبوع (${targetWeekNumber}) مسبقاً، ولا يمكن تسجيل أكثر من متابعة لنفس الأسبوع`,
-        code: "DUPLICATE_CHECKIN_SUBMISSION",
+        error: `تم اعتماد متابعة الأسبوع (${targetWeekNumber}) ولا يمكن تعديلها بعد الاعتماد`,
+        code: "CHECKIN_ALREADY_APPROVED",
         existing_checkin_id: existingCheckin.id,
       });
     }
@@ -290,10 +296,13 @@ export async function submitCheckin(req, res) {
     // Ordered by the week they belong to, not by when they were saved: queued check-ins (the mobile
     // app uploads its offline queue in one go) can share a timestamp, and a tie made the engine
     // compare this week with an older one - a normal half-kilo loss read as a rapid-loss alarm.
-    const pastCheckins = await CheckinSubmission.findAll({
+    // B29-P2: on a resubmit the row being edited is not its own "previous"
+    // check-in — comparing this week with itself would read a 0 kg change
+    // and count its own adherence twice. It is excluded from history.
+    const pastCheckins = (await CheckinSubmission.findAll({
       where: { user_id: targetUserId },
       order: [["week_number", "DESC"], ["id", "DESC"]],
-    });
+    })).filter((c) => !isResubmitOfPending || c.id !== existingCheckin.id);
 
     const previousCheckin = pastCheckins.length > 0 ? pastCheckins[0] : null;
     const prevWeight = previousCheckin ? previousCheckin.average_weight_kg : null;
@@ -548,8 +557,11 @@ export async function submitCheckin(req, res) {
       analysisOutput.coach_action = `${analysisOutput.coach_action || ""} ${mealCountNote}`.trim();
     }
 
-    // 3. Save Checkin Submission
-    const checkin = await CheckinSubmission.create({
+    // 3. Save Checkin Submission.
+    // B29-P2: a resubmit updates the pending row in place — same id, same
+    // week — so the review queue still shows exactly one pending item for
+    // this client and cycle, and no second row is ever created.
+    const checkinData = {
       user_id: targetUserId,
       week_number: targetWeekNumber,
       daily_weights_kg: dailyWeights || [weeklyWeight],
@@ -574,7 +586,17 @@ export async function submitCheckin(req, res) {
       next_week_gym_available: triState(next_week_gym_available),
       next_week_realistic_days: next_week_realistic_days ? Number(next_week_realistic_days) : null,
       next_week_notes,
-    });
+    };
+    let checkin;
+    if (isResubmitOfPending) {
+      // A pending row never carries an adaptation yet (auto-apply would
+      // have flipped it to AUTO_APPLIED), so clearing the link is a
+      // no-op safeguard, not a data change.
+      await existingCheckin.update({ ...checkinData, adapted_program_id: null });
+      checkin = existingCheckin;
+    } else {
+      checkin = await CheckinSubmission.create(checkinData);
+    }
 
     // 3.1 Save attached progress photos locally to Hostinger file storage
     const savedPhotos = [];
@@ -866,7 +888,10 @@ export async function submitCheckin(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: "Check-in evaluated and saved successfully",
+      message: isResubmitOfPending
+        ? "Check-in updated and resubmitted successfully"
+        : "Check-in evaluated and saved successfully",
+      resubmitted: isResubmitOfPending,
       checkin,
       photos: savedPhotos,
       analysis: analysisOutput,
