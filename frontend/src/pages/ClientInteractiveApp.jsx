@@ -174,7 +174,7 @@ export default function ClientInteractiveApp() {
                 handleToggleMealCompleted={handleToggleMealCompleted}
                 setActivePrepItem={setActivePrepItem}
                 setActiveSwapItem={setActiveSwapItem}
-                setSwapMealId={setSwapMealId}
+                setSwapMealId={setSwapMealId} dailyStepsTarget={clientStepsTarget}
               />
             ) : (
               <PendingPlanNotice

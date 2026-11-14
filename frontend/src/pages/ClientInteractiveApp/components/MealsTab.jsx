@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeftRight } from 'lucide-react';
+import { ArrowLeftRight, Footprints } from 'lucide-react';
 import {
   formatItemPortionDisplay,
   PORTION_DISPLAY_MODES,
@@ -17,6 +17,7 @@ export default function MealsTab({
   setActivePrepItem,
   setActiveSwapItem,
   setSwapMealId,
+  dailyStepsTarget = null,
   _setFreeGuideModalOpen,
   _setPdfModalOpen,
   _supplementsList = [],
@@ -63,6 +64,28 @@ export default function MealsTab({
             <span style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 600, display: 'block' }}>دهون صحية</span>
             <strong style={{ fontSize: '0.92rem', color: '#059669', fontWeight: 800 }} dir="ltr">{targetMacros.f}g</strong>
           </div>
+        </div>
+
+        {/* B32-P11 (C12/C30): the plan's daily steps target on the Today
+            dashboard. Same value the Plan tab shows (clientStepsTarget — the
+            single steps truth from B31-P8), passed in as a prop; nothing is
+            read here a second time, and a null target renders "غير محدد",
+            never an invented number. */}
+        <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '10px 12px', marginTop: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Footprints size={16} style={{ color: '#059669', flexShrink: 0 }} />
+            <div>
+              <strong style={{ fontSize: '0.76rem', color: '#0F172A', display: 'block' }}>هدف الخطوات اليومي</strong>
+              <span style={{ fontSize: '0.66rem', color: '#64748B' }}>خطوات المشي اليومية من خطتك المعتمدة</span>
+            </div>
+          </div>
+          <strong style={{ fontSize: '0.82rem', color: '#059669', fontWeight: 800 }}>
+            {dailyStepsTarget == null
+              ? 'غير محدد'
+              : (typeof dailyStepsTarget === 'number'
+                ? `${dailyStepsTarget.toLocaleString()} خطوة`
+                : String(dailyStepsTarget))}
+          </strong>
         </div>
       </div>
 
