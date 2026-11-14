@@ -305,6 +305,13 @@ export function useClientInteractiveData() {
         package: data.user.subscription_package || prev.package,
         tier: data.user.subscription_package || prev.tier,
         plan_approval_status: data.user.plan_approval_status || prev.plan_approval_status,
+        // B32-P12 (C24): the served user object carries the resolved
+        // measurements (approved check-in, else program profile, else the
+        // intake circumferences) — the profile tab reads them from here,
+        // so a fresh client shows the intake waist/hips/neck.
+        waist_cm: data.user.waist_cm ?? prev.waist_cm ?? null,
+        hips_cm: data.user.hips_cm ?? prev.hips_cm ?? null,
+        neck_cm: data.user.neck_cm ?? prev.neck_cm ?? null,
         enable_rest_timer: false,
         enable_weight_logging: false,
         fastingProfile: extractedFasting,

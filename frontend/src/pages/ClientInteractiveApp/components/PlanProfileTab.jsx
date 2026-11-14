@@ -62,6 +62,10 @@ export default function PlanProfileTab({
   // C38 (batch 25): the approved waist, written into the program on
   // check-in approval. Null hides the cell, never a guessed number.
   waistCm = null,
+  // B32-P12 (C24): hips and neck, same chain as waist. The profile never
+  // showed them at all, even though the served user object carries them.
+  hipsCm = null,
+  neckCm = null,
   activeScenario = null,
   setActiveScenario = null,
   // C46 (batch 29): the client's own check-in history rows, fetched by the
@@ -87,7 +91,15 @@ export default function PlanProfileTab({
   const shownHeightCm = heightCm ?? program?.client?.height_cm ?? null;
   const shownAgeYears = ageYears ?? program?.client?.age ?? null;
   // C38 (batch 25): the waist the approval wrote into the program.
-  const shownWaistCm = waistCm ?? program?.client?.waist_cm ?? program?.client_profile?.waist_cm ?? null;
+  // B32-P12 (C24): a fresh client has no waist in the program yet — the
+  // engine never stores circumferences — so the served user value (which
+  // falls back to the intake) is consulted before the program sources.
+  const shownWaistCm = waistCm ?? clientData?.waist_cm ?? program?.client?.waist_cm ?? program?.client_profile?.waist_cm ?? null;
+  // B32-P12 (C24): hips and neck were never shown in the profile at all,
+  // even though the served user object carries them. Same chain as waist;
+  // a missing measurement stays hidden, never a guessed number.
+  const shownHipsCm = hipsCm ?? clientData?.hips_cm ?? program?.client?.hips_cm ?? program?.client_profile?.hips_cm ?? null;
+  const shownNeckCm = neckCm ?? clientData?.neck_cm ?? program?.client?.neck_cm ?? program?.client_profile?.neck_cm ?? null;
 
   const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
   const caffeineCutoff = getCaffeineCutoffTime(clientData?.sleep_schedule?.bedtime_hour || clientData?.bedtime_hour || '23:00');
@@ -225,7 +237,7 @@ export default function PlanProfileTab({
         {/* B28 (P11 / C24): body measurements from the plan itself. The
             profile stage used to show no measurements at all. A missing
             measurement is hidden, never a guessed number. */}
-        {(weightKg || shownHeightCm || shownAgeYears || shownWaistCm) ? (
+        {(weightKg || shownHeightCm || shownAgeYears || shownWaistCm || shownHipsCm || shownNeckCm) ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginTop: '8px' }}>
             {weightKg && Number(weightKg) > 0 ? (
               <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
@@ -237,6 +249,18 @@ export default function PlanProfileTab({
               <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
                 <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>محيط الخصر</span>
                 <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(shownWaistCm)} سم</strong>
+              </div>
+            ) : null}
+            {shownHipsCm && Number(shownHipsCm) > 0 ? (
+              <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>محيط الأرداف</span>
+                <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(shownHipsCm)} سم</strong>
+              </div>
+            ) : null}
+            {shownNeckCm && Number(shownNeckCm) > 0 ? (
+              <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+                <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>محيط الرقبة</span>
+                <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{Number(shownNeckCm)} سم</strong>
               </div>
             ) : null}
             {shownHeightCm && Number(shownHeightCm) > 0 ? (
