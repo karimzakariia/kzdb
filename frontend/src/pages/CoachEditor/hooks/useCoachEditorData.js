@@ -1,5 +1,6 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel.js';
+import { resolvePlanStepsTarget, mirrorEditedStepsIntoProgram } from '../../../utils/planStepsTarget.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../../../config/api';
@@ -453,7 +454,11 @@ export function useCoachEditorData() {
       weekly_sessions: master.cardio_program?.sessions_per_week || rawCardio?.weekly_sessions || 3,
       session_duration_min: master.cardio_program?.duration_minutes || rawCardio?.session_duration_min || 30,
       modality: master.cardio_program?.modality || rawCardio?.modality || 'مشي مائل على السير (Incline Treadmill)',
-      neat_target_steps: master.cardio_program?.daily_step_target || rawCardio?.neat_target_steps || 8500,
+      // B31-P8: one steps value everywhere — the plan's own prescription
+      // target through the shared resolver. The old chain read a top-level
+      // field the engine never writes (cardio_program.daily_step_target)
+      // and fell back to an invented 8500.
+      neat_target_steps: resolvePlanStepsTarget({ prescription: master.cardio_program?.prescription, flat: rawCardio }),
       daily_water_target_liters: master.cardio_program?.daily_water_liters || rawCardio?.daily_water_target_liters || 3.5,
       sleep_target_hours: rawCardio?.sleep_target_hours || 8,
       caffeine_cutoff_time: rawCardio?.caffeine_cutoff_time || '04:00 عصراً',
@@ -1856,7 +1861,11 @@ export function useCoachEditorData() {
       }
       const payload = {
         client_code: program?.client?.client_code || clientCodeParam,
-        program_data: { ...program, coach_notes: coachNotes },
+        // B31-P8: the editor edits steps on the flat cardio field; mirror a
+        // coach edit into the plan's single source of truth
+        // (prescription.daily_step_target) so the edit shows in every view
+        // instead of living only in the editor.
+        program_data: { ...mirrorEditedStepsIntoProgram(program), coach_notes: coachNotes },
         coach_notes: coachNotes,
         publish: isPublish,
         is_published: isPublish,

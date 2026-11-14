@@ -7,6 +7,7 @@ import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from
 import { resolveSessionDayInfo, todayClientDayNumber } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
 import { applyDeloadToSession, resolveIncrementKg } from '../../../utils/progressionEngine.js';
+import { resolvePlanStepsTarget } from '../../../utils/planStepsTarget.js';
 import { applyFastingToMeals, FASTING_MODES, RAMADAN_CARDIO_GUIDANCE_AR } from '../../../utils/fastingCalendarEngine.js';
 import { webCodesForDislikes } from '../../../utils/dislikedFoods.js';
 import { foodAllergyFlags, foodLogistics } from '../../../utils/foodSwapEngine.js';
@@ -315,15 +316,16 @@ export function useClientInteractiveData() {
       } else {
         setCardioPrescription(null);
       }
-      // B26-B (C12): the step target passes through regardless of the
-      // strategy — the served card's number first, else its NEAT band
-      // string, else the engine prescription's own number. Nothing here
-      // is a default: a plan with no step data still shows "غير محدد".
+      // B31-P8: one steps value everywhere — the plan's own prescription
+      // target through the shared resolver. The old chain fell through to
+      // the NEAT band string ("8,000 - 10,000") when the served number was
+      // missing; a band is a generic recommendation, never the target.
+      // A plan with no step data still shows "غير محدد".
       setClientStepsTarget(
-        servedCardio?.daily_steps_target
-        ?? servedCardio?.neat_target?.range_display
-        ?? data.master_program?.cardio_program?.prescription?.daily_step_target
-        ?? null
+        resolvePlanStepsTarget({
+          served: servedCardio,
+          prescription: data.master_program?.cardio_program?.prescription,
+        })
       );
 
       const serverVersion = computeProgramVersionKey(data);

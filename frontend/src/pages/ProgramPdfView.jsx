@@ -8,6 +8,7 @@ import { getItemPortionMeta } from '../utils/kitchenYieldEngine';
 import { sanitizeClientFacingPlan, filterEmptyDaysAndSections } from '../utils/pdfExportEngine';
 import { ALLERGY_FLAG_LABELS_AR } from '../utils/foodSwapEngine';
 import { deriveRestDays } from './ClientInteractiveApp/utils/sessionDayInfo.js';
+import { resolvePlanStepsTarget } from '../utils/planStepsTarget.js';
 
 const CSS_STYLES = `
   @page {
@@ -446,13 +447,15 @@ export default function ProgramPdfView() {
     || program?.cardio?.target_heart_rate_zone
     || program?.cardio_protocol?.target_heart_rate_zone
     || null;
-  const cardioNeatSteps = clientView?.cardio?.neat_target?.range_display
-    || clientView?.cardio?.daily_steps_target
-    || program?.cardio?.neat_target?.range_display
-    || program?.cardio?.neat_target_steps
-    || program?.cardio?.daily_steps
-    || program?.cardio?.target_daily_steps
-    || null;
+  // B31-P8: one steps value everywhere — the plan's own prescription
+  // target through the shared resolver. The old chain read the NEAT band
+  // string ("8,000 - 10,000") FIRST, so the PDF showed a generic band
+  // instead of the client's own number. A band is never the target.
+  const cardioNeatSteps = resolvePlanStepsTarget({
+    served: clientView?.cardio,
+    prescription: program?.cardio_program?.prescription,
+    flat: program?.cardio,
+  });
   // NEAT may be a number (format it) or a range string (already complete).
   const cardioNeatDisplay = cardioNeatSteps === null || cardioNeatSteps === undefined ? null
     : (typeof cardioNeatSteps === 'number' ? `${cardioNeatSteps.toLocaleString()} خطوة / اليوم` : String(cardioNeatSteps));
