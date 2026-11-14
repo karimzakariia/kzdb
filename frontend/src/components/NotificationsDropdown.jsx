@@ -238,7 +238,7 @@ export default function NotificationsDropdown() {
             type: 'CHECKIN',
             icon: TrendingUp,
             title: `تقرير متابعة أسبوعي (أسبوع ${chk.week_number})`,
-            body: `${chk.user?.full_name || 'المتدرب'} سجل الوزن الجديد والالتزام (${chk.nutrition_adherence_percent || 100}%).`,
+            body: `${chk.user?.full_name || 'المتدرب'} سجل الوزن الجديد والالتزام (${chk.nutrition_adherence_percent == null ? 'غير محدد' : `${chk.nutrition_adherence_percent}%`}).`,
             link: `/?review_checkin=${chk.id}`,
             isRead: Boolean(readMap[`chk-${chk.id}`]),
             isCompleted: Boolean(isReviewed),

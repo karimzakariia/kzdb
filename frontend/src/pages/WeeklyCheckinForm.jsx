@@ -33,14 +33,25 @@ function cleanArabicNumStr(val) {
 // number sets the exact value; the slider stays as the quick way. Empty
 // means "not chosen" (null), never 0; out-of-range input is clamped and
 // the adherence value snaps to its step of 5.
-function SliderNumberInput({ value, min, max, step = 1, unit = '', onCommit, ariaLabel, color = '#0F172A' }) {
+// B30 (P5 / C34): the typed number used to commit on EVERY keystroke, so
+// typing "90" was impossible — "9" snapped to 10, then "0" made "100".
+// The field now keeps its own text while typing (exactly what is typed,
+// never rewritten mid-word) and commits on blur / Enter: empty commits
+// null, otherwise clamp + snap to step. Committed-value semantics are
+// unchanged.
+export function SliderNumberInput({ value, min, max, step = 1, unit = '', onCommit, ariaLabel, color = '#0F172A' }) {
+  const [text, setText] = useState(value === null || value === undefined ? '' : String(value));
+  const editingRef = useRef(false);
+  useEffect(() => {
+    if (!editingRef.current) setText(value === null || value === undefined ? '' : String(value));
+  }, [value]);
   const commit = (raw) => {
-    const text = cleanArabicNumStr(raw);
-    if (text === '') {
+    const cleaned = cleanArabicNumStr(raw);
+    if (cleaned === '') {
       onCommit(null);
       return;
     }
-    let n = Number(text);
+    let n = Number(cleaned);
     if (!Number.isFinite(n)) return;
     n = Math.min(max, Math.max(min, n));
     if (step > 1) n = Math.round(n / step) * step;
@@ -54,8 +65,10 @@ function SliderNumberInput({ value, min, max, step = 1, unit = '', onCommit, ari
         min={min}
         max={max}
         step={step}
-        value={value === null || value === undefined ? '' : value}
-        onChange={(e) => commit(e.target.value)}
+        value={text}
+        onChange={(e) => { editingRef.current = true; setText(cleanArabicNumStr(e.target.value)); }}
+        onBlur={() => { editingRef.current = false; commit(text); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         aria-label={ariaLabel}
         placeholder="—"
         style={{

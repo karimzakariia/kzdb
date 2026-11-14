@@ -1118,7 +1118,7 @@ export default function ClientTimelineProfile() {
                         <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '6px 10px', borderRadius: '7px' }}>
                           <span style={{ color: '#64748B', fontWeight: 700 }}>التزام الدايت: </span>
                           <strong style={{ color: '#16A34A', fontFamily: 'JetBrains Mono, monospace' }}>
-                            {item.nutrition_adherence_percent || 100}%
+                            {item.nutrition_adherence_percent == null ? '—' : `${item.nutrition_adherence_percent}%`}
                           </strong>
                         </div>
                         <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '6px 10px', borderRadius: '7px' }}>
