@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { buildClientTargets } from "../src/api/utils/calculateClientTargets.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
+import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engine/adapters/intake-adapter.js";
 import { completeIntake, ASSESSMENT_CONTEXT } from "./fixtures/complete-intake.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,9 +44,19 @@ test("R3: Parity between buildClientTargets (target-calculation path) and buildM
     assessmentDate: evaluationDate,
   });
 
+  // B30-K2: the generator call below must model REAL generation. The
+  // published plan is built by program.controller.js, which adapts the raw
+  // payload FIRST and passes the ADAPTED canonical intake to the engine.
+  // Passing the raw answers instead would feed the engine's third argument
+  // with everything the adapter drops (tape measures, bare medical flags)
+  // and compare the review path against a call shape production never
+  // makes for the published plan. The adapter mutates its input, so it
+  // runs on a clone; buildClientTargets clones the answers itself.
+  const canonicalIntake = adaptIntakePayloadToCanonicalEngine(structuredClone(answers));
+
   // 2. Master V2 build path
   const masterResult = buildMasterEngineV2({
-    intake: answers,
+    intake: canonicalIntake,
     evaluationContext: {
       system_time: new Date(evaluationDate).toISOString(),
       assessmentDate: evaluationDate,
@@ -102,8 +113,20 @@ test("R3: Parity on eligible clinical profile (PCOS / Insulin Resistance)", () =
     assessmentDate: evaluationDate,
   });
 
+  // B30-K2: same adapted-intake model as the standard test above (see its
+  // comment): real generation adapts first. This fixture sets bare
+  // medical.hasPcos / hasInsulinResistance flags on a canonical-shaped
+  // object — a shape no real input carries. The real form carries PCOS as
+  // medical_conditions.female_cases.is_pcos, which the adapter maps to a
+  // medical.conditions PCOS entry (the engine's live signal); the bare
+  // flags are dropped by the adapter, so the adapted intake carries no
+  // PCOS signal and both paths correctly produce the balanced framework.
+  // The framework pin below documents that, not a clinical judgement:
+  // the real-shape PCOS case is covered by the form-shape test at the
+  // end of this file, where both paths must give TARGETED_LOW_CARB.
+  const canonicalIntake = adaptIntakePayloadToCanonicalEngine(structuredClone(answers));
   const masterResult = buildMasterEngineV2({
-    intake: answers,
+    intake: canonicalIntake,
     evaluationContext: {
       system_time: new Date(evaluationDate).toISOString(),
       assessmentDate: evaluationDate,
@@ -123,13 +146,13 @@ test("R3: Parity on eligible clinical profile (PCOS / Insulin Resistance)", () =
 
   assert.equal(
     calcResult.targets.diet_framework,
-    "TARGETED_LOW_CARB",
-    "PCOS must resolve to TARGETED_LOW_CARB on both paths"
+    "BALANCED_HIGH_PROTEIN",
+    "This synthetic fixture's bare PCOS flags do not survive adaptation, so both paths produce the balanced framework"
   );
   assert.equal(
     masterTargets.diet_framework,
-    "TARGETED_LOW_CARB",
-    "PCOS must resolve to TARGETED_LOW_CARB on master path"
+    "BALANCED_HIGH_PROTEIN",
+    "This synthetic fixture's bare PCOS flags do not survive adaptation, so both paths produce the balanced framework"
   );
 });
 
@@ -143,9 +166,12 @@ test("R3: Both paths agree on MEDICAL_REVIEW_REQUIRED for high-risk clinical int
   };
   const evaluationDate = ASSESSMENT_CONTEXT.assessmentDate;
 
-  // Master V2 build path flags MEDICAL_REVIEW_REQUIRED in intake_decision
+  // Master V2 build path flags MEDICAL_REVIEW_REQUIRED in intake_decision.
+  // B30-K2: same adapted-intake model as the tests above — real generation
+  // adapts first (program.controller.js).
+  const canonicalIntake = adaptIntakePayloadToCanonicalEngine(structuredClone(answers));
   const masterResult = buildMasterEngineV2({
-    intake: answers,
+    intake: canonicalIntake,
     evaluationContext: {
       system_time: new Date(evaluationDate).toISOString(),
       assessmentDate: evaluationDate,
@@ -172,5 +198,80 @@ test("R3: Both paths agree on MEDICAL_REVIEW_REQUIRED for high-risk clinical int
       });
     },
     (err) => err.code === "MEDICAL_REVIEW_REQUIRED"
+  );
+});
+
+// B30-K2: the clinical intent the synthetic PCOS test above can no longer
+// pin — a real PCOS client MUST get TARGETED_LOW_CARB on both paths. The
+// real intake form carries PCOS as medical_conditions.female_cases.is_pcos,
+// which the adapter maps to a medical.conditions PCOS entry (the engine's
+// live signal). This test uses that real shape (flat form payload, like
+// the K2 test's trial persona) so the framework assertion is about
+// production behaviour, not about a fixture shape the adapter drops.
+// Proven by probe 2026-11-14: both paths give 2201 kcal / TARGETED_LOW_CARB.
+test("R3: Parity on a real-shape PCOS intake (female_cases.is_pcos) — TARGETED_LOW_CARB on both paths", () => {
+  const answers = {
+    gender: "female",
+    age: "36",
+    date_of_birth: "1990-01-15",
+    height_cm: "178",
+    weight_kg: "82",
+    circumferences: { waist_cm: "88" },
+    primary_goal: "general_health",
+    neat_level: "moderate",
+    occupation_type: "DESK_OFFICE",
+    medical_conditions: {
+      has_conditions: true,
+      selected: ["PCOS"],
+      female_cases: { is_pcos: true },
+    },
+    injuries_map: { has_injuries: false, selected_areas: ["none"] },
+    religion: "MUSLIM",
+    strict_allergies: ["none"],
+    meal_structure: { meals_count: "3_meals", intermittent_fasting: "none" },
+    training_environment: "commercial_gym",
+    training_logistics: { days_per_week: 3, experience_level: "intermediate" },
+    recent_training: "ACTIVE",
+  };
+  const evaluationDate = ASSESSMENT_CONTEXT.assessmentDate;
+
+  const calcResult = buildClientTargets({
+    answers,
+    measurements: {
+      weight_kg: 82,
+      height_cm: 178,
+      age: 36,
+    },
+    assessmentDate: evaluationDate,
+  });
+
+  const canonicalIntake = adaptIntakePayloadToCanonicalEngine(structuredClone(answers));
+  const masterResult = buildMasterEngineV2({
+    intake: canonicalIntake,
+    evaluationContext: {
+      system_time: new Date(evaluationDate).toISOString(),
+      assessmentDate: evaluationDate,
+    },
+    nutritionFoodCatalog: CATALOG,
+    options: { weeksCount: 5 },
+  });
+
+  const masterTargets = masterResult.nutrition_program.targets;
+  for (const key of TARGET_KEYS) {
+    assert.deepEqual(
+      calcResult.targets[key],
+      masterTargets[key],
+      `Real-shape PCOS parity mismatch on '${key}'`
+    );
+  }
+  assert.equal(
+    calcResult.targets.diet_framework,
+    "TARGETED_LOW_CARB",
+    "A real-shape PCOS intake must resolve to TARGETED_LOW_CARB on the review path"
+  );
+  assert.equal(
+    masterTargets.diet_framework,
+    "TARGETED_LOW_CARB",
+    "A real-shape PCOS intake must resolve to TARGETED_LOW_CARB on the generation path"
   );
 });
