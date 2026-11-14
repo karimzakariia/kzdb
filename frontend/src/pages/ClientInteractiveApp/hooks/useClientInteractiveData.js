@@ -4,7 +4,7 @@ import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
 import { enqueueOfflineAction, flushPendingQueue, getQueueSyncStatus, buildSyncHandler, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
 import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from '../utils/programAdapters.js';
-import { resolveSessionDayInfo, todayClientDayNumber } from '../utils/sessionDayInfo.js';
+import { resolveSessionDayInfo, resolveWeekSessionProgress, todayClientDayNumber } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
 import { applyDeloadToSession, resolveIncrementKg } from '../../../utils/progressionEngine.js';
 import { applyFastingToMeals, FASTING_MODES, RAMADAN_CARDIO_GUIDANCE_AR } from '../../../utils/fastingCalendarEngine.js';
@@ -116,19 +116,54 @@ export function useClientInteractiveData() {
   // split. B23-26: rest days come from the plan's
   // training_program.rest_days (the complement of the scheduled days,
   // Saturday-first buttons) — on a rest day no session is shown at all.
-  const sessionDayInfo = useMemo(() => {
+  // B31-P7 (C45): the same sessions/rest-days source feeds the week
+  // session progress (completed of planned sessions), so the counter and
+  // the day labels can never disagree about which days are training days.
+  const weekSessions = useMemo(() => {
     const sessions = selectedWeekData?.sessions
       || clientProgram?.training?.sessions
       || clientProgram?.training_split?.sessions
       || clientProgram?.master_program?.training?.sessions
       || clientProgram?.master_program?.training_split?.sessions
       || [];
-    if (!Array.isArray(sessions) || sessions.length === 0) return null;
     const restDays = clientProgram?.master_program?.training_program?.rest_days
       ?? clientProgram?.training_program?.rest_days
       ?? null;
-    return resolveSessionDayInfo({ sessions, restDays, selectedDay });
-  }, [selectedWeekData, clientProgram, selectedDay]);
+    return { sessions: Array.isArray(sessions) ? sessions : [], restDays };
+  }, [selectedWeekData, clientProgram]);
+
+  const sessionDayInfo = useMemo(() => {
+    if (!Array.isArray(weekSessions.sessions) || weekSessions.sessions.length === 0) return null;
+    return resolveSessionDayInfo({ sessions: weekSessions.sessions, restDays: weekSessions.restDays, selectedDay });
+  }, [weekSessions, selectedDay]);
+
+  // B31-P7 (C45): completed training days this week, from the saved
+  // workout logs (GET /workout-logs/program/:programId). The counter
+  // reads this list — never a fabricated count, never a stale one: it
+  // refetches on mount, on week change, and right after a session save.
+  const [completedSessionDays, setCompletedSessionDays] = useState([]);
+  const refreshCompletedSessions = useCallback(async () => {
+    if (!programId) return false;
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/checkin/workout-logs/program/${programId}?week_number=${currentTrainingWeek}`);
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      if (!data || !Array.isArray(data.completed_day_numbers)) return false;
+      setCompletedSessionDays(data.completed_day_numbers);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [programId, currentTrainingWeek]);
+
+  const sessionProgress = useMemo(() => {
+    if (!Array.isArray(weekSessions.sessions) || weekSessions.sessions.length === 0) return null;
+    return resolveWeekSessionProgress({
+      sessions: weekSessions.sessions,
+      restDays: weekSessions.restDays,
+      completedDayNumbers: completedSessionDays,
+    });
+  }, [weekSessions, completedSessionDays]);
 
   // 4. Offline Sync Queue
   const [offlineQueue, setOfflineQueue] = useState(() => {
@@ -437,6 +472,8 @@ export function useClientInteractiveData() {
     refreshProgram();
     // C46 (batch 29): the check-in history rides the same mount fetch.
     refreshCheckins();
+    // B31-P7 (C45): the session counter rides the same mount fetch.
+    refreshCompletedSessions();
 
     // 3. Pre-fetch and cache Gym Rush Equivalence Catalog for instant offline swaps
     if (typeof navigator === 'undefined' || navigator.onLine !== false) {
@@ -451,7 +488,15 @@ export function useClientInteractiveData() {
     } else {
       setIsOffline(true);
     }
-  }, [clientData?.code, applyProgramData, refreshProgram, refreshCheckins]);
+  }, [clientData?.code, applyProgramData, refreshProgram, refreshCheckins, refreshCompletedSessions]);
+
+  // B31-P7 (C45): the counter follows the viewed training week — a week
+  // switch refetches that week's logged days (and the first program load,
+  // when programId first becomes known, fetches through here too).
+  useEffect(() => {
+    if (!programId) return;
+    refreshCompletedSessions();
+  }, [programId, currentTrainingWeek, refreshCompletedSessions]);
 
   // B26-A (P4): re-check for a newly published plan when the client
   // comes back to the tab and every 60s while it stays open.
@@ -939,10 +984,12 @@ export function useClientInteractiveData() {
       }
       if (data.progression) setProgression(data.progression);
       setSessionLogStatus({ type: 'success', message: 'تم حفظ الجلسة، وأهدافك الجاية اتحدثت.' });
+      // B31-P7 (C45): the saved session counts at once — no reload needed.
+      refreshCompletedSessions();
     } catch {
       setSessionLogStatus({ type: 'error', message: 'تعذر الاتصال بالخادم، لم يتم حفظ التسجيل.' });
     }
-  }, [clientData?.code, workoutSession, sessionLogDraft, programId, currentTrainingWeek, selectedDay, isDeloadActive]);
+  }, [clientData?.code, workoutSession, sessionLogDraft, programId, currentTrainingWeek, selectedDay, isDeloadActive, refreshCompletedSessions]);
 
   return {
     // Client & Program
@@ -983,6 +1030,8 @@ export function useClientInteractiveData() {
     // Workout
     workoutSession: displayedWorkoutSession,
     sessionDayInfo,
+    // B31-P7 (C45): completed of planned sessions this week.
+    sessionProgress,
     setWorkoutSession,
     progression,
     isDeloadActive,

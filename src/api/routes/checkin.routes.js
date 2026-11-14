@@ -7,6 +7,7 @@ import {
   bulkApproveCheckins,
   updateCheckinMeasurements,
   logWorkout,
+  getCompletedWorkoutDays,
   logMeal,
   decideDeload,
   unlockClinicalSafety,
@@ -38,6 +39,10 @@ router.post("/:checkinId/unlock-clinical-safety", requireAuth, unlockClinicalSaf
 // are deleted (zero UI callers). Workout-log writes (POST /workout-logs)
 // and the late-window POST stay wired.
 router.post("/workout-logs", requireAuth, logWorkout);
+// B31-P7 (C45): completed-days read for the session counter. Scoped to
+// one program week, ownership-checked (unlike the deleted P2-C4 endpoint,
+// which had no ownership check at all).
+router.get("/workout-logs/program/:programId", requireAuth, getCompletedWorkoutDays);
 
 // B2-SYNC: meal-completion writes (POST /meal-logs) — the server end of the
 // client offline queue. Mirrors POST /workout-logs (auth, ownership,
