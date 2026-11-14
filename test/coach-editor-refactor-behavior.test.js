@@ -179,7 +179,11 @@ test('CoachEditor Refactor: Behavioral & Architectural Verification Suite', asyn
     const ex2 = { name_en: 'Barbell Squat', target_muscle: 'عضلات الأرجل' };
     const res2 = getExerciseDisplayNames(ex2);
     assert.equal(res2.nameEn, 'Barbell Squat');
-    assert.ok(res2.nameAr.length > 0);
+    // B32-P10: an exercise with no Arabic anywhere has an EMPTY Arabic
+    // line — the old fallback copied the English name into it, which is
+    // what doubled the name in the plan PDF ("MACHINE CHEST PRESS
+    // MACHINE CHEST PRESS"). No fabricated Arabic, ever.
+    assert.equal(res2.nameAr, '');
   });
 
   // 9. Architectural Constraints & Code Reduction Verification
