@@ -2,6 +2,7 @@ import { trainingAgePolicy, trainingAgeForExperience } from "./training-age.js";
 import { buildTrainingEngine } from "../training-engine/index.js";
 import { getExerciseV2ByCode } from "../exercise-catalog-v2/index.js";
 import { getExerciseByCode } from "../exercise-catalog/exercise-catalog.js";
+import { resolveExerciseVideoUrl } from "../exercise-catalog/exercise-video-urls.js";
 import { EXERCISE_CATALOG_V2 } from "../exercise-catalog-v2/exercise-catalog-v2.js";
 
 // The catalog records one piece of equipment per exercise. These are done just as well with any of
@@ -1774,6 +1775,11 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
           name: resolvedNameAr || resolvedNameEn || finalCode,
           name_en: resolvedNameEn,
           name_ar: resolvedNameAr,
+          // B32-P10 (C43): the catalog video link for this exercise. The
+          // engine never attached it, so the plan PDF showed zero video
+          // links for all 20 exercises. Codes with no video in any catalog
+          // resolve to "" — a missing video stays missing, never invented.
+          video_url: ex.video_url || resolveExerciseVideoUrl(finalCode),
           primary_muscle: v2Exercise ? v2Exercise.primary_muscle : null,
           // P1-B9: progression must know this exercise was clinically substituted, so
           // the next-session suggestion does not auto-increase it like a healthy lift

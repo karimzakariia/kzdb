@@ -275,3 +275,16 @@ export function mealMacroCells(meal = {}) {
   };
 }
 
+
+/**
+ * B32-P10 (C43): the PDF video link for an exercise. The engine attaches
+ * the catalog video_url at generation; a stored video_id is enough to
+ * build the watch URL. An exercise with neither has no link — never
+ * invent one.
+ */
+export function resolveExerciseVideoUrl(ex) {
+  if (!ex) return '';
+  if (ex.video_url) return ex.video_url;
+  if (ex.video_id) return `https://www.youtube.com/watch?v=${ex.video_id}`;
+  return '';
+}

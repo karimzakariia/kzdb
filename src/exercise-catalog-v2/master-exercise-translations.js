@@ -607,8 +607,14 @@ export const MASTER_EXERCISE_DICTIONARY = Object.freeze({
 
 /**
  * Resolves verified name_en and name_ar for any exercise code or name.
- * @param {string} code 
- * @returns {{ name_en: string, name_ar: string }}
+ * B32-P10: an unknown code has NO verified Arabic name. The old fallback
+ * returned the English title as name_ar too — which the mesocycle then
+ * stored as the exercise's Arabic name and which shadowed the real Arabic
+ * of the V2 record (MACHINE_CHEST_PRESS was stored and rendered as
+ * "MACHINE CHEST PRESS" twice). A missing Arabic is null, never a copy of
+ * the English title; callers fall through to the V2 record / dictionary.
+ * @param {string} code
+ * @returns {{ name_en: string, name_ar: string | null }}
  */
 export function resolveExerciseNames(code) {
   if (!code) return { name_en: "Unknown Exercise", name_ar: "تمرين عام" };
@@ -625,10 +631,10 @@ export function resolveExerciseNames(code) {
     return MASTER_EXERCISE_DICTIONARY[strippedKey];
   }
 
-  // Clean fallback
+  // Clean fallback — B32-P10: no fabricated Arabic (see the note above).
   const cleanEn = rawStr.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   return {
     name_en: cleanEn,
-    name_ar: cleanEn,
+    name_ar: null,
   };
 }
