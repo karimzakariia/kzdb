@@ -55,7 +55,10 @@ test("the whole path works: the form value reaches the built plan", async () => 
   const { buildMasterEngineV2 } = await import("../src/master-engine-v2/index.js");
   const catalog = JSON.parse(await fs.readFile(new URL("../data/catalogs/core-global-food-batch-v1.json", import.meta.url), "utf8"));
   const ctx = Object.freeze({ system_time: "2026-09-20T08:00:00.000Z", assessmentDate: "2026-09-20" });
-  // The API hands the engine the raw stored answers, exactly like generateDraftFromIntake does.
+  // This test calls the engine directly with the raw stored answers
+  // (the engine adapts them internally). B33: the API no longer does
+  // this — generateDraftFromIntake now hands the engine the ADAPTED
+  // intake, like the published generation paths.
   const program = buildMasterEngineV2({ intake: { ...COMPLETE_INTAKE, focus_muscles: ["arms"] }, evaluationContext: ctx, nutritionFoodCatalog: catalog, options: {} });
   assert.deepEqual(program.training_program.muscle_bias, ["BICEPS", "TRICEPS"]);
 });

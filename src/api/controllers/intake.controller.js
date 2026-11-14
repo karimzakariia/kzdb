@@ -611,9 +611,19 @@ export const generateDraftFromIntake = async (req, res) => {
 
     const catalog = await loadFoodCatalog();
 
+    // B33: the draft is built from the ADAPTED intake, exactly like the
+    // published generation paths (program.controller.js generateProgram /
+    // preview / generateAndSaveProgram all adapt first). The raw answers
+    // carry neck + waist tape measures and bare medical flags the adapter
+    // strips, so feeding them to the engine changed the targets: on the
+    // trial persona the raw draft gave 2533 / 180 / 314 / 62 (Katch-
+    // McArdle, Navy body fat from the raw tape measures) while every other
+    // path (review panel, regeneration, preview) gives 2562 / 202 / 297 /
+    // 63 (Mifflin-St Jeor). The country key is kept on top of the
+    // canonical intake — it only orders local foods first in the swaps
+    // and does not move the targets.
     const rawProgram = buildMasterEngineV2({
-      // The client's country (from the phone number) lists local foods first in the swaps.
-      intake: { ...intakePayload, client_country: resolveCountryFromPhone(submission.user?.phone_number) },
+      intake: { ...canonicalIntake, client_country: resolveCountryFromPhone(submission.user?.phone_number) },
       evaluationContext,
       nutritionFoodCatalog: catalog,
       options: {}
