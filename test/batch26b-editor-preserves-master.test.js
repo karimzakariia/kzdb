@@ -57,7 +57,13 @@ test("B26-B: the editor mapper returns the master v2 objects, so a coach save ca
   }
   // The save still sends the whole editor program object (the passthrough
   // rides inside program_data to update-custom, which stores it wholesale).
-  assert.ok(src.includes("program_data: { ...program, coach_notes: coachNotes }"), "save sends the editor program object as program_data");
+  // B31-P8: the payload spreads the program through
+  // mirrorEditedStepsIntoProgram, which returns the same object when there
+  // is nothing to mirror and otherwise a shallow copy — the master v2
+  // objects still ride through untouched, and a coach's edited flat steps
+  // land in prescription.daily_step_target (the plan's single steps truth)
+  // instead of living only in the editor.
+  assert.ok(src.includes("program_data: { ...mirrorEditedStepsIntoProgram(program), coach_notes: coachNotes }"), "save sends the editor program object as program_data");
   // The sync handlers already preserve the passthrough when it is present.
   assert.ok(src.includes("if (prev.training_program)"), "training sync keeps prev.training_program");
 });
