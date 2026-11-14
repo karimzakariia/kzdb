@@ -90,6 +90,16 @@ export default function Customers() {
 
   useEffect(() => {
     fetchClients();
+    // B30 (C36): the clients list — and the "ينتظر مراجعة متابعة" count
+    // built from it — is fetched once on mount. When the coach comes
+    // back to this tab after a check-in was submitted or approved
+    // elsewhere, refresh it so the count matches the live queue instead
+    // of the stale mount (the retest saw 0 here while the queue was 1).
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchClients();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
   }, []);
 
   // Handle Outside Click for Custom Curved Dropdowns
