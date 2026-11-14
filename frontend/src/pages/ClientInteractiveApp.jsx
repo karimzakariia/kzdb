@@ -84,7 +84,7 @@ export default function ClientInteractiveApp() {
     syncStatus,
     handleTriggerSync,
     workoutSession,
-    sessionDayInfo,
+    sessionDayInfo, sessionProgress,
     setWorkoutSession,
     dailyReadiness,
     handleSetDailyReadiness,
@@ -197,7 +197,7 @@ export default function ClientInteractiveApp() {
                 setCurrentTrainingWeek={setCurrentTrainingWeek}
                 selectedWeekData={selectedWeekData}
                 workoutSession={workoutSession || { exercises: [] }}
-                sessionDayInfo={sessionDayInfo}
+                sessionDayInfo={sessionDayInfo} sessionProgress={sessionProgress}
                 dailyReadiness={dailyReadiness}
                 handleSetDailyReadiness={handleSetDailyReadiness}
                 clientData={clientData}

@@ -40,7 +40,11 @@ export default function WorkoutTab({
   updateLogDraft,
   repeatLastLog,
   submitSessionLog,
-  sessionDayInfo = null
+  sessionDayInfo = null,
+  // B31-P7 (C45): week session progress — completed of planned sessions
+  // this week, from the saved workout logs. Null when there is no plan
+  // to count against; the tab then shows no counter at all.
+  sessionProgress = null
 }) {
   const [showWorkoutGuide, setShowWorkoutGuide] = useState(false);
   const [expandedTechnique, setExpandedTechnique] = useState({});
@@ -73,6 +77,9 @@ export default function WorkoutTab({
         {['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'].map((dayName, idx) => {
           const dayNum = idx + 1;
           const isSelected = selectedDay === dayNum;
+          // B31-P7 (C45): a logged training day carries its check mark —
+          // the day the client actually trained is marked, never guessed.
+          const isCompletedDay = sessionProgress?.completedTrainingDays?.includes(dayNum) === true;
           return (
             <button
               key={dayNum}
@@ -93,11 +100,52 @@ export default function WorkoutTab({
                 textAlign: 'center'
               }}
             >
-              {dayName}
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', justifyContent: 'center' }}>
+                {dayName}
+                {isCompletedDay && (
+                  <Check style={{ width: '11px', height: '11px', color: isSelected ? '#FFFFFF' : '#16A34A' }} />
+                )}
+              </span>
             </button>
           );
         })}
       </div>
+
+      {/* B31-P7 (C45): session-completion counter — completed of planned
+          sessions this week, from the saved workout logs. No plan means no
+          counter; no log means zero completed, never an invented count. */}
+      {sessionProgress && sessionProgress.planned > 0 && (
+        <div style={{
+          background: sessionProgress.completed >= sessionProgress.planned ? '#F0FDF4' : '#FFFFFF',
+          borderRadius: '16px',
+          border: sessionProgress.completed >= sessionProgress.planned ? '1px solid #BBF7D0' : '1px solid #E2E8F0',
+          padding: '12px 14px',
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong style={{ fontSize: '0.82rem', color: sessionProgress.completed >= sessionProgress.planned ? '#166534' : '#0F172A' }}>
+              {sessionProgress.completed >= sessionProgress.planned
+                ? 'أكملت كل جلسات هذا الأسبوع'
+                : `أنجزت ${sessionProgress.completed} من ${sessionProgress.planned} جلسات هذا الأسبوع`}
+            </strong>
+            <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#0284C7', background: '#F0F9FF', border: '1px solid #BAE6FD', padding: '2px 8px', borderRadius: '8px' }}>
+              {sessionProgress.completed}/{sessionProgress.planned}
+            </span>
+          </div>
+          <div style={{ height: '8px', borderRadius: '9999px', background: '#E2E8F0', overflow: 'hidden' }}>
+            <div style={{
+              height: '100%',
+              width: `${Math.round((sessionProgress.completed / sessionProgress.planned) * 100)}%`,
+              borderRadius: '9999px',
+              background: sessionProgress.completed >= sessionProgress.planned ? '#16A34A' : '#0284C7',
+              transition: 'width 0.2s ease'
+            }} />
+          </div>
+        </div>
+      )}
 
       {/* Mesocycle Weeks Selector (دورة الميزوسايكل الفسيولوجية) */}
       {trainingWeeks.length > 0 && (

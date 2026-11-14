@@ -38,7 +38,14 @@ test('P2-C4: previously wired tools stay wired', () => {
 test('P2-C4: unwired APIs are deleted, not left half-dead', () => {
   assert.ok(!server.includes('/api/v1/engines/coach/capacity'), 'cockpit capacity route gone');
   assert.ok(!server.includes('/api/v1/engines/coach/triage'), 'cockpit triage route gone');
-  assert.ok(!routes.includes('router.get("/workout-logs'), 'workout-logs GET route gone');
+  // The old bare list endpoint stays deleted: it returned every log with
+  // no ownership check (C18 hole) and no UI caller. B31-P7 (C45) added a
+  // DIFFERENT, program-scoped GET — it is wired (the client hook fetches
+  // it) and ownership-checked (other clients get 403) — so the assertion
+  // below pins the exact old route (closing quote) and lets the scoped
+  // route live.
+  assert.ok(!routes.includes('router.get("/workout-logs"'), 'bare workout-logs GET route gone');
+  assert.ok(routes.includes('router.get("/workout-logs/program/:programId"'), 'scoped completed-days GET route present');
   assert.ok(!routes.includes('router.get("/schedule'), 'schedule GET routes gone');
   assert.ok(!exists('src/execution-engines/checkin-approval-whatsapp.js'), 'dead server whatsapp engine gone');
   assert.ok(!exists('test/checkin-approval-whatsapp.test.js'), 'its pinning test gone');

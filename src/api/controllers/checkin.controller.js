@@ -2365,6 +2365,54 @@ export async function logMeal(req, res) {
 }
 
 /**
+ * Completed workout days for one program week (B31-P7 / C45).
+ * The client app saves a workout log per session (POST /workout-logs)
+ * but the read endpoint was deleted in P2-C4, so no screen could show
+ * how many of the week's planned sessions are done. This returns only
+ * the distinct logged day numbers (1 Sat … 7 Fri) for the program week
+ * — the counter needs days, not exercise rows. Ownership is enforced
+ * (the deleted endpoint's C18 hole is not reintroduced): the owner
+ * reads their own logs, a coach/admin may read any client's.
+ */
+export async function getCompletedWorkoutDays(req, res) {
+  try {
+    const programId = Number(req.params.programId);
+    if (!Number.isInteger(programId) || programId <= 0) {
+      return res.status(404).json({ success: false, error: "Program not found" });
+    }
+    const program = await Program.findByPk(programId);
+    if (!program) {
+      return res.status(404).json({ success: false, error: "Program not found" });
+    }
+    if (req.user && req.user.id !== program.user_id) {
+      const requester = await User.findByPk(req.user.id);
+      const isCoach = requester && (requester.role === "COACH" || requester.role === "ADMIN");
+      if (!isCoach) {
+        return res.status(403).json({ success: false, error: "غير مصرح لك بعرض سجلات تمارين متدرب آخر" });
+      }
+    }
+    const weekNumber = Number(req.query.week_number);
+    const week = Number.isInteger(weekNumber) && weekNumber >= 1 ? weekNumber : 1;
+    const logs = await WorkoutLog.findAll({
+      where: { program_id: programId, user_id: program.user_id, week_number: week },
+      attributes: ["day_number"],
+    });
+    const completedDayNumbers = [...new Set(
+      logs.map((l) => Number(l.day_number)).filter((n) => Number.isInteger(n) && n >= 1 && n <= 7)
+    )].sort((a, b) => a - b);
+    return res.status(200).json({
+      success: true,
+      program_id: programId,
+      week_number: week,
+      completed_day_numbers: completedDayNumbers,
+      completed_count: completedDayNumbers.length,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: error.message });
+  }
+}
+
+/**
  * Get Workout Logs for a Program (For smart pre-fill)
  */
 // P2-C4: getWorkoutLogs (GET /workout-logs/program/:programId) and

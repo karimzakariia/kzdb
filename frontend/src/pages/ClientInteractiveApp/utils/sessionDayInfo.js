@@ -96,6 +96,37 @@ export function deriveRestDays({ sessions, restDays }) {
   return ALL_WEEKDAYS_MONDAY_FIRST.filter((day) => !scheduled.has(day));
 }
 
+// B31-P7 (C45): week session progress — how many of this week's planned
+// sessions are done. `completedDayNumbers` are the distinct client day
+// numbers (1 Sat … 7 Fri) with a saved workout log for this program week.
+// Only logged TRAINING days count: a log on a rest day never inflates the
+// counter (the day map decides what is a training day), and the count
+// never exceeds the planned sessions (a repeated session logged on an
+// extra day is still one session of the split). No log means no completion
+// — an unknown day is never invented as done.
+export function resolveWeekSessionProgress({ sessions, restDays, completedDayNumbers }) {
+  const list = Array.isArray(sessions) ? sessions : [];
+  const planned = list.length;
+  const logged = new Set(
+    (Array.isArray(completedDayNumbers) ? completedDayNumbers : [])
+      .map((n) => Number(n))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 7)
+  );
+  const completedTrainingDays = [];
+  for (let day = 1; day <= 7; day++) {
+    if (!logged.has(day)) continue;
+    const info = resolveSessionDayInfo({ sessions: list, restDays, selectedDay: day });
+    if (!info.isRestDay && info.sessionIndex !== null && info.sessionIndex !== undefined) {
+      completedTrainingDays.push(day);
+    }
+  }
+  return {
+    planned,
+    completed: Math.min(completedTrainingDays.length, planned),
+    completedTrainingDays,
+  };
+}
+
 export function resolveSessionDayInfo({ sessions, restDays, selectedDay }) {
   const list = Array.isArray(sessions) ? sessions : [];
   const sessionCount = list.length;
