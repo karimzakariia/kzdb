@@ -2627,6 +2627,12 @@ export const getActiveProgramByUserId = async (req, res) => {
         servedBlock.neck_cm,
         servedCircumferences.neck_cm,
       ),
+      // B31 (C41): the coach's client-app preview needs the real
+      // subscription dates to replace its demo dates row. The user row
+      // stores them, but the limited-attribute include above never
+      // carries them — read them from the full user row instead.
+      subscription_start_date: user.subscription_start_date || null,
+      subscription_end_date: user.subscription_end_date || null,
     };
 
     return res.status(200).json({
