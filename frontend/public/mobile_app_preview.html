@@ -1301,6 +1301,10 @@
     <!-- Right: Phone Device Frame -->
     <section class="lg:col-span-8 flex justify-center pb-8">
       <div id="device-shell" class="w-[390px] h-[844px] bg-[#F2F2F7] border-[8px] border-[#0F172A] rounded-[52px] phone-shell-shadow relative flex flex-col overflow-hidden ring-4 ring-slate-200 transition-all duration-300">
+        <!-- C41 (Batch 31): shown only when a real client was requested (?code=)
+             but the real data could not be loaded — the demo data below it is
+             a design mock, never the client's data. Hidden by default. -->
+        <div id="c41-real-preview-warning" style="display: none; background: #FEF3C7; color: #92400E; font-size: 12px; font-weight: 700; text-align: center; padding: 8px 12px; flex-shrink: 0;">تعذّر تحميل بيانات العميل — المعروض بيانات تجريبية للتصميم فقط</div>
         
         <!-- Status Bar & Dynamic Island (Exact Match to User Reference) -->
         <div class="h-11 w-full bg-[#F2F2F7] flex items-center justify-between px-6 z-20 shrink-0 select-none pt-1">
@@ -2904,7 +2908,7 @@
                 </div>
               </section>
 
-              <!-- 2. Clean Apple Health Weight Trend Sparkline (Real historical data: 86.0 -> 83.8 -> 83.0 -> 82.5) -->
+              <!-- 2. Clean Apple Health Weight Trend Sparkline -->
               <section class="apple-fitness-card p-4 space-y-2.5">
                 <div class="flex items-center justify-between">
                   <div>
@@ -7644,6 +7648,10 @@
       });
     });
   </script>
+
+  <!-- C41 (Batch 31): loads the real client's program when ?code= is present
+       and replaces the demo identity/targets with the real client's data. -->
+  <script src="/c41-real-preview.js"></script>
 
 </body>
 </html>
