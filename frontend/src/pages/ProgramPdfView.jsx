@@ -214,7 +214,7 @@ function sanitizeGoalLabel(goal) {
   return str.replace(/\s*\(.*?\)\s*/g, ' ').trim() || 'خسارة دهون وتنشيف عضلي متقدم';
 }
 
-import { resolveExerciseMuscleName, resolveExerciseAlternative, resolveSplitLabel, resolveWeekRir, mealMacroCells } from '../utils/pdfPlanResolvers';
+import { resolveExerciseMuscleName, resolveExerciseAlternative, resolveExerciseVideoUrl, resolveSplitLabel, resolveWeekRir, mealMacroCells } from '../utils/pdfPlanResolvers';
 
 export default function ProgramPdfView() {
   const [loading, setLoading] = useState(true);
@@ -873,6 +873,13 @@ export default function ProgramPdfView() {
                   <tbody>
                     {session.exercises?.map((ex, eIdx) => {
                       const exNames = getExerciseDisplayNames(ex);
+                      // B32-P10: the catalog video link ("" when the exercise
+                      // has none — never invented). Computed once for both
+                      // row variants below.
+                      const videoUrl = resolveExerciseVideoUrl(ex);
+                      // B32-P10: the Arabic line renders only when it is a
+                      // real, different Arabic name — never a repeat of the
+                      // English name and never an empty line.
                       // B4: a held slot is a named "coach to fill" row, never a
                       // blank row with invented defaults — the `|| 3` / `|| '8 - 10'`
                       // fallbacks below would otherwise fake a dose for a slot
@@ -884,9 +891,16 @@ export default function ProgramPdfView() {
                               <strong style={{ display: 'block', fontSize: '7.8pt', fontWeight: '800', color: '#92400E', direction: 'ltr', textAlign: 'right' }}>
                                 {exNames.nameEn}
                               </strong>
-                              <span style={{ fontSize: '6.8pt', color: '#92400E', display: 'block', marginTop: '1px' }}>
-                                {exNames.nameAr}
-                              </span>
+                              {exNames.nameAr && exNames.nameAr !== exNames.nameEn && (
+                                <span style={{ fontSize: '6.8pt', color: '#92400E', display: 'block', marginTop: '1px' }}>
+                                  {exNames.nameAr}
+                                </span>
+                              )}
+                              {videoUrl && (
+                                <a href={videoUrl} target="_blank" rel="noreferrer" style={{ fontSize: '6.8pt', color: '#0284C7', display: 'block', marginTop: '2px', fontWeight: '700' }}>
+                                  فيديو التكنيك
+                                </a>
+                              )}
                               <span style={{ fontSize: '6.5pt', color: '#78716C', display: 'block', marginTop: '1px' }}>
                                 {ex.held_note_ar || ex.coach_action_ar || 'لازم المدرب يملاها قبل التسليم.'}
                               </span>
@@ -915,9 +929,16 @@ export default function ProgramPdfView() {
                             <strong style={{ display: 'block', fontSize: '7.8pt', fontWeight: '800', color: '#0F172A', direction: 'ltr', textAlign: 'right' }}>
                               {exNames.nameEn}
                             </strong>
-                            <span style={{ fontSize: '6.8pt', color: '#475569', display: 'block', marginTop: '1px' }}>
-                              {exNames.nameAr}
-                            </span>
+                            {exNames.nameAr && exNames.nameAr !== exNames.nameEn && (
+                              <span style={{ fontSize: '6.8pt', color: '#475569', display: 'block', marginTop: '1px' }}>
+                                {exNames.nameAr}
+                              </span>
+                            )}
+                            {videoUrl && (
+                              <a href={videoUrl} target="_blank" rel="noreferrer" style={{ fontSize: '6.8pt', color: '#0284C7', display: 'block', marginTop: '2px', fontWeight: '700' }}>
+                                فيديو التكنيك
+                              </a>
+                            )}
                             {altExercise && (
                               <div style={{ fontSize: '6.2pt', color: '#0369A1', marginTop: '2px', background: '#F0F9FF', border: '0.5pt solid #BAE6FD', borderRadius: '4px', padding: '1px 5px', display: 'inline-block' }}>
                                 <span style={{ fontWeight: '800' }}>بديل زحمة الجيم: </span>

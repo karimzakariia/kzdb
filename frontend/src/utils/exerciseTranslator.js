@@ -671,9 +671,12 @@ export function resolveExerciseNames(code) {
   }
 
   const cleanEn = formatCodeToEnglishTitle(rawStr);
+  // B32-P10: an unknown code has no verified Arabic name — never fabricate
+  // one by copying the English title (that is what doubled the name in the
+  // plan PDF: "MACHINE CHEST PRESS MACHINE CHEST PRESS").
   return {
     name_en: cleanEn,
-    name_ar: cleanEn,
+    name_ar: '',
   };
 }
 
@@ -717,12 +720,17 @@ export function getExerciseDisplayNames(ex) {
     }
   }
 
-  // 3. Dictionary lookup by code/id
+  // 3. Dictionary lookup by code/id — the dictionary is the verified
+  // source. B32-P10: a stored "Arabic" name with no Arabic letters in it
+  // is not Arabic at all (the engine used to store the English code title
+  // in all three name fields, e.g. "MACHINE CHEST PRESS" — which the PDF
+  // then rendered twice). The dictionary Arabic wins over such a value, and
+  // the dictionary English wins over an all-caps code title.
   const normKey = String(code).toUpperCase().trim().replace(/[-\s]+/g, '_');
   if (normKey && MASTER_EXERCISE_DICTIONARY[normKey]) {
     const dictEntry = MASTER_EXERCISE_DICTIONARY[normKey];
-    if (!rawEn) rawEn = dictEntry.name_en;
-    if (!rawAr) rawAr = dictEntry.name_ar;
+    if (!rawEn || (rawEn === rawEn.toUpperCase() && /[A-Z]/.test(rawEn))) rawEn = dictEntry.name_en;
+    if (!rawAr || !/[\u0600-\u06FF]/.test(rawAr)) rawAr = dictEntry.name_ar;
   }
 
   // 4. Fallback from code formatted
@@ -730,9 +738,11 @@ export function getExerciseDisplayNames(ex) {
     rawEn = formatCodeToEnglishTitle(code);
   }
 
-  // 5. Ultimate Fallbacks
+  // 5. Ultimate Fallbacks — B32-P10: never copy the English name into the
+  // Arabic line; an unknown Arabic stays empty so no renderer shows the
+  // same name twice.
   if (!rawEn) rawEn = rawAr || 'Exercise';
-  if (!rawAr) rawAr = rawEn;
+  if (!rawAr) rawAr = '';
 
   return {
     nameEn: rawEn,
