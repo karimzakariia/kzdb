@@ -78,7 +78,9 @@ test('women never get a target under 1200 kcal, men under 1500 kcal (unless main
 test('adaptation engine applies the observed target, keeps protein and prefers carbs for the change', () => {
   const program = { client: { gender: 'male', weight_kg: 90 }, nutrition_program: { macro_targets: { calories_kcal: 2600, protein_g: 180, carbohydrate_g: 280, fat_g: 70 } } };
   const analysis = {
-    ...evaluateCheckin({ weight_kg: 90, previous_weight_kg: 90, nutrition_adherence_percent: 95, occupation_type: 'ACTIVE_JOB', sleep_stress_composite: 4, primary_goal: 'FAT_LOSS' }),
+    // On-track client (losing steadily): a flat week here would be a PLATEAU_DETECTED verdict,
+    // which since the 2026-11-21 precedence fix takes the plateau branch, not the retune.
+    ...evaluateCheckin({ weight_kg: 89, previous_weight_kg: 90, nutrition_adherence_percent: 95, occupation_type: 'ACTIVE_JOB', sleep_stress_composite: 4, primary_goal: 'FAT_LOSS' }),
     adaptive_tdee: estimateAdaptiveTdee({ weeks: losingWeeks(4, 0).map((w) => ({ ...w, planned_target_kcal: 2600 })), formula_tdee_kcal: 2500, current_target_kcal: 2600, primary_goal: 'FAT_LOSS' }),
   };
   const adapted = buildAdaptedPlan({ currentMasterProgram: program, checkinAnalysis: analysis });

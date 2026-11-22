@@ -58,13 +58,16 @@ function firstFinite(values) {
 // false plateau, desk-job NEAT lock, fatigue refeed) and recomposition success keep their own rules.
 // Rapid loss is not one of them: the measured burn aims at the goal's deficit and could cut the
 // calories of a client already losing more than 1.5% a week, so rapid loss keeps its +150 rule.
+// Plateau and gain-stall verdicts are not retune statuses either: they carry their own prescribed
+// actions in the branches below (plateau cut / stall surplus). When the retune claimed them, a client
+// eating near plan recomputed to ~current calories, so the analysis engine's suggested cut/surplus
+// was silently dropped every week after the calibration weeks — verified in the 26-week follow-up
+// simulation (17 plateau verdicts and 6 gain-stall verdicts produced no calorie action). The retune
+// therefore serves only the on-track recalibration it was measured for.
 const MAX_KCAL_PER_KG = 55;
 
 const OBSERVED_TDEE_STATUSES = new Set([
   CheckinAnalysisStatus.ON_TRACK,
-  CheckinAnalysisStatus.PLATEAU_DETECTED,
-  CheckinAnalysisStatus.TRUE_PLATEAU,
-  CheckinAnalysisStatus.GAIN_STALL,
 ]);
 
 export function alignMacrosWithCalories(targetCalories, proteinG, carbsG, fatG, constraints = {}) {

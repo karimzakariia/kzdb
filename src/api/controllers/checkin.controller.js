@@ -44,11 +44,14 @@ const nullableNumber = (v) => (v == null || v === '' || !Number.isFinite(Number(
  * Submit weekly check-in
  */
 // Same statuses the adaptation engine lets the measured TDEE retune (see OBSERVED_TDEE_STATUSES).
+// Plateau and gain-stall verdicts are excluded on purpose: overwriting their suggested delta
+// with the retune's delta here (and claiming them in the retune branch there) silently dropped
+// the analysis engine's prescribed cut/surplus whenever the estimate was ready — the client ate
+// near plan, the retune recomputed ~current calories, and no action ever landed after the
+// calibration weeks (26-week simulation, 2026-11-21). The estimate itself is still computed and
+// stored on every check-in for the coach to see.
 const ADAPTIVE_TDEE_STATUSES = new Set([
   CheckinAnalysisStatus.ON_TRACK,
-  CheckinAnalysisStatus.PLATEAU_DETECTED,
-  CheckinAnalysisStatus.TRUE_PLATEAU,
-  CheckinAnalysisStatus.GAIN_STALL,
 ]);
 
 /**
