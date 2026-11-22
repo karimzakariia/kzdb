@@ -82,7 +82,25 @@ export function evaluateIntake(input, context) {
   cardio.decision.reasons = normalizeList(cardio.decision.reasons);
   mobility.decision.reasons = normalizeList(mobility.decision.reasons);
 
-  const planStatus = selectPlanStatus(combined.statusCandidates);
+  let planStatus = selectPlanStatus(combined.statusCandidates);
+  // B34-G: a trusted server-side medical-review confirmation (the coach
+  // recorded that the treating team's review happened) lifts a
+  // MEDICAL_REVIEW_REQUIRED decision to COACH_REVIEW_REQUIRED — servable
+  // with review — so a full plan can be built for the client at publish
+  // time. The review flags stay on the decision: the coach still sees
+  // every one of them. Two guards: the confirmation only ever arrives
+  // via the server-built evaluation context (never from client input),
+  // and it never lifts a decision that carries a BLOCKED candidate —
+  // BLOCKED (priority 2) hides under MEDICAL (priority 3) in the merged
+  // status, so a confirmed evaluation with a blocked candidate surfaces
+  // as BLOCKED, never as servable.
+  if (context?.medical_review_confirmed === true) {
+    if (combined.statusCandidates.some((candidate) => candidate.status === PlanStatus.BLOCKED)) {
+      planStatus = PlanStatus.BLOCKED;
+    } else if (planStatus === PlanStatus.MEDICAL_REVIEW_REQUIRED) {
+      planStatus = PlanStatus.COACH_REVIEW_REQUIRED;
+    }
+  }
   // A READY result has no hidden review flags. This invariant guards future rules.
   if (planStatus === PlanStatus.READY_FOR_DRAFT && combined.reviewFlags.length > 0) {
     throw new Error("Decision invariant violated: READY_FOR_DRAFT cannot contain review flags.");

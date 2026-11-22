@@ -572,6 +572,76 @@ export const verifyIntakePayment = async (req, res) => {
   }
 };
 
+// B34-G: the one draft build, shared by generateDraftFromIntake and by
+// the publish-time rebuild in approveAndPublishIntake. A plan built for a
+// medical-review client without a confirmation is a withheld stub (no
+// meals, no training — by design, see the engine's H4 strip). When the
+// coach's medical-review confirmation is on record, the same build runs
+// with the confirmed-review context and produces the full plan.
+async function buildDraftMasterProgram({ intakePayload, phoneNumber, medicalReviewConfirmed = false }) {
+  const evaluationContext = Object.freeze({
+    system_time: new Date().toISOString(),
+    assessmentDate: new Date().toISOString().split("T")[0],
+    ...(medicalReviewConfirmed ? { medical_review_confirmed: true } : {})
+  });
+
+  const canonicalIntake = adaptIntakePayloadToCanonicalEngine(intakePayload);
+  const intakeDecision = evaluateIntake(canonicalIntake, evaluationContext);
+
+  const catalog = await loadFoodCatalog();
+
+  // B33: the draft is built from the ADAPTED intake, exactly like the
+  // published generation paths (program.controller.js generateProgram /
+  // preview / generateAndSaveProgram all adapt first). The raw answers
+  // carry neck + waist tape measures and bare medical flags the adapter
+  // strips, so feeding them to the engine changed the targets: on the
+  // trial persona the raw draft gave 2533 / 180 / 314 / 62 (Katch-
+  // McArdle, Navy body fat from the raw tape measures) while every other
+  // path (review panel, regeneration, preview) gives 2562 / 202 / 297 /
+  // 63 (Mifflin-St Jeor). The country key is kept on top of the
+  // canonical intake — it only orders local foods first in the swaps
+  // and does not move the targets.
+  // The engine returns frozen stage objects; the saved program is a JSON
+  // document every later step mutates (cycle stamps, target syncs), so
+  // the build is cloned into a plain object here, once.
+  const rawProgram = JSON.parse(JSON.stringify(buildMasterEngineV2({
+    intake: { ...canonicalIntake, client_country: resolveCountryFromPhone(phoneNumber) },
+    evaluationContext,
+    nutritionFoodCatalog: catalog,
+    options: {}
+  })));
+
+  let rawCalories = rawProgram.nutrition_program?.macro_targets?.calories_kcal || 2000;
+  let rawProtein = rawProgram.nutrition_program?.macro_targets?.protein_g || 150;
+  let rawCarbs = rawProgram.nutrition_program?.macro_targets?.carbohydrate_g || 150;
+  let rawFats = rawProgram.nutrition_program?.macro_targets?.fat_g || 50;
+
+  // Failsafe Bounds
+  rawCalories = Math.max(1200, Math.min(rawCalories, 5000));
+  rawProtein = Math.max(50, Math.min(rawProtein, 300));
+  rawFats = Math.max(30, Math.min(rawFats, 150));
+  rawCarbs = Math.max(20, Math.min(rawCarbs, 600));
+
+  const masterProgram = {
+    ...rawProgram,
+    ai_rationale: generateAiRationaleAudit(intakePayload, rawProgram),
+    nutrition: {
+      targets: {
+        calories: rawCalories,
+        protein: rawProtein,
+        carbs: rawCarbs,
+        fats: rawFats
+      },
+      meals: rawProgram.nutrition_program?.culinary_meals || []
+    },
+    training: {
+      weeks: rawProgram.training_program?.weeks || [],
+      sessions: rawProgram.training_program?.weeks?.[0]?.sessions || []
+    }
+  };
+  return { masterProgram, intakeDecision };
+}
+
 // 5. Coach triggers AI generation of program draft with Explainable AI Rationale
 export const generateDraftFromIntake = async (req, res) => {
   try {
@@ -589,10 +659,6 @@ export const generateDraftFromIntake = async (req, res) => {
     if (intakePayload && intakePayload._isEncrypted) {
       intakePayload = decryptMedicalData(intakePayload.data);
     }
-    const evaluationContext = Object.freeze({
-      system_time: new Date().toISOString(),
-      assessmentDate: new Date().toISOString().split("T")[0]
-    });
 
     // Pregnancy and kidney disease are followed by the client's own doctor: no plan is built.
     const scope = assessServiceScope(intakePayload);
@@ -600,63 +666,16 @@ export const generateDraftFromIntake = async (req, res) => {
       return res.status(422).json(outsideScopeResponse(scope));
     }
 
-    const canonicalIntake = adaptIntakePayloadToCanonicalEngine(intakePayload);
-    const intakeDecision = evaluateIntake(canonicalIntake, evaluationContext);
+    const { masterProgram, intakeDecision } = await buildDraftMasterProgram({
+      intakePayload,
+      phoneNumber: submission.user?.phone_number
+    });
     if (intakeDecision.plan_status === "BLOCKED") {
       return res.status(400).json({
         error: "الاستمارة تحتاج مراجعة طبية خاصة لوجود موانع حرجة",
         reasons: intakeDecision.decision_reasons
       });
     }
-
-    const catalog = await loadFoodCatalog();
-
-    // B33: the draft is built from the ADAPTED intake, exactly like the
-    // published generation paths (program.controller.js generateProgram /
-    // preview / generateAndSaveProgram all adapt first). The raw answers
-    // carry neck + waist tape measures and bare medical flags the adapter
-    // strips, so feeding them to the engine changed the targets: on the
-    // trial persona the raw draft gave 2533 / 180 / 314 / 62 (Katch-
-    // McArdle, Navy body fat from the raw tape measures) while every other
-    // path (review panel, regeneration, preview) gives 2562 / 202 / 297 /
-    // 63 (Mifflin-St Jeor). The country key is kept on top of the
-    // canonical intake — it only orders local foods first in the swaps
-    // and does not move the targets.
-    const rawProgram = buildMasterEngineV2({
-      intake: { ...canonicalIntake, client_country: resolveCountryFromPhone(submission.user?.phone_number) },
-      evaluationContext,
-      nutritionFoodCatalog: catalog,
-      options: {}
-    });
-
-    let rawCalories = rawProgram.nutrition_program?.macro_targets?.calories_kcal || 2000;
-    let rawProtein = rawProgram.nutrition_program?.macro_targets?.protein_g || 150;
-    let rawCarbs = rawProgram.nutrition_program?.macro_targets?.carbohydrate_g || 150;
-    let rawFats = rawProgram.nutrition_program?.macro_targets?.fat_g || 50;
-
-    // Failsafe Bounds
-    rawCalories = Math.max(1200, Math.min(rawCalories, 5000));
-    rawProtein = Math.max(50, Math.min(rawProtein, 300));
-    rawFats = Math.max(30, Math.min(rawFats, 150));
-    rawCarbs = Math.max(20, Math.min(rawCarbs, 600));
-
-    const masterProgram = {
-      ...rawProgram,
-      ai_rationale: generateAiRationaleAudit(intakePayload, rawProgram),
-      nutrition: {
-        targets: {
-          calories: rawCalories,
-          protein: rawProtein,
-          carbs: rawCarbs,
-          fats: rawFats
-        },
-        meals: rawProgram.nutrition_program?.culinary_meals || []
-      },
-      training: {
-        weeks: rawProgram.training_program?.weeks || [],
-        sessions: rawProgram.training_program?.weeks?.[0]?.sessions || []
-      }
-    };
 
     // Save as DRAFT program — B9-2 (B8-1 residual): route through the shared
     // createProgramRow helper so the version is max(existing versions for
@@ -749,6 +768,47 @@ export const approveAndPublishIntake = async (req, res) => {
           : "هذه الخطة تحمل ملاحظات مراجعة يجب تأكيدها قبل النشر. راجع الملاحظات المرفقة ثم أكد المراجعة لنشر الخطة.",
         reasons: medicalReview.reasons,
       });
+    }
+
+    // B34-G: the draft of a medical-review client is a withheld stub (no
+    // meals, no training) by design. Publishing the stub would serve the
+    // client an empty plan, so once the coach's confirmation has passed
+    // the gate above, rebuild the full plan from the intake with the
+    // confirmed-review context and publish THAT. A confirmed evaluation
+    // that still carries a blocked candidate (it hides under the medical
+    // status) refuses here too — a confirmation never unblocks a refused
+    // intake.
+    if (program.program_data?.nutrition_program?.withheld === true) {
+      if (req.body?.medical_review_confirmed !== true) {
+        return res.status(409).json({
+          code: MEDICAL_REVIEW_CONFIRMATION_REQUIRED,
+          error: "هذه الخطة محجوبة لمراجعة طبية؛ أكّد المراجعة الطبية أولاً حتى تُبنى الخطة الكاملة وتُنشر.",
+          reasons: medicalReview.reasons,
+        });
+      }
+      const { masterProgram: rebuiltProgram, intakeDecision: confirmedDecision } =
+        await buildDraftMasterProgram({
+          intakePayload: scopeAnswers,
+          phoneNumber: submission.user?.phone_number,
+          medicalReviewConfirmed: true
+        });
+      if (confirmedDecision.plan_status === "BLOCKED") {
+        return res.status(409).json({
+          code: PLAN_BLOCKED,
+          error: "الاستمارة مرفوضة ويجب استكمالها أولاً، فلا يمكن نشر الخطة.",
+          reasons: confirmedDecision.decision_reasons,
+        });
+      }
+      program.program_data = {
+        ...rebuiltProgram,
+        medical_review_confirmation: {
+          confirmed: true,
+          confirmed_by_user_id: req.user?.id ?? null,
+          confirmed_at: new Date().toISOString(),
+          reasons: medicalReview.reasons,
+        },
+      };
+      program.changed('program_data', true);
     }
 
     if (program.status !== "ACTIVE") {

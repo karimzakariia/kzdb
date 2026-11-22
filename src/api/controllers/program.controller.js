@@ -3083,7 +3083,7 @@ export const updateCustomProgram = async (req, res) => {
       return res.status(403).json({ error: "تعديل البرنامج متاح للكوتش فقط" });
     }
     const { user_id, client_code, program_data: rawProgramData, master_program, coach_notes, is_published, publish } = req.body;
-    const program_data = rawProgramData ?? master_program;
+    let program_data = rawProgramData ?? master_program;
     const hasPublishAction = Boolean(is_published || publish);
     if (!program_data && coach_notes === undefined && !hasPublishAction) {
       return res.status(400).json({ error: "program_data or master_program is required" });
@@ -3185,6 +3185,87 @@ export const updateCustomProgram = async (req, res) => {
     }
     if (medicalReviewConfirmation && program_data && typeof program_data === "object") {
       program_data.medical_review_confirmation = medicalReviewConfirmation;
+    }
+
+    // B34-G: the editor can only ever load a withheld stub for a
+    // medical-review client (the engine strips meals and training until
+    // the review is confirmed). Publishing that stub would serve the
+    // client an empty plan, so on a confirmed publish the full plan is
+    // rebuilt here from the client's latest intake with the
+    // confirmed-review context, and the rebuilt plan is what saves. The
+    // coach's notes survive; the confirmation stamp is re-applied to the
+    // rebuilt plan below. A confirmed evaluation that still carries a
+    // blocked candidate refuses — a confirmation never unblocks a
+    // refused intake.
+    if (shouldPublish && program_data?.nutrition_program?.withheld === true) {
+      if (!medicalReviewConfirmation) {
+        return res.status(409).json({
+          code: MEDICAL_REVIEW_CONFIRMATION_REQUIRED,
+          error: "هذه الخطة محجوبة لمراجعة طبية؛ أكّد المراجعة الطبية أولاً حتى تُبنى الخطة الكاملة وتُنشر.",
+          reasons: [],
+        });
+      }
+      let rebuildAnswers;
+      try {
+        rebuildAnswers = await loadLatestIntakeAnswers(user.id);
+      } catch (err) {
+        console.error("updateCustomProgram rebuild intake load error:", err);
+        return res.status(500).json({ error: "فشل قراءة الاستمارة؛ لم يتم النشر." });
+      }
+      if (!rebuildAnswers) {
+        return res.status(409).json({
+          code: "INTAKE_REQUIRED",
+          error: "لا توجد استمارة مكتملة لهذا المتدرب؛ لا يمكن النشر من غير الملف الصحي.",
+        });
+      }
+      const rebuildContext = Object.freeze({
+        system_time: new Date().toISOString(),
+        assessmentDate: new Date().toISOString().split("T")[0],
+        medical_review_confirmed: true,
+      });
+      const rebuildCanonical = adaptIntakePayloadToCanonicalEngine(rebuildAnswers);
+      const confirmedDecision = evaluateIntake(rebuildCanonical, rebuildContext);
+      if (confirmedDecision.plan_status === "BLOCKED") {
+        return res.status(409).json({
+          code: PLAN_BLOCKED,
+          error: "الاستمارة مرفوضة ويجب استكمالها أولاً، فلا يمكن نشر الخطة.",
+          reasons: confirmedDecision.decision_reasons,
+        });
+      }
+      const catalog = await loadFoodCatalog();
+      // The engine returns frozen stage objects; the save path mutates
+      // the program (target syncs, cycle stamps), so the build is cloned
+      // into a plain JSON object, exactly as it will be stored.
+      const rebuiltProgram = JSON.parse(JSON.stringify(buildMasterEngineV2({
+        intake: { ...rebuildCanonical, client_country: resolveCountryFromPhone(user.phone_number) },
+        evaluationContext: rebuildContext,
+        nutritionFoodCatalog: catalog,
+        options: {},
+      })));
+      // The legacy display wrapper takes the draft build's failsafe
+      // bounds, same as generateDraftFromIntake applies.
+      const wrapperCalories = Math.max(1200, Math.min(rebuiltProgram.nutrition_program?.macro_targets?.calories_kcal || 2000, 5000));
+      const wrapperProtein = Math.max(50, Math.min(rebuiltProgram.nutrition_program?.macro_targets?.protein_g || 150, 300));
+      const wrapperCarbs = Math.max(20, Math.min(rebuiltProgram.nutrition_program?.macro_targets?.carbohydrate_g || 150, 600));
+      const wrapperFats = Math.max(30, Math.min(rebuiltProgram.nutrition_program?.macro_targets?.fat_g || 50, 150));
+      program_data = {
+        ...rebuiltProgram,
+        nutrition: {
+          targets: {
+            calories: wrapperCalories,
+            protein: wrapperProtein,
+            carbs: wrapperCarbs,
+            fats: wrapperFats,
+          },
+          meals: rebuiltProgram.nutrition_program?.culinary_meals || [],
+        },
+        training: {
+          weeks: rebuiltProgram.training_program?.weeks || [],
+          sessions: rebuiltProgram.training_program?.weeks?.[0]?.sessions || [],
+        },
+        ...(program_data.coach_notes !== undefined ? { coach_notes: program_data.coach_notes } : {}),
+        medical_review_confirmation: medicalReviewConfirmation,
+      };
     }
 
     // B26-A (P1): repair the client block from the plan's own profile
