@@ -237,6 +237,14 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
   if (rawExp !== undefined && rawExp !== null && String(rawExp).trim() !== '') {
     const exp = String(rawExp).trim().toUpperCase();
     const VALID_EXPERIENCE_MAP = {
+      // B34-I: NEVER_TRAINED is a canonical TrainingExperience (the
+      // training-age module maps the form's "never" to it, and the
+      // decision rules branch on it). The adapter resolves it on the
+      // first pass and every engine build re-adapts the canonical
+      // intake, so rejecting it here made the second pass throw and a
+      // first-time lifter's generation failed with a 400.
+      NEVER_TRAINED: 'NEVER_TRAINED',
+      NEVER: 'NEVER_TRAINED',
       BEGINNER: 'BEGINNER',
       NOVICE: 'BEGINNER',
       'مبتدئ': 'BEGINNER',
@@ -256,8 +264,8 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       canonicalExp = VALID_EXPERIENCE_MAP[exp];
     } else {
       throw new IntakeValidationError(
-        [{ path: 'training.experience', code: 'INVALID_FIELD_VALUE', message: `قيمة غير صالحة لمستوى الخبرة الرياضية: '${rawExp}'. القيم المسموحة: BEGINNER, INTERMEDIATE, ADVANCED.` }],
-        `قيمة غير صالحة لمستوى الخبرة الرياضية: '${rawExp}'. القيم المسموحة: BEGINNER, INTERMEDIATE, ADVANCED.`,
+        [{ path: 'training.experience', code: 'INVALID_FIELD_VALUE', message: `قيمة غير صالحة لمستوى الخبرة الرياضية: '${rawExp}'. القيم المسموحة: BEGINNER, INTERMEDIATE, ADVANCED, NEVER_TRAINED.` }],
+        `قيمة غير صالحة لمستوى الخبرة الرياضية: '${rawExp}'. القيم المسموحة: BEGINNER, INTERMEDIATE, ADVANCED, NEVER_TRAINED.`,
         'INVALID_FIELD_VALUE',
         'experience_level',
         rawExp
