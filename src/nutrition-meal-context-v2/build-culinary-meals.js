@@ -4855,6 +4855,18 @@ const DIVERSIFY_FAT_BAND_RATE = 0.2;
 export function diversifyDailyProteins(meals = []) {
   if (!Array.isArray(meals)) return meals;
   const out = meals.map((meal) => ({ ...meal, items: [...(meal.items || [])] }));
+  // B34-E: a meal whose title was derived from its served protein (CASE D)
+  // must be re-titled when a variety swap below changes that protein — the
+  // live re-test served camel meat and white fish under a "grilled chicken
+  // breast" dinner title. A title counts as derived when it exactly equals
+  // the title computed from the pre-swap items; fixed template titles
+  // (Cases A–C) never match that check and stay untouched.
+  const retitleIfDerived = (meal, itemsBefore) => {
+    const before = titleFromServedItems(meal.meal_number, itemsBefore);
+    if (!before || meal.recipe_title_ar !== before) return;
+    const after = titleFromServedItems(meal.meal_number, meal.items);
+    if (after) meal.recipe_title_ar = after;
+  };
   const mealsWith = (code) => out.filter((meal) => meal.items.some((item) => item.food_code === code)).length;
   const noOilChange = (swap) => !(Number(swap?.oil_deduction_g) > 0) && !(Number(swap?.oil_addition_g) > 0);
 
@@ -4877,6 +4889,7 @@ export function diversifyDailyProteins(meals = []) {
     const lunchProteins = new Set((lunch.items || [])
       .filter((i) => String(i?.category).toUpperCase() === "PROTEIN")
       .map((i) => i.food_code));
+    const dinnerItemsBefore = [...dinner.items];
     dinner.items.forEach((item, index) => {
       if (String(item?.category).toUpperCase() !== "PROTEIN" || isNoSwapFood(item.food_code)) return;
       if (!lunchProteins.has(item.food_code)) return;
@@ -4931,10 +4944,12 @@ export function diversifyDailyProteins(meals = []) {
         replaced_for_variety_from: item.food_code,
       };
     });
+    retitleIfDerived(dinner, dinnerItemsBefore);
   }
 
   for (let m = out.length - 1; m >= 0; m -= 1) {
     const meal = out[m];
+    const mealItemsBefore = [...meal.items];
     meal.items.forEach((item, index) => {
       if (String(item?.category).toUpperCase() !== "PROTEIN" || isNoSwapFood(item.food_code)) return;
       if (mealsWith(item.food_code) <= MAX_MEALS_PER_PROTEIN_FOOD) return;
@@ -4997,6 +5012,7 @@ export function diversifyDailyProteins(meals = []) {
         meal.diversify_fat_note_ar = `التنويع زوّد دهون الوجبة من ${Number(item.fat_g) || 0} لـ ${Number(chosen.fat_g) || 0} جم؛ راجعها.`;
       }
     });
+    retitleIfDerived(meal, mealItemsBefore);
   }
   return out;
 }

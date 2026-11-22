@@ -319,6 +319,12 @@ export default function CoachEditorNutritionTab(props) {
                   </div>
                 )}
 
+                {/* B34-E: the delta badges say «مطابق» only at an exact zero
+                    delta — the old bands (protein ±2 g, carbs ±3 g, fat ±2 g,
+                    calories ±25) labelled plans "matching" while they were
+                    off target (live: meals 2522 vs target 2495). The badge
+                    colours keep their tolerance bands; the text now always
+                    shows the real signed delta when it is not zero. */}
                 {/* Protein Card */}
                 <div style={{
                   background: isProteinExceeded ? '#FEF2F2' : '#F8FAFC',
@@ -362,7 +368,7 @@ export default function CoachEditorNutritionTab(props) {
                       color: Math.abs(deltaP) <= 2 ? '#15803D' : deltaP > 0 ? '#B45309' : '#1D4ED8',
                       border: '1px solid ' + (Math.abs(deltaP) <= 2 ? '#BBF7D0' : deltaP > 0 ? '#FDE68A' : '#BFDBFE')
                     }}>
-                      {Math.abs(deltaP) <= 2 ? 'مطابق' : deltaP > 0 ? `+${deltaP}g` : `${deltaP}g`}
+                      {deltaP === 0 ? 'مطابق' : deltaP > 0 ? `+${deltaP}g` : `${deltaP}g`}
                     </span>
                   </div>
                 </div>
@@ -393,7 +399,7 @@ export default function CoachEditorNutritionTab(props) {
                       color: Math.abs(deltaC) <= 3 ? '#15803D' : deltaC > 0 ? '#B45309' : '#1D4ED8',
                       border: '1px solid ' + (Math.abs(deltaC) <= 3 ? '#BBF7D0' : deltaC > 0 ? '#FDE68A' : '#BFDBFE')
                     }}>
-                      {Math.abs(deltaC) <= 3 ? 'مطابق' : deltaC > 0 ? `+${deltaC}g` : `${deltaC}g`}
+                      {deltaC === 0 ? 'مطابق' : deltaC > 0 ? `+${deltaC}g` : `${deltaC}g`}
                     </span>
                   </div>
                 </div>
@@ -424,7 +430,7 @@ export default function CoachEditorNutritionTab(props) {
                       color: Math.abs(deltaF) <= 2 ? '#15803D' : deltaF > 0 ? '#B45309' : '#1D4ED8',
                       border: '1px solid ' + (Math.abs(deltaF) <= 2 ? '#BBF7D0' : deltaF > 0 ? '#FDE68A' : '#BFDBFE')
                     }}>
-                      {Math.abs(deltaF) <= 2 ? 'مطابق' : deltaF > 0 ? `+${deltaF}g` : `${deltaF}g`}
+                      {deltaF === 0 ? 'مطابق' : deltaF > 0 ? `+${deltaF}g` : `${deltaF}g`}
                     </span>
                   </div>
                 </div>
@@ -471,7 +477,7 @@ export default function CoachEditorNutritionTab(props) {
                       فرق السعرات
                     </span>
                     <strong style={{ fontSize: '12px', fontWeight: 800, lineHeight: 1.2, marginTop: '2px' }}>
-                      {Math.abs(diffCal) <= 25 ? 'مطابق للتارجت' : diffCal > 0 ? `فائض +${diffCal} kcal` : `متبقي ${Math.abs(diffCal)} kcal`}
+                      {diffCal === 0 ? 'مطابق للتارجت' : diffCal > 0 ? `فائض +${diffCal} kcal` : `متبقي ${Math.abs(diffCal)} kcal`}
                     </strong>
                   </div>
                 )}

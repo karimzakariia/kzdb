@@ -688,7 +688,9 @@ export default function IntakeAuditDetailModal({
                 <div style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: '9999px', padding: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
                   <strong style={{ fontSize: '11.5px', color: '#065F46' }}>وافق على الشروط</strong>
                   <span style={{ fontSize: '10.5px', color: '#047857' }}>
-                    تاريخ الموافقة: {answers.health_data_consent.accepted_at}<br/>
+                    {/* B34-E: the stored consent stamp is a UTC instant; printing it raw
+                        read as the previous day. Render it localized, with the time. */}
+                    تاريخ الموافقة: {answers.health_data_consent.accepted_at ? new Date(answers.health_data_consent.accepted_at).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'}<br/>
                     نسخة الوثيقة: {answers.health_data_consent.version}
                   </span>
                 </div>

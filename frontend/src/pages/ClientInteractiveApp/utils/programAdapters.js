@@ -1,4 +1,5 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
+import { defaultMealTimeByIndex } from '../../../utils/mealTimes.js';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator.js';
 import { isCompoundExercise } from '../../../utils/trainingCouplingUtils.js';
 
@@ -65,7 +66,7 @@ export function adaptProgramToInteractiveMeals(masterProgram) {
         id: cm.id || `m${mealNum}`,
         title: cleanMealTitle(rawTitle, mealNum),
         workout_timing: cm.timing_relation || cm.workout_timing || 'NONE',
-        time: cm.timing || (cmIdx === 0 ? '08:30 ص' : (cmIdx === 1 ? '02:00 م' : (cmIdx === 2 ? '05:30 م' : '09:30 م'))),
+        time: cm.timing || defaultMealTimeByIndex(cmIdx),
         completed: false,
         // The meal's real totals: the sum of its items (the stored meal macros use other names).
         macros: mealTotalsFromItems(cm.items),

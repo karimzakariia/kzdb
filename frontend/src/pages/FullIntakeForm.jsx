@@ -480,7 +480,10 @@ export default function FullIntakeForm() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: '#64748B' }}>توقيت الإرسال:</span>
-              <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, Cairo' }}>{new Date().toLocaleDateString('en-US')}</strong>
+              {/* B34-E: show the server's submission instant, localized —
+                  the old line rendered the viewer's render-time date in
+                  US format, which read as the previous day. */}
+              <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, Cairo' }}>{new Date(submittedSuccess.createdAt || Date.now()).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong>
             </div>
           </div>
 

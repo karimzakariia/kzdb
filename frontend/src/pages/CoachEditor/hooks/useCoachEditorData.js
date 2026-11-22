@@ -1,4 +1,5 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
+import { defaultMealTimeByIndex } from '../../../utils/mealTimes.js';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel.js';
 import { resolvePlanStepsTarget, mirrorEditedStepsIntoProgram } from '../../../utils/planStepsTarget.js';
 import { useState, useEffect, useMemo } from 'react';
@@ -416,7 +417,7 @@ export function useCoachEditorData() {
       mappedMeals = master.nutrition_program.culinary_meals.map((cm, cmIdx) => ({
         id: `m${cm.meal_number || cmIdx + 1}`,
         name: cm.recipe_title_ar || cm.meal_name_ar || `الوجبة ${cm.meal_number || cmIdx + 1}`,
-        time: cmIdx === 0 ? '08:30 ص' : (cmIdx === 1 ? '01:30 م' : (cmIdx === 2 ? '05:30 م' : '09:00 م')),
+        time: defaultMealTimeByIndex(cmIdx),
         // The meal's real totals: the sum of its items (the stored meal macros use other names).
         macros: mealTotalsFromItems(cm.items),
         items: (cm.items || []).map((it, itIdx) => ({
@@ -484,7 +485,12 @@ export function useCoachEditorData() {
       // field the engine never writes (cardio_program.daily_step_target)
       // and fell back to an invented 8500.
       neat_target_steps: resolvePlanStepsTarget({ prescription: master.cardio_program?.prescription, flat: rawCardio }),
-      daily_water_target_liters: master.cardio_program?.daily_water_liters || rawCardio?.daily_water_target_liters || 3.5,
+      // B34-E: the plan's own water target (engine targets, computed from
+      // the client's real weight) — the old chain read fields the engine
+      // never writes and fell back to an invented 3.5 L for every client,
+      // so the editor showed 3.5 while the app showed the plan's real
+      // range. A plan with no water target now shows none.
+      daily_water_target_liters: master.cardio_program?.daily_water_liters || rawCardio?.daily_water_target_liters || master.nutrition_program?.targets?.hydration?.rest_day_water_liters || master.nutrition_program?.targets?.water_liters || null,
       sleep_target_hours: rawCardio?.sleep_target_hours || 8,
       caffeine_cutoff_time: rawCardio?.caffeine_cutoff_time || '04:00 عصراً',
       supplements: rawCardio?.supplements || [],

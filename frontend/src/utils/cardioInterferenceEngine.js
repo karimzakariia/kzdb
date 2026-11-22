@@ -204,10 +204,18 @@ export function resolveNeatStepTarget({
     };
   }
 
+  // B34-E: the fallback wording was fat-loss framed for every goal — a
+  // gain client was told his daily movement "supports the calorie deficit
+  // and fat burning". The step NUMBERS do not change by goal; only the
+  // explanation follows the client's actual goal.
+  const normGoal = String(goal || '').toLowerCase();
+  const isGainGoal = normGoal.includes('gain') || normGoal.includes('muscle') || normGoal.includes('bulk');
   return {
     min_steps: 8500,
     max_steps: 10500,
     range_display: '8,500 - 10,500 خطوة/اليوم',
-    recommendation_ar: 'معدل حركي متوازن ومثالي لدعم العجز الحراري وحرق الدهون.'
+    recommendation_ar: isGainGoal
+      ? 'معدل حركي متوازن يدعم صحة القلب والهضم والاستشفاء العضلي دون استهلاك سعرات فائض البناء.'
+      : 'معدل حركي متوازن ومثالي لدعم العجز الحراري وحرق الدهون.'
   };
 }

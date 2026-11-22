@@ -376,6 +376,10 @@ function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram,
       age: cardioPayload.age ?? (Number(answers.age) || null),
       neat_level: answers.neat_level,
       occupation: answers.occupation_type,
+      // B34-E: the client's real goal — without it the practical engine
+      // defaulted every client to fat_loss and a gain client was served
+      // deficit/fat-burning NEAT wording.
+      goal: answers.primary_goal || undefined,
       machines_available: cardioPayload.machines_available ?? machinesAvailable,
     }),
     advisories_ar,
@@ -2113,7 +2117,7 @@ export const getCyclesNeedingAttention = async (req, res) => {
     const programs = await Program.findAll({
       where: { status: "ACTIVE" },
       order: [["id", "DESC"]],
-      include: [{ model: User, as: "user", attributes: ["id", "client_code", "full_name", "subscription_status", "subscription_end_date"] }],
+      include: [{ model: User, as: "user", attributes: ["id", "client_code", "full_name", "subscription_status", "subscription_end_date", "subscription_package"] }],
     });
 
     const seen = new Set();
@@ -2132,6 +2136,10 @@ export const getCyclesNeedingAttention = async (req, res) => {
       clients.push({
         client_code: client.client_code,
         full_name: client.full_name,
+        // B34-E: the coach queue's tier badge reads the package from the
+        // item itself; without it every client fell back to a guessed
+        // ELITE label in the queue.
+        subscription_package: client.subscription_package || null,
         program_id: program.id,
         ...cycle,
         subscription,
@@ -2438,6 +2446,8 @@ export const getActiveProgramByUserId = async (req, res) => {
         age: cardioPayload.age ?? (Number(answers.age) || Number(user.age) || null),
         neat_level: answers.neat_level,
         occupation: answers.occupation_type,
+        // B34-E: the client's real goal (see the reader analog above).
+        goal: answers.primary_goal || undefined,
         machines_available: cardioPayload.machines_available ?? machinesAvailable,
       }),
       advisories_ar

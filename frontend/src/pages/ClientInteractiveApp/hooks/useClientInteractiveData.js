@@ -439,7 +439,11 @@ export function useClientInteractiveData() {
     if (programRefreshInFlight.current) return false;
     programRefreshInFlight.current = true;
     try {
-      const res = await fetch(`${API_BASE}/api/v1/programs/active/${rawCode}`);
+      // B34-E: never serve this from the browser HTTP cache — the API
+      // sends no Cache-Control, so the 60s poll and the focus refetch
+      // could keep returning the pre-publish response and the app stayed
+      // on «قيد المراجعة» until a manual reload forced a fresh fetch.
+      const res = await fetch(`${API_BASE}/api/v1/programs/active/${rawCode}`, { cache: 'no-store' });
       if (!res.ok) return false;
       const data = await res.json().catch(() => null);
       if (!data) return false;
@@ -466,7 +470,10 @@ export function useClientInteractiveData() {
     const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     if (!rawCode) return false;
     try {
-      const res = await fetch(`${API_BASE}/api/v1/checkin/client/${rawCode}`);
+      // B34-E: same no-store rule as the program fetch above — an
+      // approved check-in must appear on the poll beat, not after a
+      // manual reload.
+      const res = await fetch(`${API_BASE}/api/v1/checkin/client/${rawCode}`, { cache: 'no-store' });
       if (!res.ok) return false;
       const data = await res.json().catch(() => null);
       if (!data || !Array.isArray(data.checkins)) return false;

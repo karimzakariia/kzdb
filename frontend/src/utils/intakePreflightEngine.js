@@ -72,9 +72,13 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
   let carbsG = Math.max(50, Math.round((targetCalories - (proteinG * 4) - (fatG * 9)) / 4));
 
   // 3. Clinical Medical Conditions Audit
-  const selectedConditions = Array.isArray(answers.medical_conditions?.selected)
+  // B34-E: the form stores a clean bill of health as selected: ["none"] —
+  // that sentinel is not a condition. Counting it made every clean intake
+  // carry the "requires caution" badge (has_medical_conditions below).
+  const selectedConditions = (Array.isArray(answers.medical_conditions?.selected)
     ? answers.medical_conditions.selected.map(c => String(c).toLowerCase())
-    : (Array.isArray(answers.medical?.conditions) ? answers.medical.conditions.map(c => String(c).toLowerCase()) : []);
+    : (Array.isArray(answers.medical?.conditions) ? answers.medical.conditions.map(c => String(c).toLowerCase()) : []))
+    .filter(c => c && c !== 'none');
 
   const hasDiabetes = selectedConditions.includes('diabetes');
   const hasHypertension = selectedConditions.includes('hypertension') || answers.medical?.hasHypertension === true;
