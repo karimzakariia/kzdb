@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { closeMacroResiduals, reconcileGenerationDayMacros } from "../src/api/utils/macroResidualSolver.js";
 import { preserveCulinaryMealsOnSave, updateCustomProgram } from "../src/api/controllers/program.controller.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
+import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engine/adapters/intake-adapter.js";
 import { adaptProgramToInteractiveMeals } from "../frontend/src/pages/ClientInteractiveApp/utils/programAdapters.js";
 import { User, Program } from "../src/api/models/index.js";
 import sequelize from "../src/api/config/database.js";
@@ -164,36 +165,39 @@ test("B26-A P5-C8: generation and merge use the same solver (identical outcome o
 
 // --- C8: the engine actually runs it --------------------------------------
 test("B26-A P5-C8: the generated day moves toward its targets and stays inside target+15 kcal", () => {
+  // B34-A fallout (declared): this test used to feed the engine the RAW
+  // form answers, circumferences included, and pinned the raw path's
+  // US Navy / Katch-McArdle targets (2280/176/268/56, served carbs
+  // 259.8). B34-A closed that path — the engine now strips body-fat
+  // inputs from a raw-fed object, and production always feeds the
+  // ADAPTED intake. The test now feeds the adapted intake like
+  // production; the C8 contract assertions are unchanged, the pinned
+  // numbers are the adapted path's (targets 2354/202/256/58).
   const plan = buildMasterEngineV2({
-    intake: {
+    intake: adaptIntakePayloadToCanonicalEngine({
       gender: "male", age: "28", height_cm: "178", weight_kg: "92",
       circumferences: { neck_cm: "38", waist_cm: "99", hips_cm: "102" },
       primary_goal: "fat_loss", neat_level: "moderate", occupation_type: "DESK_OFFICE", dangerous_symptoms: ["NONE"],
       medical_conditions: { has_conditions: false, selected: ["none"] }, injuries_map: { has_injuries: false, selected_areas: ["none"] },
       religion: "MUSLIM", strict_allergies: ["none"], meal_structure: { meals_count: "3_meals", intermittent_fasting: "none" },
       training_environment: "commercial_gym", training_logistics: { days_per_week: 4, experience_level: "intermediate" }, recent_training: "ACTIVE",
-    },
+    }),
     evaluationContext: { system_time: "2026-10-01T08:00:00.000Z", assessmentDate: "2026-10-01" },
     nutritionFoodCatalog: CATALOG,
     options: {},
   });
   const t = plan.nutrition_program.macro_targets;
   const served = dayTotals(plan.nutrition_program.culinary_meals);
-  // Targets 2280 / 176 / 268 / 56. Batch 28 follow-up: the kcal-neutral
-  // swap step (B28-F) is bread-only — it frees a few kcal on the two
-  // breads so the scaling can add carbs, and the rice variety never
-  // changes (a rice swap broke the pinned plates' rice identity, so the
-  // full swap was dropped). The served day is 2294 / 176.5 / 259.8 / 57
-  // (carbs -8.2 g, inside the target+15 cap): lunch is basmati 250 g
-  // plus roasted potato 122 g (never rice plus pasta), breads are saj.
-  // The ±2 g carb aim is still not met on this plate — the catalog's
-  // label kcal runs ~20 kcal above the 4/4/9 macro sum even after the
-  // swaps, so no scaling can satisfy the label-kcal target AND all three
-  // macro targets at once — and that is recorded, not hidden: the guards
-  // below are the contract (kcal inside the cap, every macro at least as
-  // close as the pre-fix 254.1 g carbs).
+  // Adapted-path targets 2354 / 202 / 256 / 58; the served day measures
+  // 2357 / 201.2 / 247.2 / 57.7 (carbs -8.8 g, inside the target+15 kcal
+  // cap). The ±2 g carb aim is still not met on this plate — the
+  // catalog's label kcal runs above the 4/4/9 macro sum, so no scaling
+  // can satisfy the label-kcal target AND all three macro targets at
+  // once — and that is recorded, not hidden: the guards below are the
+  // contract (kcal inside the cap, protein/fat close, carbs at least as
+  // close as the measured adapted-path plate).
   assert.ok(served.kcal <= t.calories_kcal + 15, `kcal must stay inside target+15: ${served.kcal} vs ${t.calories_kcal}`);
-  assert.ok(served.c > 259, `carbs must improve on the pre-fix 254.1 g (measured 259.8): ${served.c}`);
+  assert.ok(served.c > 247, `carbs must stay at the adapted-path plate (measured 247.2 of 256): ${served.c}`);
   assert.ok(Math.abs(served.p - t.protein_g) <= 3, `protein must stay close: ${served.p} vs ${t.protein_g}`);
   assert.ok(Math.abs(served.f - t.fat_g) <= 2, `fat must stay close: ${served.f} vs ${t.fat_g}`);
 });
