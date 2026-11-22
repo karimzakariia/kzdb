@@ -40,7 +40,9 @@ test("the form asks women about a recent birth and PCOS — not pregnancy or bre
 
 test("a woman must answer it before submitting, and a man never sends it", () => {
   assert.match(FORM, /formData\.gender === 'female' && formData\.medical_conditions\?\.female_cases\?\.answered !== true/);
-  assert.match(FORM, /answers: formData\.gender === 'female' \? formData : \{/);
+  // Batch 35: the payload is built from effectiveFormData (formData with the
+  // religion default applied) — the female/male split itself is unchanged.
+  assert.match(FORM, /answers: effectiveFormData\.gender === 'female' \? effectiveFormData : \{/);
 });
 
 test("asthma and heart disease are in the conditions list and on the coach's intake view", () => {

@@ -14,6 +14,9 @@
  * health_data_consent.accepted stays false (consent must be actively
  * given) and cardio.walkingAbility stays 'UNKNOWN' — the fail-closed
  * unknown that holds cardio for coach review instead of passing as EASY.
+ * One deliberate exception (Batch 35, owner decision 2026-11-22): religion
+ * rests at 'OTHER' (regular, no religious fasting) so the form never
+ * blocks on it; a client who fasts changes it with one tap.
  *
  * stripLegacyTemplateDefaults() handles drafts saved BEFORE this fix:
  * on first open after the fix, any value that equals a known old-template
@@ -80,7 +83,10 @@ export const EMPTY_MASTER_INTAKE = {
   current_meds_supplements: '',
 
   // Screen 3: Nutrition & Lifestyle
-  religion: '',
+  // Batch 35 (Karim, 2026-11-22): religion pre-selects the regular option
+  // (OTHER = no religious fasting) so the form never blocks on it; clients
+  // who fast change it in the nutrition step.
+  religion: 'OTHER',
   christianFastingStyle: '',
   strict_allergies: [],
   food_budget: '',
@@ -156,7 +162,10 @@ export const LEGACY_TEMPLATE_DEFAULTS = [
   { path: 'injuries_map.pain_relieved_by_rest', oldValue: true, emptyValue: null },
   { path: 'injuries_map.numbness', oldValue: false, emptyValue: null },
   { path: 'injuries_map.weakness', oldValue: false, emptyValue: null },
-  { path: 'religion', oldValue: 'MUSLIM', emptyValue: '' },
+  // Batch 35 (owner decision, 2026-11-22): the fabricated legacy 'MUSLIM'
+  // now resets to the field's resting value 'OTHER' (regular, no religious
+  // fasting) instead of '' — religion always rests at a real answer.
+  { path: 'religion', oldValue: 'MUSLIM', emptyValue: 'OTHER' },
   { path: 'christianFastingStyle', oldValue: 'PESCATARIAN_ALLOWED', emptyValue: '' },
   { path: 'food_budget', oldValue: 'MEDIUM', emptyValue: '' },
   { path: 'food_prep_ability', oldValue: 'FULL_KITCHEN', emptyValue: '' },

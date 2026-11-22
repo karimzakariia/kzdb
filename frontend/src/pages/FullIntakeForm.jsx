@@ -397,11 +397,10 @@ export default function FullIntakeForm() {
       setCurrentStep(2);
       return;
     }
-    if (!formData.religion) {
-      alert('يرجى اختيار الديانة في خطوة التغذية (علشان نظبط الصيام).');
-      setCurrentStep(3);
-      return;
-    }
+    // Batch 35 (Karim, 2026-11-22): religion defaults to the regular option
+    // (OTHER = no religious fasting) and never blocks submission; an empty
+    // value (e.g. a restored old draft) falls back to it silently.
+    const effectiveFormData = formData.religion ? formData : { ...formData, religion: 'OTHER' };
     if (!formData.training_logistics?.days_per_week) {
       alert('يرجى اختيار عدد أيام التدريب في الأسبوع في خطوة التدريب.');
       setCurrentStep(4);
@@ -420,10 +419,10 @@ export default function FullIntakeForm() {
         body: JSON.stringify({
           client_code: code,
           phone_number: phone,
-          answers: formData.gender === 'female' ? formData : {
-            ...formData,
+          answers: effectiveFormData.gender === 'female' ? effectiveFormData : {
+            ...effectiveFormData,
             female_pregnancy: null,
-            medical_conditions: { ...(formData.medical_conditions || {}), female_cases: { is_pcos: false, is_postpartum: false } }
+            medical_conditions: { ...(effectiveFormData.medical_conditions || {}), female_cases: { is_pcos: false, is_postpartum: false } }
           }
         })
       });
