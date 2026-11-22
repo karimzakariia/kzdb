@@ -498,7 +498,7 @@ async function runSimulation() {
 
     // خطوة 2: قراءة قائمة الاستمارات من قبل الكوتش getAllIntakeSubmissions
     const listRes = mockRes();
-    await getAllIntakeSubmissions({ user: { id: coach.id, role: "COACH" } }, listRes.res);
+    await getAllIntakeSubmissions({ user: { id: coach.id, role: "COACH" }, dbUser: { id: coach.id, role: "COACH" } }, listRes.res);
     const submissions = listRes.out.body?.submissions || [];
     const submissionObj = submissions.find(
       (s) => s.user?.client_code === tDef.code || s.user_id === clientUser.id
@@ -516,7 +516,7 @@ async function runSimulation() {
     // خطوة 3: توليد مسودة الخطة الذكية generateDraftFromIntake
     const draftRes = mockRes();
     await generateDraftFromIntake(
-      { params: { submission_id: submissionObj.id }, user: { id: coach.id, role: "COACH" } },
+      { params: { submission_id: submissionObj.id }, user: { id: coach.id, role: "COACH" }, dbUser: { id: coach.id, role: "COACH" } },
       draftRes.res
     );
     traineeReport.steps.push({
@@ -600,7 +600,7 @@ async function runSimulation() {
     await getActiveProgramByUserId(
       {
         params: { user_id: tDef.code },
-        user: { id: clientUser.id },
+        user: { id: clientUser.id }, dbUser: { id: clientUser.id, role: "CLIENT" },
         query: queryArgs,
       },
       activeRes.res
@@ -843,7 +843,7 @@ async function runSimulation() {
     const logRes = mockRes();
     await logWorkout(
       {
-        user: { id: clientUser.id, role: "CLIENT" },
+        user: { id: clientUser.id, role: "CLIENT" }, dbUser: { id: clientUser.id, role: "CLIENT" },
         body: {
           user_id: clientUser.id,
           program_id: activeProgData?.program_id,
@@ -874,7 +874,7 @@ async function runSimulation() {
     const checkinRes = mockRes();
     await submitCheckin(
       {
-        user: { id: clientUser.id, role: "CLIENT" },
+        user: { id: clientUser.id, role: "CLIENT" }, dbUser: { id: clientUser.id, role: "CLIENT" },
         body: {
           user_id: clientUser.id,
           week_number: 1,
@@ -907,7 +907,7 @@ async function runSimulation() {
         {
           params: { checkinId: checkinRes.out.body.checkin.id },
           body: { coach_notes: "التزام ممتاز، تم التقييم والتعديل التلقائي." },
-          user: { id: coach.id, role: "COACH" },
+          user: { id: coach.id, role: "COACH" }, dbUser: { id: coach.id, role: "COACH" },
         },
         checkinApproveRes.res
       );
@@ -961,7 +961,7 @@ async function runSimulation() {
           const wLogRes = mockRes();
           await logWorkout(
             {
-              user: { id: clientUser.id, role: "CLIENT" },
+              user: { id: clientUser.id, role: "CLIENT" }, dbUser: { id: clientUser.id, role: "CLIENT" },
               body: {
                 user_id: clientUser.id,
                 program_id: activeProgData?.program_id,
@@ -1004,7 +1004,7 @@ async function runSimulation() {
         const cRes = mockRes();
         await submitCheckin(
           {
-            user: { id: clientUser.id, role: "CLIENT" },
+            user: { id: clientUser.id, role: "CLIENT" }, dbUser: { id: clientUser.id, role: "CLIENT" },
             body: {
               user_id: clientUser.id,
               week_number: wp.week,
@@ -1043,7 +1043,7 @@ async function runSimulation() {
             {
               params: { checkinId: checkinObj.id },
               body: { coach_notes: `اعتماد الأسبوع ${wp.week}` },
-              user: { id: coach.id, role: "COACH" },
+              user: { id: coach.id, role: "COACH" }, dbUser: { id: coach.id, role: "COACH" },
             },
             appRes.res
           );
@@ -1072,7 +1072,7 @@ async function runSimulation() {
       const nextCycleRes = mockRes();
       await prepareNextCycle(
         {
-          user: { id: coach.id, role: "COACH" },
+          user: { id: coach.id, role: "COACH" }, dbUser: { id: coach.id, role: "COACH" },
           body: { client_code: "SIM_10", force: true },
         },
         nextCycleRes.res
@@ -1128,7 +1128,7 @@ async function runSimulation() {
 
   // خطوة إضافية: قراءة دورات تحتاج انتباه الكوتش getCyclesNeedingAttention
   const attentionRes = mockRes();
-  await getCyclesNeedingAttention({ user: { id: coach.id, role: "COACH" } }, attentionRes.res);
+  await getCyclesNeedingAttention({ user: { id: coach.id, role: "COACH" }, dbUser: { id: coach.id, role: "COACH" } }, attentionRes.res);
 
   // إعداد محتوى التقرير Markdown
   const endTime = new Date();

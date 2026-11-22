@@ -18,6 +18,9 @@ const { evaluateClientCheckinOverdue } = await import(W + "src/execution-engines
 
 const DAY = 86400000;
 function call(fn, req) {
+  // Controllers read the caller's role from req.dbUser (loaded by requireAuth in production);
+  // mirror the mock user there so direct calls pass the same fail-closed role checks.
+  if (req && req.user && !req.dbUser) req.dbUser = { id: req.user.id, role: req.user.role };
   const out = { status: 200, body: null };
   const res = { status(c) { out.status = c; return res; }, json(b) { out.body = b; return res; } };
   return fn(req, res).then(() => out);
