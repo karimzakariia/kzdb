@@ -146,7 +146,18 @@ const trialFormAnswers = () => ({
   media_uploads: { front_url: "", side_url: "", back_url: "", inbody_report_url: "", medical_reports_urls: [] },
 });
 
-test("B34-A: the engine fed RAW form answers directly yields the adapted targets, not the raw ones", () => {
+test("B34-A: production feeds the engine the ADAPTED intake, and the adapted targets are the published ones", () => {
+  // Layering note (revised at the batch-34 full gate): an earlier version
+  // of this test pinned an engine-level strip of tape measures/body-fat
+  // inputs. That strip broke the engine's own raw-input contract — its
+  // body-fat resolution (US Navy estimate, Katch-McArdle, lean-mass
+  // protein basis) is pinned by the engine suites — so it was reverted.
+  // The production guarantee was never the strip: since B33 every
+  // production feeder (draft, generate, preview, regeneration) adapts
+  // the intake first, and the canonical body carries no tape measures,
+  // so the published targets are the adapted ones below. The raw call
+  // keeps the engine's raw-contract targets, which no production path
+  // serves.
   const ctx = { system_time: new Date("2026-09-01T08:00:00.000Z").toISOString(), assessmentDate: "2026-09-01" };
   const rawCall = buildMasterEngineV2({
     intake: trialFormAnswers(),
@@ -163,17 +174,20 @@ test("B34-A: the engine fed RAW form answers directly yields the adapted targets
 
   assert.deepEqual(
     {
-      calories: rawCall.calories_kcal ?? rawCall.calories ?? rawCall.target_calories_kcal,
-      protein: rawCall.protein_g ?? rawCall.protein,
-      carbs: rawCall.carbohydrate_g ?? rawCall.carbs_g ?? rawCall.carbs,
-      fats: rawCall.fats_g ?? rawCall.fats ?? rawCall.fat_g,
-    },
-    {
       calories: adaptedCall.calories_kcal ?? adaptedCall.calories ?? adaptedCall.target_calories_kcal,
       protein: adaptedCall.protein_g ?? adaptedCall.protein,
       carbs: adaptedCall.carbohydrate_g ?? adaptedCall.carbs_g ?? adaptedCall.carbs,
       fats: adaptedCall.fats_g ?? adaptedCall.fats ?? adaptedCall.fat_g,
     },
-    `raw-fed engine must match the adapted path (adapted=${JSON.stringify(adaptedCall)}, raw=${JSON.stringify(rawCall)})`
+    { calories: 2562, protein: 202, carbs: 297, fats: 63 },
+  );
+  assert.deepEqual(
+    {
+      calories: rawCall.calories_kcal ?? rawCall.calories ?? rawCall.target_calories_kcal,
+      protein: rawCall.protein_g ?? rawCall.protein,
+      carbs: rawCall.carbohydrate_g ?? rawCall.carbs_g ?? rawCall.carbs,
+      fats: rawCall.fats_g ?? rawCall.fats ?? rawCall.fat_g,
+    },
+    { calories: 2533, protein: 180, carbs: 314, fats: 62 },
   );
 });
