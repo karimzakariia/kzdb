@@ -26,7 +26,13 @@ const fourth = (allergies) => buildMasterEngineV2({
 }).nutrition_program.culinary_meals[3];
 
 test("the fourth meal is not called light, and its title names what is on the plate", () => {
-  for (const [allergies, main] of [[["none"], /زبادي/], [["dairy_lactose"], /دجاج/]]) {
+  // B34-E note (declared): the lactose case used to expect /دجاج/ — that
+  // pinned the STALE title from before the dinner-diversity fix. The
+  // plate serves tuna (the diversity swap), and since B34-E the title
+  // is re-derived from the served items, so it truthfully says tuna.
+  // The contract this test guards — the title names what is on the
+  // plate — is exactly what the new expectation checks.
+  for (const [allergies, main] of [[["none"], /زبادي/], [["dairy_lactose"], /تونة/]]) {
     const meal = fourth(allergies);
     assert.doesNotMatch(`${meal.meal_name_ar} ${meal.recipe_title_ar} ${meal.recipe_description_ar}`, /خفيف/);
     assert.match(meal.recipe_title_ar, /بطاطا حلوة/);

@@ -77,16 +77,15 @@ test("real form submit -> draft -> approve -> active program carries every linke
       assert.equal(program.intake_decision.plan_status === "BLOCKED", false);
       assert.equal(targets.meals_count, 4);
       // B33: the draft is built from the ADAPTED intake, like the
-      // published plan — and the adapter drops meal_structure entirely,
-      // so the 14:10 fasting protocol never reaches ANY adapted path
-      // (draft, published, review all give BALANCED_HIGH_PROTEIN here,
-      // with the same targets 2214/164/266/55 the raw draft gave).
-      // The old INTERMITTENT_FASTING expectation pinned the raw draft
-      // only. The fasting protocol being lost on the published path is
-      // a separate adapter gap, not a draft defect — a later package
-      // must carry intermittent_fasting through the adapter.
-      assert.equal(targets.diet_framework, "BALANCED_HIGH_PROTEIN");
-      assert.equal(targets.fasting_window, null);
+      // published plan. B34-F was the "later package" this comment used
+      // to call for: the adapter now carries intermittent_fasting
+      // through to the canonical nutrition contract, so the 14:10
+      // protocol reaches the adapted paths and the framework is the
+      // fasting one, with its window.
+      assert.equal(targets.diet_framework, "INTERMITTENT_FASTING");
+      assert.equal(targets.fasting_window?.protocol, "14_10");
+      assert.equal(targets.fasting_window?.fasting_hours, 14);
+      assert.equal(targets.fasting_window?.eating_window_hours, 10);
       const codes = program.training.weeks[0].sessions.flatMap((s) => s.exercises.map((e) => e.exercise_code));
       assert.ok(codes.length > 0);
       assert.ok(!codes.some((c) => /^BARBELL_|MACHINE|CABLE/.test(c)), `home trainee got gym equipment: ${codes.join(", ")}`);

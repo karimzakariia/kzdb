@@ -59,6 +59,11 @@ test("an Egyptian client who dislikes chicken and tuna may still get a Gulf main
 });
 
 test("generate-draft tells the engine the client's country", () => {
+  // B34-G (declared): the draft build moved into the shared
+  // buildDraftMasterProgram helper, which resolves the country from
+  // the phone number it is handed; generate-draft hands it the
+  // submission user's phone. Same wiring, two source pins.
   const src = fs.readFileSync("src/api/controllers/intake.controller.js", "utf8");
-  assert.match(src, /client_country: resolveCountryFromPhone\(submission\.user\?\.phone_number\)/);
+  assert.match(src, /client_country: resolveCountryFromPhone\(phoneNumber\)/);
+  assert.match(src, /phoneNumber: submission\.user\?\.phone_number/);
 });
