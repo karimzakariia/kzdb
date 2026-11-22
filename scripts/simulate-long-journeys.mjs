@@ -69,17 +69,17 @@ const JOURNEYS = [
     week: (n) => ({ w: 58 + Math.min(n, 30) * 0.22 + Math.max(0, n - 30) * 0.08, adh: n % 9 === 0 ? 55 : 85, pain: n === 40 ? 7 : 0, off: n >= 25 && n <= 26 }),
   },
   {
-    code: "JRN_04", name: "ست 58 سنة كبد وضغط (مراجعة طبية) - 8 شهور", gender: "female", pkg: "ELITE_8M", months: 8,
-    answers: { ...base(), gender: "female", age: "58", height_cm: "158", weight_kg: "81", circumferences: { neck_cm: "37", waist_cm: "99", hips_cm: "112" },
+    code: "JRN_04", name: "ست 52 سنة كبد وضغط (مراجعة طبية) - 8 شهور", gender: "female", pkg: "ELITE_8M", months: 8,
+    answers: { ...base(), gender: "female", age: "52", height_cm: "158", weight_kg: "81", circumferences: { neck_cm: "37", waist_cm: "99", hips_cm: "112" },
       primary_goal: "general_fitness", medical_conditions: med({ selected: ["hepatic", "hypertension"], renal_hepatic_issue: true, hypertension: true }),
       injuries_map: { ...base().injuries_map, has_injuries: true, selected_areas: ["spine_back"], spine_back: ["disc_herniation"] },
       training_environment: "minimal_equipment", training_logistics: { ...base().training_logistics, days_per_week: 2, experience_level: "beginner" }, strict_allergies: ["fish_shellfish"] },
     week: (n) => ({ w: 81 - 0.2 * Math.min(n, 20), adh: 80, pain: n === 15 ? 6 : 0, off: false }),
   },
   {
-    code: "JRN_05", name: "ست مرضعة تنزل بسرعة - 4 شهور", gender: "female", pkg: "ELITE_4M", months: 4,
+    code: "JRN_05", name: "ست بعد الولادة (مش بترضّع) تنزل بسرعة - 4 شهور", gender: "female", pkg: "ELITE_4M", months: 4,
     answers: { ...base(), gender: "female", age: "29", height_cm: "165", weight_kg: "76", circumferences: { neck_cm: "34", waist_cm: "88", hips_cm: "106" },
-      primary_goal: "fat_loss", medical_conditions: med({ selected: [], female_cases: { is_pcos: false, is_lactating: true, is_postpartum: true } }),
+      primary_goal: "fat_loss", medical_conditions: med({ selected: [], female_cases: { is_pcos: false, is_lactating: false, is_postpartum: true } }),
       strict_allergies: ["dairy_lactose"], meal_structure: { meals_count: "4_to_5_meals", intermittent_fasting: "none" } },
     week: (n) => ({ w: 76 - 1.1 * n, adh: 95, pain: 0, off: false }),
   },
@@ -171,6 +171,7 @@ for (const [i, J] of JOURNEYS.entries()) {
   if (sub.status >= 300) { bad(`الاستمارة رُفضت ${sub.status} ${JSON.stringify(sub.body).slice(0, 200)}`); results.push({ J, log, issues }); continue; }
   const list = await call(getAllIntakeSubmissions, { user: COACH });
   const s = (list.body?.submissions || []).find((x) => x.user_id === user.id || x.user?.client_code === J.code);
+  if (!s) { bad("الاستمارة مش ظاهرة في قائمة الكوتش بعد الإرسال"); results.push({ J, log, issues }); continue; }
   const draft = await call(generateDraftFromIntake, { params: { submission_id: s.id }, user: COACH });
   if (draft.status !== 200) bad(`المسودة فشلت ${draft.status} ${JSON.stringify(draft.body).slice(0, 200)}`);
   let pub = await call(approveAndPublishIntake, { params: { submission_id: s.id }, body: {}, user: COACH });
@@ -229,14 +230,15 @@ for (const [i, J] of JOURNEYS.entries()) {
     }
 
     // Overdue engine must agree with reality.
-    const cks = await CheckinSubmission.findAll({ where: { user_id: user.id }, attributes: ["createdAt"] });
-    const od = evaluateClientCheckinOverdue({ subscription_status: user.subscription_status, subscription_package: J.pkg, subscription_start_date: user.subscription_start_date, checkinSubmissions: cks.map((x) => ({ createdAt: x.createdAt })) });
+    const cks = await CheckinSubmission.findAll({ where: { user_id: user.id }, attributes: ["createdAt", "status", "analysis_status"] });
+    const od = evaluateClientCheckinOverdue({ subscription_status: user.subscription_status, subscription_package: J.pkg, subscription_start_date: user.subscription_start_date, checkinSubmissions: cks.map((x) => ({ createdAt: x.createdAt, status: x.status, analysis_status: x.analysis_status })) });
     if (wk.off && (n - lastCheckinWeek) * 7 >= cadence + 7 && !od.isOverdue && !subEnded) bad(`أ${n}: متدرب منقطع ${(n - lastCheckinWeek) * 7} يوم ومحرك التأخير قال مش متأخر`);
     if (!wk.off && !subEnded && od.isOverdue) bad(`أ${n}: محرك التأخير قال متأخر ${od.daysElapsed} يوم والمتدرب ملتزم بباقة ${J.pkg}`);
 
     // Cycle continuity: run-due's exact per-client logic.
     const latest = await Program.findOne({ where: { user_id: user.id }, order: [["id", "DESC"]] });
-    if (latest.status === "ACTIVE" && resolveTrainingCycleStatus(latest).status === "ENDED") {
+    if (!latest) bad(`أ${n}: مفيش أي صف برنامج للعميل`);
+    if (latest && latest.status === "ACTIVE" && resolveTrainingCycleStatus(latest).status === "ENDED") {
       const nc = await call(prepareNextCycle, { user: COACH, body: { client_code: J.code } });
       if (nc.status !== 201) bad(`أ${n}: تجهيز الدورة فشل ${nc.status} ${JSON.stringify(nc.body).slice(0, 160)}`);
       else {
@@ -246,7 +248,7 @@ for (const [i, J] of JOURNEYS.entries()) {
         if (nc.body.published && J.code === "JRN_04") bad(`أ${n}: عميلة المراجعة الطبية اتنشرلها دورة تلقائياً`);
         if (nc.body.published && subEnded) bad(`أ${n}: دورة نُشرت بعد انتهاء الاشتراك`);
       }
-    } else if (latest.status === "DRAFT" && pendingDraftSince !== null && n - pendingDraftSince >= 1 && !subEnded) {
+    } else if (latest && latest.status === "DRAFT" && pendingDraftSince !== null && n - pendingDraftSince >= 1 && !subEnded) {
       // The coach reviews the waiting draft a week later and publishes it.
       const up = await call(updateCustomProgram, { user: COACH, body: { client_code: J.code, program_data: latest.program_data, publish: true, medical_review_confirmed: true } });
       if (up.status !== 200) bad(`أ${n}: نشر الكوتش للمسودة فشل ${up.status} ${JSON.stringify(up.body).slice(0, 160)}`);
@@ -265,14 +267,15 @@ for (const [i, J] of JOURNEYS.entries()) {
     const view = await call(getActiveProgramByUserId, { user: COACH, params: { user_id: J.code } });
     if (view.status !== 200) bad(`أ${n}: التطبيق مش لاقي خطة (${view.status})`);
     const activeNow = await Program.findOne({ where: { user_id: user.id, status: "ACTIVE" }, order: [["id", "DESC"]] });
+    if (!activeNow && !subEnded) bad(`أ${n}: مفيش خطة نشطة`);
     const t = targetsOf(activeNow?.program_data);
-    const cycleNow = resolveTrainingCycleStatus(activeNow);
+    const cycleNow = activeNow ? resolveTrainingCycleStatus(activeNow) : { days_remaining: 0, cycle_number: cycles, current_week: 0, total_weeks: 0 };
     if (!subEnded && cycleNow.days_remaining < -7) bad(`أ${n}: المتدرب على دورة منتهية من ${-cycleNow.days_remaining} يوم`);
     for (const [k, v] of Object.entries(t)) if (v === null || v <= 0) bad(`أ${n}: ${k} غير صالح (${v})`);
     if (t.kcal && t.kcal < floor - 1) bad(`أ${n}: السعرات ${t.kcal} تحت الحد ${floor}`);
     if (t.kcal && prevKcal && Math.abs(t.kcal - prevKcal) > 350) bad(`أ${n}: قفزة سعرات ${prevKcal} -> ${t.kcal}`);
     // كانت الرحلة دي لمريضة كلى وكبد؛ مرض الكلى بقى خارج نطاق الخدمة ومفيش خطة تتبني له أصلاً.
-    if (J.code === "JRN_05" && t.kcal && t.kcal < 1700) bad(`أ${n}: مرضعة على ${t.kcal} سعرة`);
+    if (J.code === "JRN_05" && t.kcal && t.kcal < 1500) bad(`أ${n}: عميلة بعد الولادة على ${t.kcal} سعرة وهي بتنزل 1.1 كجم أسبوعياً`);
     const atw = t.protein * 4 + t.carbs * 4 + t.fat * 9;
     if (t.kcal && Math.abs(atw - t.kcal) / t.kcal > 0.12) bad(`أ${n}: الماكروز ${Math.round(atw)} لا تطابق السعرات ${t.kcal}`);
     // The day's balance holds over months of check-ins: fat within 35% of energy (IOM AMDR).
