@@ -1636,6 +1636,27 @@ export async function loadLatestIntakeAnswers(userId) {
   return stored.answers && typeof stored.answers === "object" ? { ...stored, ...stored.answers } : stored;
 }
 
+/**
+ * B34-B: the answers of ONE specific submission of this client (same
+ * decrypt/unwrap discipline as loadLatestIntakeAnswers). Returns null
+ * when the submission does not exist, belongs to another client, or
+ * carries no usable answers — the caller must refuse, never fall back to
+ * the latest intake, or the pre-check panel would silently show numbers
+ * computed from a different submission than the one on screen.
+ */
+export async function loadIntakeAnswersBySubmissionId(userId, submissionId) {
+  const submission = await IntakeSubmission.findOne({
+    where: { id: submissionId, user_id: userId },
+    attributes: ["answers"],
+  });
+  if (!submission) return null;
+  let stored = submission.answers;
+  if (typeof stored === "string") stored = JSON.parse(stored);
+  if (stored && stored._isEncrypted && stored.data) stored = decryptMedicalData(stored.data);
+  if (!stored || typeof stored !== "object") return null;
+  return stored.answers && typeof stored.answers === "object" ? { ...stored, ...stored.answers } : stored;
+}
+
 /** True when the latest intake says the client is female (User has no sex column). */
 export async function resolveClientIsFemale(userId) {
   try {
@@ -2859,7 +2880,25 @@ export const calculateTargetsHandler = async (req, res) => {
     // returns null only when there is no stored intake (409 INTAKE_REQUIRED
     // below); a database, parse, or decrypt failure throws and must reach
     // the 500 path so it is logged instead of masquerading as a missing form.
-    const answers = await loadLatestIntakeAnswers(user.id);
+    //
+    // B34-B: an optional submission_id pins the calculation to THAT
+    // submission's answers (the coach's pre-check panel reviews one
+    // specific submission; the latest intake may already be a newer one).
+    // A pinned submission that is not this client's is a 404 — never a
+    // silent fallback to the latest intake.
+    const pinnedSubmissionId = req.body?.submission_id;
+    let answers;
+    if (pinnedSubmissionId !== undefined && pinnedSubmissionId !== null && pinnedSubmissionId !== "") {
+      answers = await loadIntakeAnswersBySubmissionId(user.id, pinnedSubmissionId);
+      if (!answers) {
+        return res.status(404).json({
+          code: "SUBMISSION_NOT_FOUND",
+          error: "الاستمارة المطلوبة غير موجودة لهذا المتدرب.",
+        });
+      }
+    } else {
+      answers = await loadLatestIntakeAnswers(user.id);
+    }
     if (!answers) {
       return res.status(409).json({
         code: "INTAKE_REQUIRED",

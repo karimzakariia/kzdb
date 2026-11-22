@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { X, MessageCircle, ExternalLink, Zap, ZoomIn, AlertTriangle } from 'lucide-react';
 import { auditIntakeClinicalAndBiomechanicalSafety } from '../../utils/intakePreflightEngine';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
+import { API_BASE } from '../../config/api';
 
 const GOALS_MAP = {
   fat_loss: 'نزول دهون ووزن (Fat Loss)',
@@ -202,6 +203,12 @@ export default function IntakeAuditDetailModal({
   generatingId
 }) {
   const [previewImage, setPreviewImage] = useState(null);
+  // B34-B: the displayed targets come from the SERVER's universal targets
+  // for THIS submission (the same calculation the draft is generated
+  // with) — never from the local preflight estimate, whose formulas
+  // diverged from the generator on essentially every client.
+  const [serverTargets, setServerTargets] = useState(null);
+  const [targetsError, setTargetsError] = useState(null);
 
   useEffect(() => {
     if (!submission) return;
@@ -230,7 +237,59 @@ export default function IntakeAuditDetailModal({
     return auditIntakeClinicalAndBiomechanicalSafety(answers);
   }, [submission, answers]);
 
+  // B34-B: fetch the server targets for the submission on screen. The
+  // measurements sent are this submission's own (the endpoint requires
+  // them explicitly and refuses to reuse a stored weight silently).
+  useEffect(() => {
+    if (!submission) return;
+    let cancelled = false;
+    setServerTargets(null);
+    setTargetsError(null);
+    const code = String(submission.user?.client_code || '').replace(/^client[-_]?/i, '');
+    const weightKg = Number(answers.body?.weightKg || answers.weight_kg || answers.weight);
+    const heightCm = Number(answers.body?.heightCm || answers.height_cm || answers.height);
+    const ageYears = Number(answers.personal?.age || answers.age);
+    if (!code || !Number.isFinite(weightKg) || !Number.isFinite(heightCm)) {
+      setTargetsError('بيانات الوزن أو الطول غير مكتملة في هذه الاستمارة، فلا يمكن حساب أهداف الخطة منها.');
+      return;
+    }
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/v1/programs/calculate-targets`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_code: code,
+            submission_id: submission.id,
+            weight_kg: weightKg,
+            height_cm: heightCm,
+            age: Number.isFinite(ageYears) ? ageYears : null,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok || !data.targets) {
+          const reasons = Array.isArray(data.reasons) && data.reasons.length ? ` (${data.reasons.join('، ')})` : '';
+          setTargetsError((data.error || 'تعذر حساب أهداف الخطة من السيرفر') + reasons);
+          return;
+        }
+        setServerTargets(data.targets);
+      } catch {
+        if (!cancelled) setTargetsError('تعذر الاتصال بالسيرفر لحساب أهداف الخطة.');
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submission?.id]);
+
   if (!submission || !preflight) return null;
+
+  const displayTargets = serverTargets ? {
+    calories: serverTargets.target_calories_kcal ?? serverTargets.calories_kcal,
+    protein_g: serverTargets.protein_g,
+    carbs_g: serverTargets.carbohydrate_g ?? serverTargets.carb_g,
+    fats_g: serverTargets.fat_g,
+  } : null;
 
   const clientName = submission.user?.full_name || answers.full_name || 'بدون اسم';
   const clientCode = String(submission.user?.client_code || submission.id || '').replace(/^client[-_]?/i, '');
@@ -438,33 +497,43 @@ export default function IntakeAuditDetailModal({
               </div>
             </div>
 
-            {/* Metrics Grid */}
+            {/* Metrics Grid — B34-B: أهداف السيرفر لهذه الاستمارة تحديداً، وهي نفس أرقام توليد المسودة */}
+            {targetsError ? (
+              <div style={{ background: '#FFFAEB', padding: '10px 14px', borderRadius: '16px', border: '1px solid #FEDF89', textAlign: 'center', fontSize: '12px', fontWeight: 600, color: '#B54708' }}>
+                {targetsError}
+              </div>
+            ) : displayTargets ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
               <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: '9999px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block', fontWeight: 600 }}>السعرات المستهدفة</span>
                 <strong style={{ fontSize: '13px', color: '#101828', fontFamily: 'JetBrains Mono, monospace' }}>
-                  {preflight.targets.calories.toLocaleString()} kcal
+                  {Number(displayTargets.calories).toLocaleString()} kcal
                 </strong>
               </div>
               <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: '9999px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block', fontWeight: 600 }}>البروتين المقترح</span>
                 <strong style={{ fontSize: '13px', color: '#027A48', fontFamily: 'JetBrains Mono, monospace' }}>
-                  {preflight.targets.protein_g}g
+                  {displayTargets.protein_g}g
                 </strong>
               </div>
               <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: '9999px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block', fontWeight: 600 }}>الكاربوهيدرات</span>
                 <strong style={{ fontSize: '13px', color: '#B54708', fontFamily: 'JetBrains Mono, monospace' }}>
-                  {preflight.targets.carbs_g}g
+                  {displayTargets.carbs_g}g
                 </strong>
               </div>
               <div style={{ background: '#F8FAFC', padding: '8px 10px', borderRadius: '9999px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block', fontWeight: 600 }}>الدهون الصحية</span>
                 <strong style={{ fontSize: '13px', color: '#673DE6', fontFamily: 'JetBrains Mono, monospace' }}>
-                  {preflight.targets.fats_g}g
+                  {displayTargets.fats_g}g
                 </strong>
               </div>
             </div>
+            ) : (
+              <div style={{ background: '#F8FAFC', padding: '10px 14px', borderRadius: '16px', border: '1px solid #E2E8F0', textAlign: 'center', fontSize: '12px', fontWeight: 600, color: '#64748B' }}>
+                جاري حساب أهداف الخطة من محرك السيرفر…
+              </div>
+            )}
 
             {/* Exercise Biomechanical Swaps Alert (if injuries detected) */}
             {preflight.exercise_swaps.length > 0 && (
