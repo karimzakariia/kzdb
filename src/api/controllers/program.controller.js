@@ -2563,6 +2563,30 @@ export const getActiveProgramByUserId = async (req, res) => {
         }
       : program.program_data;
 
+    // B34-A: a newer DRAFT beside the ACTIVE plan (a fresh intake draft or
+    // a prepared next cycle) is the row updateCustomProgram overwrites on
+    // save/publish — so staff must review THAT data in the editor, not the
+    // active plan's. Before this, the reader reported only the draft's id
+    // and the editor silently loaded (and then published) the ACTIVE
+    // plan's numbers over the fresh draft. The draft's full data goes to
+    // staff only; the client's own response never carries unpublished data.
+    let pendingDraftProgram = null;
+    if (isStaffRequest && pendingDraft) {
+      const draftRow = await Program.findByPk(pendingDraft.id).catch(() => null);
+      if (draftRow?.program_data) {
+        const draftMeals = servedCulinaryMeals(draftRow.program_data || {});
+        pendingDraftProgram = draftMeals.length > 0
+          ? {
+              ...draftRow.program_data,
+              nutrition_program: {
+                ...(draftRow.program_data?.nutrition_program || {}),
+                culinary_meals: annotateServedMealsLogistics(annotateServedMeals(draftMeals)),
+              },
+            }
+          : draftRow.program_data;
+      }
+    }
+
     // B26-A (P1): serve the measurements too. The user row carries no
     // age/height/weight, so the editor and the client app used to fall back
     // to invented constants (26 / 180 / 80). The plan's own client_profile
@@ -2658,6 +2682,7 @@ export const getActiveProgramByUserId = async (req, res) => {
       progression: await loadProgressionState(user.id),
       training_cycle: resolveTrainingCycleStatus(program),
       pending_draft_id: pendingDraft ? pendingDraft.id : null,
+      pending_draft_program: pendingDraftProgram,
       fasting_context: await resolveClientFastingContext(user, program.program_data),
       heat_advisory: getGulfHeatAdvisory({ country_code: resolveCountryFromPhone(user.phone_number) }),
       client_view

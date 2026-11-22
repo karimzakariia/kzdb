@@ -68,6 +68,9 @@ export function useCoachEditorData() {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [pendingIntake, setPendingIntake] = useState(null);
+  // B34-A: the id of a newer DRAFT the editor is currently showing instead
+  // of the ACTIVE plan (null when the editor holds the active plan itself).
+  const [editingDraftId, setEditingDraftId] = useState(null);
   // B26 (C39): whether the server returned a real plan for this client.
   // null until the first fetch resolves; false means the client genuinely
   // has no plan yet (honest empty state), never a demo plan.
@@ -244,6 +247,7 @@ export function useCoachEditorData() {
       setProgram(EMPTY_PROGRAM);
       setHasProgram(null);
       setPendingIntake(null);
+      setEditingDraftId(null);
 
       // 1. Check if we have custom saved program in DB
       let data = null;
@@ -260,13 +264,21 @@ export function useCoachEditorData() {
             client_code: targetCode
           });
         }
-        if (data.master_program && (data.master_program.nutrition || data.master_program.training || data.master_program.training_program)) {
+        // B34-A: when a newer DRAFT waits beside the ACTIVE plan, the
+        // editor must show the DRAFT — save/publish (update-custom)
+        // overwrites the latest row, which is that draft. Loading the
+        // ACTIVE plan here used to shadow the fresh draft: the coach
+        // reviewed the old plan and publishing wrote its numbers over
+        // the draft (live case: client 1002's re-plan).
+        const editorSource = data.pending_draft_program || data.master_program;
+        if (editorSource && (editorSource.nutrition || editorSource.training || editorSource.training_program)) {
           const userMeta = data.user || {};
-          const mapped = mapMasterToEditor(data.master_program, userMeta);
+          const mapped = mapMasterToEditor(editorSource, userMeta);
           setProgram(mapped);
           setHasProgram(true);
           setLoadedMealCount(mapped?.nutrition?.meals?.length ?? null);
-          if (data.master_program.coach_notes) setCoachNotes(data.master_program.coach_notes);
+          if (editorSource.coach_notes) setCoachNotes(editorSource.coach_notes);
+          if (data.pending_draft_program) setEditingDraftId(data.pending_draft_id || null);
           return;
         }
       }
@@ -2108,6 +2120,7 @@ export function useCoachEditorData() {
     updateFastingOverride,
     confirmMedicalReviewAndPublish,
     pendingIntake,
+    editingDraftId,
     setPendingIntake,
     generatingDraft,
     handleGenerateDraftFromIntake,

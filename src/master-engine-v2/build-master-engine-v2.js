@@ -1584,6 +1584,36 @@ export function buildMasterEngineV2(inputs) {
 
   const canonicalIntake = adaptIntakePayloadToCanonicalEngine(effectiveIntake);
 
+  // B34-A: body fat is a canonical-only input. The canonical body contract
+  // carries height/weight/waist only; tape measures (neck/hips) and direct
+  // body-fat values sitting on the caller-supplied object must never reach
+  // the body-fat resolution. Before this guard, any caller handing the
+  // engine the RAW stored answers silently reopened the pre-B33 raw path
+  // (Katch-McArdle on a US Navy estimate the adapter deliberately drops).
+  // Everything else on the raw object (medical flags, goal wording,
+  // lactation, biomarkers) passes through untouched — only the body-fat
+  // inputs are replaced by the canonical body.
+  const bodyFatSafeRaw = (() => {
+    if (!effectiveIntake || typeof effectiveIntake !== "object") return effectiveIntake;
+    const stripBodyFatInputs = (obj) => {
+      if (!obj || typeof obj !== "object") return obj;
+      const copy = { ...obj };
+      delete copy.circumferences;
+      delete copy.body_fat;
+      delete copy.body_fat_percent;
+      delete copy.bodyFatPct;
+      delete copy.bodyFat;
+      delete copy.body_fat_percentage;
+      return copy;
+    };
+    const safe = stripBodyFatInputs(effectiveIntake);
+    safe.body = canonicalIntake.body || {};
+    if (effectiveIntake.answers && typeof effectiveIntake.answers === "object") {
+      safe.answers = { ...stripBodyFatInputs(effectiveIntake.answers), body: canonicalIntake.body || {} };
+    }
+    return safe;
+  })();
+
   // Strict Physiological Validation Firewall
   const bodyWeight = Number(canonicalIntake.body?.weightKg ?? canonicalIntake.weight_kg ?? effectiveIntake?.weight_kg);
   if (!Number.isFinite(bodyWeight) || bodyWeight < 30 || bodyWeight > 300) {
@@ -1609,9 +1639,9 @@ export function buildMasterEngineV2(inputs) {
     : Number(earlyPersonal.age) || 28;
   const earlyBodyFat = resolveBodyFat({
     body: canonicalIntake.body || {},
-    rawBody: effectiveIntake?.body || {},
-    rawCircumferences: effectiveIntake?.circumferences || {},
-    effectiveRaw: effectiveIntake,
+    rawBody: bodyFatSafeRaw?.body || {},
+    rawCircumferences: {},
+    effectiveRaw: bodyFatSafeRaw,
     isMale: earlyIsMale,
     height: bodyHeight,
   });
@@ -2099,7 +2129,7 @@ export function buildMasterEngineV2(inputs) {
   // calculation so the rebuilt target (and every config derived from it,
   // e.g. carb cycling) keeps the adaptation history instead of resetting
   // to the plain formula target.
-  const universalTargets = calculateUniversalNutritionTargets(canonicalIntake, evaluationContext, effectiveIntake, { adaptation_state: preservedAdaptationState });
+  const universalTargets = calculateUniversalNutritionTargets(canonicalIntake, evaluationContext, bodyFatSafeRaw, { adaptation_state: preservedAdaptationState });
   // The diabetic choice can replace a food after the generator split its large portions, so the
   // split runs again on the final meals.
   const isDiabeticClient = isDiabeticIntake(canonicalIntake, effectiveIntake);
