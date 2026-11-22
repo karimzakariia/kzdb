@@ -8,7 +8,7 @@
 const R = new URL("../", import.meta.url).href;
 const { buildMasterEngineV2 } = await import(R + 'src/master-engine-v2/index.js');
 const { FOOD_SWAP_DATABASE } = await import(R + 'src/nutrition-meal-context-v2/index.js');
-const { getFoodClinicalProperties } = await import(R + 'src/execution-engines/food-swap-engine.js');
+const { getFoodClinicalProperties } = await import(R + 'frontend/src/utils/foodSwapEngine.js');
 const { JOINT_PAIN_SWAP_MATRIX } = await import(R + 'frontend/src/utils/biomechanicsFirewallEngine.js');
 const fs = await import('node:fs/promises');
 const catalog = JSON.parse(await fs.readFile(new URL('data/catalogs/core-global-food-batch-v1.json', R), 'utf8'));
