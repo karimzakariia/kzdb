@@ -1376,6 +1376,29 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     throw new RangeError(`حساب السعرات المستهدفة غير صالح (${targetCalories}). تم منع توليد الخطة لحماية المتدرب.`);
   }
 
+  // B36: the coach-facing gout guidance promises a water minimum of
+  // 3.5 L/day for a gout diagnosis (frontend intakePreflightEngine), but
+  // the plan only raised water when LAB uric acid was elevated (the
+  // biomarker guardrail, 4.0 L). A diagnosed gout client without labs
+  // therefore received the plain weight-based target (3.3 L for the
+  // 98 kg trial client 1015) — below the guidance's own minimum. The
+  // diagnosis now floors the target at the guidance's 3.5 L; the lab
+  // guardrail's higher 4.0 L still wins when it fires, and non-gout
+  // clients are unchanged (the floor term is 0).
+  const hasGoutCondition = conditionsList.some(c => c.includes("GOUT"));
+  const conditionWaterFloorLiters = hasGoutCondition ? 3.5 : 0;
+  const biomarkerWaterLiters = biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0;
+  const baseWaterLiters = Math.max(
+    Number((referenceWeight * 0.040).toFixed(1)),
+    biomarkerWaterLiters,
+    conditionWaterFloorLiters
+  );
+  const trainingWaterLiters = Math.max(
+    Number((referenceWeight * 0.040 + 0.5).toFixed(1)),
+    biomarkerWaterLiters + 0.5,
+    conditionWaterFloorLiters > 0 ? conditionWaterFloorLiters + 0.5 : 0
+  );
+
   return {
     bmr,
     bmr_formula: bmrFormula,
@@ -1406,13 +1429,13 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     // the served value was already max(25, 28) = 28 and the 25 was an
     // unreachable dead floor. Aligned; no served number changes.
     fiber_g: Math.max(isMale ? 35 : 28, biomarkerAnalysis?.dietary_modifications?.min_fiber_g || 0),
-    water_liters: Math.max(Number((referenceWeight * 0.040).toFixed(1)), biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0),
+    water_liters: baseWaterLiters,
     hydration: {
       formula: "(Weight * 0.040) + 0.5L per workout hour",
-      rest_day_water_liters: Math.max(Number((referenceWeight * 0.040).toFixed(1)), biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0),
-      training_day_water_liters: Math.max(Number((referenceWeight * 0.040 + 0.5).toFixed(1)), (biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0) + 0.5),
-      recommended_range_liters: `${Math.max(Number((referenceWeight * 0.040).toFixed(1)), biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0)} - ${Math.max(Number((referenceWeight * 0.040 + 0.5).toFixed(1)), (biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0) + 0.5)} لتر/يوم`,
-      guidance_ar: `احتياج السوائل اليومي: ${Math.max(Number((referenceWeight * 0.040).toFixed(1)), biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0)} لتر في أيام الراحة، و ${Math.max(Number((referenceWeight * 0.040 + 0.5).toFixed(1)), (biomarkerAnalysis?.dietary_modifications?.daily_water_target_liters || 0) + 0.5)} لتر في أيام التمرين (+0.5 لتر لتعويض العرق والأملاح أثناء التدريب).`,
+      rest_day_water_liters: baseWaterLiters,
+      training_day_water_liters: trainingWaterLiters,
+      recommended_range_liters: `${baseWaterLiters} - ${trainingWaterLiters} لتر/يوم`,
+      guidance_ar: `احتياج السوائل اليومي: ${baseWaterLiters} لتر في أيام الراحة، و ${trainingWaterLiters} لتر في أيام التمرين (+0.5 لتر لتعويض العرق والأملاح أثناء التدريب).`,
     },
     meals_count: mealCount,
     // A high-calorie day on few meals makes very large plates: three meals get a fourth (above);
