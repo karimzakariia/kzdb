@@ -458,6 +458,9 @@ function validateNutrition(input, issues) {
       // the form's dietary_preference field); the meal generator reads it
       // for its vegan check.
       "dietType",
+      // B34-F: the fasting protocol the client picked in the form,
+      // carried by the adapter so adapted paths keep the fasting window.
+      "intermittentFasting",
       "intolerances",
       "digestiveIssues",
     ],
@@ -517,6 +520,11 @@ function validateNutrition(input, issues) {
   // VEGETARIAN is the form's dietary_preference value).
   if (nutrition.dietType !== null && nutrition.dietType !== undefined) {
     allowedEnumValue(nutrition.dietType, ["VEGAN", "VEGETARIAN"], "nutrition.dietType", issues);
+  }
+  // B34-F: the fasting protocol is nullable; when present it must be one
+  // of the form's protocols (the engine's reader normalizes the same set).
+  if (nutrition.intermittentFasting !== null && nutrition.intermittentFasting !== undefined) {
+    allowedEnumValue(nutrition.intermittentFasting, ["16_8", "14_10", "RAMADAN"], "nutrition.intermittentFasting", issues);
   }
   requiredBoolean(nutrition.foodStorageAvailable, "nutrition.foodStorageAvailable", issues);
   requiredBoolean(nutrition.foodReheatingAvailable, "nutrition.foodReheatingAvailable", issues);

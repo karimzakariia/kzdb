@@ -566,6 +566,24 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     };
   }
 
+  // B34-F: the fasting protocol must survive adaptation. The engine reads
+  // it from the raw form answers (meal_structure.intermittent_fasting),
+  // which the canonical contract never carried — so every adapted path
+  // (generateProgram, preview, generateAndSaveProgram, draft) silently
+  // dropped it and a 14/10 client was published a balanced plan with no
+  // fasting window. Carry it on the canonical nutrition, next to
+  // preferredMealCount; the engine's protocol reader consults this carry
+  // when the raw field is absent. Runs after the nutrition block above,
+  // so it covers both freshly built and pre-supplied nutrition objects.
+  if (intake.nutrition && intake.nutrition.intermittentFasting == null) {
+    const formProtocol = String(intake.meal_structure?.intermittent_fasting || "").toLowerCase();
+    if (formProtocol === "16_8" || formProtocol === "14_10") {
+      intake.nutrition.intermittentFasting = formProtocol;
+    } else if (formProtocol === "ramadan") {
+      intake.nutrition.intermittentFasting = "RAMADAN";
+    }
+  }
+
   // Arabic dislikes must be translated even when a nutrition object was already
   // supplied (e.g. preferredMealCount only): the block above is skipped in that
   // case, and raw Arabic labels would otherwise reach the pipeline filter as
@@ -1245,6 +1263,11 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     // form's dietary_preference field); the meal generator reads it for its
     // vegan check, and the coach sees it on the canonical intake.
     dietType: nutrition.dietType || null,
+    // B34-F: the fasting protocol carry (set from the form's
+    // meal_structure above) must survive into the canonical nutrition —
+    // this assembly is a whitelist, so without the key here the carry
+    // was dropped again and adapted paths lost the fasting window.
+    intermittentFasting: nutrition.intermittentFasting || null,
     intolerances,
     digestiveIssues
   };

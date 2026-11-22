@@ -23,12 +23,17 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
   const answers = unwrapIntakeAnswers(rawPayload);
 
   // 1. Biometrics & Core Profile
-  const weight = Number(answers.body?.weightKg || answers.weight_kg || answers.weight || 75);
+  // B34-F: no invented weight. The old `|| 75` fallback computed the
+  // audit's BMI/BMR and its ready-for-draft flag for a fictional 75 kg
+  // client whenever the form's weight was missing. A missing weight now
+  // stays unknown (0 / BMI null), and is_ready_for_draft below correctly
+  // reads false for it.
+  const weight = Number(answers.body?.weightKg || answers.weight_kg || answers.weight) || 0;
   const height = Number(answers.body?.heightCm || answers.height_cm || answers.height || 175);
   const age = Number(answers.personal?.age || answers.age || 28);
   const rawSex = String(answers.personal?.sex || answers.sex || answers.gender || 'MALE').toUpperCase();
   const isMale = !rawSex.includes('FEMALE') && !rawSex.includes('WOMAN');
-  const bmi = weight > 0 && height > 0 ? Number((weight / ((height / 100) ** 2)).toFixed(1)) : 24.5;
+  const bmi = weight > 0 && height > 0 ? Number((weight / ((height / 100) ** 2)).toFixed(1)) : null;
 
   const rawGoal = String(answers.primary_goal || answers.goal_type || 'fat_loss').toLowerCase();
   const neat = String(answers.neat_level || 'sedentary').toLowerCase();

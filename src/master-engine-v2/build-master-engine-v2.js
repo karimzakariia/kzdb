@@ -8,10 +8,17 @@
  * @returns {{ framework: string, reason_ar: string, reason_en: string }}
  */
 // Intake form answers that the canonical contract cannot carry.
+// B34-F: the adapter now carries the protocol on the canonical nutrition
+// (nutrition.intermittentFasting) precisely so adapted paths — which hand
+// the engine the canonical intake, with no meal_structure on it — keep
+// the client's fasting window. The raw form field wins when both exist.
 function readFormFastingProtocol(effectiveRaw) {
   const protocol = String(effectiveRaw?.meal_structure?.intermittent_fasting || "").toLowerCase();
   if (protocol === "ramadan") return "RAMADAN";
-  return protocol === "16_8" || protocol === "14_10" ? protocol : null;
+  if (protocol === "16_8" || protocol === "14_10") return protocol;
+  const carried = String(effectiveRaw?.nutrition?.intermittentFasting || "").toLowerCase();
+  if (carried === "ramadan") return "RAMADAN";
+  return carried === "16_8" || carried === "14_10" ? carried : null;
 }
 
 // B3 (Ramadan): is this client fasting Ramadan, rather than a lifestyle
