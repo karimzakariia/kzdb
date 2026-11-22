@@ -461,11 +461,24 @@ export function useCoachEditorData() {
 
     // 3. Intelligent Cardio Program Mapping
     const rawCardio = master.cardio || master.cardio_program;
+    // B34-C: the editor's cardio numbers come from the plan's OWN
+    // prescription (its scheduled sessions) before any default. The old
+    // chain read top-level fields the engine never writes
+    // (cardio_program.sessions_per_week / duration_minutes / modality),
+    // so EVERY generated plan displayed invented defaults — incline
+    // treadmill, 3 sessions x 30 minutes — whatever the engine had
+    // actually prescribed (including no formal cardio at all), and the
+    // coach reviewed cardio that did not exist in the plan.
+    const cpSessions = master.cardio_program?.weekly_schedule?.sessions?.length > 0
+      ? master.cardio_program.weekly_schedule.sessions
+      : (master.cardio_program?.prescription?.sessions || []);
+    const cpStrategy = master.cardio_program?.plan_specification?.strategy;
+    const cpModalityLabel = { LISS: 'كارديو منخفض الشدة ثابت (LISS)', MISS: 'كارديو متوسط الشدة ثابت (MISS)', HIIT: 'كارديو عالي الشدة متقطع (HIIT)', INTERVALS: 'كارديو فترات متقطعة' }[cpSessions[0]?.modality_type] || null;
     const resolvedCardio = {
       protocol_name: master.cardio_program?.protocol_title_ar || rawCardio?.protocol_name || 'بروتوكول الكارديو المتوازن',
-      weekly_sessions: master.cardio_program?.sessions_per_week || rawCardio?.weekly_sessions || 3,
-      session_duration_min: master.cardio_program?.duration_minutes || rawCardio?.session_duration_min || 30,
-      modality: master.cardio_program?.modality || rawCardio?.modality || 'مشي مائل على السير (Incline Treadmill)',
+      weekly_sessions: master.cardio?.weekly_sessions ?? master.cardio_program?.sessions_per_week ?? (cpSessions.length > 0 ? cpSessions.length : (cpStrategy === 'STEPS_ONLY' || cpStrategy === 'NO_ADDITIONAL_CARDIO' || cpStrategy === 'REVIEW_REQUIRED' ? 0 : 3)),
+      session_duration_min: master.cardio?.session_duration_min ?? master.cardio_program?.duration_minutes ?? (cpSessions[0]?.duration_minutes ?? 30),
+      modality: master.cardio?.modality ?? master.cardio_program?.modality ?? cpModalityLabel ?? 'مشي مائل على السير (Incline Treadmill)',
       // B31-P8: one steps value everywhere — the plan's own prescription
       // target through the shared resolver. The old chain read a top-level
       // field the engine never writes (cardio_program.daily_step_target)

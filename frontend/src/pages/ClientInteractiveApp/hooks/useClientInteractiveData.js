@@ -353,7 +353,17 @@ export function useClientInteractiveData() {
       // sessions, talk-test cue and equipment.
       const servedCardio = data.client_view?.cardio;
       const cardioStrategy = data.master_program?.cardio_program?.plan_specification?.strategy;
-      if (servedCardio && cardioStrategy !== 'NO_ADDITIONAL_CARDIO' && cardioStrategy !== 'REVIEW_REQUIRED') {
+      // B34-C: the engine's generation-time strategy alone must not hide
+      // cardio the plan actually carries — stored weekly sessions, or a
+      // coach-prescribed flat cardio saved from the editor, both reach
+      // the client even when the engine's original strategy was
+      // NO_ADDITIONAL_CARDIO. A REVIEW_REQUIRED hold still hides the card
+      // (safety review pending), and a plan with genuinely no cardio
+      // keeps it hidden.
+      const hasServedSessions = Array.isArray(servedCardio?.sessions) && servedCardio.sessions.length > 0;
+      const flatCardio = data.master_program?.cardio;
+      const hasCoachCardio = Boolean(flatCardio) && Number(flatCardio.weekly_sessions ?? flatCardio.sessions_per_week ?? 0) > 0;
+      if (servedCardio && cardioStrategy !== 'REVIEW_REQUIRED' && (cardioStrategy !== 'NO_ADDITIONAL_CARDIO' || hasServedSessions || hasCoachCardio)) {
         setCardioPrescription(servedCardio);
       } else {
         setCardioPrescription(null);

@@ -788,6 +788,30 @@ export default function WorkoutTab({
           <p style={{ margin: 0, fontSize: '0.72rem', color: '#475569' }}>
             <strong>الجهاز المقترح:</strong> {cardioPrescription.suggested_settings_ar || cardioPrescription.equipment_recommendation}
           </p>
+
+          {/* B34-C: جلسات الكارديو الأسبوعية كما هي في الخطة (اليوم، النوع، المدة، النبض) */}
+          {Array.isArray(cardioPrescription.sessions) && cardioPrescription.sessions.length > 0 && (
+            <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {cardioPrescription.sessions.map((session, idx) => {
+                const dayLabel = { SATURDAY: 'السبت', SUNDAY: 'الأحد', MONDAY: 'الاثنين', TUESDAY: 'الثلاثاء', WEDNESDAY: 'الأربعاء', THURSDAY: 'الخميس', FRIDAY: 'الجمعة' }[session.scheduled_day] || 'يوم مرن';
+                const modalityLabel = { LISS: 'منخفض الشدة ثابت', MISS: 'متوسط الشدة ثابت', HIIT: 'عالي الشدة متقطع', INTERVALS: 'فترات متقطعة' }[session.modality_type] || session.modality_type || 'كارديو';
+                const hr = session.heart_rate_target;
+                const hrText = hr && (hr.target_low_bpm != null && hr.target_high_bpm != null)
+                  ? `النبض المستهدف: ${hr.target_low_bpm} - ${hr.target_high_bpm}`
+                  : (hr?.talk_test_only ? 'اعتمد على اختبار الكلام' : null);
+                return (
+                  <div key={idx} style={{ background: '#FFFFFF', border: '1px solid #BAE6FD', borderRadius: '10px', padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0F172A' }}>
+                      {dayLabel} — {modalityLabel}
+                    </span>
+                    <span style={{ fontSize: '0.72rem', color: '#475569' }}>
+                      {session.duration_minutes} دقيقة{hrText ? ` • ${hrText}` : ''}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           {cardioAdvisories.map((note) => (
             <p key={note} style={{ margin: '8px 0 0', fontSize: '0.72rem', color: '#92400E', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '10px', padding: '8px 10px', lineHeight: 1.7 }}>
               {note}

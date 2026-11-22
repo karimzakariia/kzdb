@@ -2421,6 +2421,17 @@ export const getActiveProgramByUserId = async (req, res) => {
         // it by strategy); mapping it to a walk here would invent a target.
         ...(engineStrategy === "STEPS_ONLY" && !cardioPayload.type ? { type: "RECOVERY_WALK" } : {}),
         ...cardioPayload,
+        // B34-C: the coach editor writes its cardio edits under its own
+        // key names (weekly_sessions / session_duration_min); translate
+        // them into the practical engine's inputs or a coach-prescribed
+        // session count/duration never reached the served card and the
+        // generic defaults (25 min x 3) were served instead.
+        ...(cardioPayload.weekly_sessions != null && cardioPayload.sessions_per_week == null
+          ? { sessions_per_week: cardioPayload.weekly_sessions }
+          : {}),
+        ...(cardioPayload.session_duration_min != null && cardioPayload.duration_minutes == null
+          ? { duration_minutes: cardioPayload.session_duration_min }
+          : {}),
         medicalConditions: [...conditions, ...injuries, ...(answers.is_pregnant === true ? ["PREGNANT"] : [])],
         weight_kg: cardioPayload.weight_kg ?? (Number.isFinite(latestWeight) && latestWeight > 0 ? latestWeight : Number(answers.weight_kg) || null),
         height_cm: cardioPayload.height_cm ?? (Number(answers.height_cm) || null),
@@ -2517,6 +2528,25 @@ export const getActiveProgramByUserId = async (req, res) => {
           },
         };
       });
+      // B34-C: the card's headline numbers are the PLAN's own session
+      // numbers, not the practical rebuild's generic defaults. Before
+      // this, a plan prescribing 3 x 24-minute sessions was served as
+      // "25 minutes | 3 sessions" (the rebuild's defaults) and the actual
+      // sessions below the headline were never rendered by the app, so
+      // the prescribed cardio effectively never reached the client. A
+      // coach's explicit flat-cardio edit (either key naming) outranks
+      // the stored sessions — it is the later, deliberate instruction.
+      const coachSetDuration = cardioPayload.duration_minutes ?? cardioPayload.session_duration_min;
+      const coachSetSessions = cardioPayload.sessions_per_week ?? cardioPayload.weekly_sessions;
+      const sessionDurations = v2Sessions
+        .map((s) => Number(s?.duration_minutes))
+        .filter((d) => Number.isFinite(d) && d > 0);
+      if (sessionDurations.length > 0 && coachSetDuration == null) {
+        cardio.duration_minutes = sessionDurations[0];
+      }
+      if (coachSetSessions == null) {
+        cardio.sessions_per_week = v2Sessions.length;
+      }
     }
 
     const progression = await loadProgressionState(user.id, now);
