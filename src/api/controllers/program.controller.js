@@ -449,6 +449,22 @@ function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram,
         },
       };
     });
+    // B34-C (reader analog, added at the batch-34 full gate): the card's
+    // headline numbers are the plan's own session numbers, not the
+    // practical rebuild's generic defaults. The reader gained this fill
+    // in B34-C; the preview mirror must carry it too or the two
+    // client_views drift (the batch9 preview test caught exactly this).
+    const coachSetDuration = cardioPayload.duration_minutes ?? cardioPayload.session_duration_min;
+    const coachSetSessions = cardioPayload.sessions_per_week ?? cardioPayload.weekly_sessions;
+    const sessionDurations = v2Sessions
+      .map((s) => Number(s?.duration_minutes))
+      .filter((d) => Number.isFinite(d) && d > 0);
+    if (sessionDurations.length > 0 && coachSetDuration == null) {
+      cardio.duration_minutes = sessionDurations[0];
+    }
+    if (coachSetSessions == null) {
+      cardio.sessions_per_week = v2Sessions.length;
+    }
   }
 
   // Reader analog: first training session + mobility protocol. No deload
