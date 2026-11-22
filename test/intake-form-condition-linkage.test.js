@@ -92,11 +92,21 @@ for (const key of ['favism_g6pd', 'gout']) {
   });
 }
 
-test('neck and waist from the form feed the US Navy body-fat estimate (Katch-McArdle BMR)', () => {
-  const targets = build(formAnswers()).nutrition_program.targets;
-  assert.equal(targets.bmr_formula, 'KATCH_MCARDLE');
+// B34-H (test repair, declared): this test used to pin the RAW path —
+// neck + waist feeding a US Navy body-fat estimate (Katch-McArdle). B33
+// closed that path on purpose: every production build feeds the engine
+// the ADAPTED intake, whose canonical body carries no neck tape, and
+// B34-A hardened the engine so caller-supplied tape measures can never
+// reopen it. The production behaviour is Mifflin-St Jeor on both builds;
+// the raw-path expectation is retired, not the protection.
+test('neck and waist from the form do not reopen the Navy body-fat path on the adapted build', () => {
+  const adapted = (answers) => buildMasterEngineV2({
+    intake: adaptIntakePayloadToCanonicalEngine(structuredClone(answers)),
+    evaluationContext: ctx, nutritionFoodCatalog: catalog, options: {},
+  });
+  assert.equal(adapted(formAnswers()).nutrition_program.targets.bmr_formula, 'MIFFLIN_ST_JEOR');
   const noNeck = formAnswers([], { circumferences: { neck_cm: '', waist_cm: '98' } });
-  assert.equal(build(noNeck).nutrition_program.targets.bmr_formula, 'MIFFLIN_ST_JEOR');
+  assert.equal(adapted(noNeck).nutrition_program.targets.bmr_formula, 'MIFFLIN_ST_JEOR');
 });
 
 test('recomposition from the form uses a 10% deficit, fat loss keeps 20%', () => {

@@ -885,7 +885,14 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     RHEUMATOID_ARTHRITIS: "ARTHRITIS",
     OSTEOARTHRITIS: "ARTHRITIS",
     CELIAC: "CELIAC_DISEASE",
-    CELIAC_DISEASE: "CELIAC_DISEASE"
+    CELIAC_DISEASE: "CELIAC_DISEASE",
+    // B34-H: gout and favism (G6PD) carry canonical codes so the meal
+    // builder's clinical food filters fire on the adapted paths too,
+    // not only when the raw form answers reach it.
+    GOUT: "GOUT",
+    FAVISM: "FAVISM_G6PD",
+    FAVISM_G6PD: "FAVISM_G6PD",
+    G6PD: "FAVISM_G6PD"
   };
 
   const VALID_CANONICAL_CONDITIONS = new Set([
@@ -906,7 +913,9 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     "EPILEPSY",
     "DEPRESSION_ANXIETY",
     "ARTHRITIS",
-    "CELIAC_DISEASE"
+    "CELIAC_DISEASE",
+    "GOUT",
+    "FAVISM_G6PD"
   ]);
 
   const conditions = [];

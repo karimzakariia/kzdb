@@ -115,6 +115,12 @@ export const MedicalConditionCode = Object.freeze({
   // free text, so no hold and no guidance ever reached the coach.
   ARTHRITIS: "ARTHRITIS",
   CELIAC_DISEASE: "CELIAC_DISEASE",
+  // B34-H: gout and favism (G6PD) are real condition codes now. Before
+  // this they travelled only as raw-form exclusion tokens, which the
+  // adapted (published) generation paths never see — so the meal
+  // builder's gout/favism food filters never fired for a published plan.
+  GOUT: "GOUT",
+  FAVISM_G6PD: "FAVISM_G6PD",
 });
 
 export const PregnancyStatus = Object.freeze({
