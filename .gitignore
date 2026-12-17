@@ -74,3 +74,26 @@ data/settings/system_settings.json
 
 .archify/
 frontend/public/architecture.html
+
+# Database dumps and backup archives (never commit)
+*.sql.gz
+*.dump
+*.bak
+*backup*.tar.gz
+*backup*.zip
+
+# Root temporary files
+/temp_*
+/tmp_*
+*.orig
+*.rej
+
+# Mobile generated build cache and packages
+mobile_app/build/
+mobile_app/.dart_tool/
+mobile_app/android/.gradle/
+mobile_app/android/app/build/
+mobile_app/ios/Pods/
+*.apk
+*.aab
+*.ipa
