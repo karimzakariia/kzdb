@@ -669,11 +669,14 @@ export default function CoachEditorNutritionTab(props) {
                 boxShadow: '0 1px 2px rgba(16, 24, 40, 0.02)'
               }}>
                 <div style={{ fontSize: '12px', fontWeight: 800, color: '#9D174D' }}>
-                  تكيس المبايض (PCOS) — {pcosCard.frameworkNameAr}
+                  {pcosCard.titleAr} — {pcosCard.frameworkNameAr}
                   {pcosCard.carbCapSharePercent != null && (
                     <span style={{ fontWeight: 700, color: '#BE185D' }}> — سقف الكارب {pcosCard.carbCapSharePercent}%</span>
                   )}
                 </div>
+                {pcosCard.capStatusAr && (
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#9D174D', marginTop: '4px', lineHeight: 1.6 }}>{pcosCard.capStatusAr}</div>
+                )}
                 {pcosCard.noteAr && (
                   <div style={{ fontSize: '11.5px', color: '#831843', marginTop: '4px', lineHeight: 1.6 }}>{pcosCard.noteAr}</div>
                 )}

@@ -26,6 +26,20 @@ export function collectCoachAlerts(programData = {}) {
   if (guardrails.insulin_pump_guidance_ar) alerts.push(guardrails.insulin_pump_guidance_ar);
   if (guardrails.t1_athlete_guidance_ar) alerts.push(guardrails.t1_athlete_guidance_ar);
   if (guardrails.bariatric_guidance_ar) alerts.push(guardrails.bariatric_guidance_ar);
+  // B37-3: PCOS / insulin resistance — the guidance exists whenever the
+  // condition is present, cap applied or not. It is searched in every
+  // guardrails location the plan shapes use (the draft shape keeps it
+  // under nutrition_program.targets), and an old saved plan without the
+  // guidance still surfaces its applied-cap note.
+  const pcosGuardrails = [
+    programData.nutrition_program?.targets?.clinical_guardrails,
+    programData.nutrition?.targets?.clinical_guardrails,
+    guardrails,
+    programData.nutrition_program?.clinical_guardrails,
+    programData.nutrition?.clinical_guardrails,
+  ].find((g) => g && (g.pcos_guidance_ar || g.pcos_carb_cap_note_ar));
+  if (pcosGuardrails?.pcos_guidance_ar) alerts.push(pcosGuardrails.pcos_guidance_ar);
+  else if (pcosGuardrails?.pcos_carb_cap_note_ar) alerts.push(pcosGuardrails.pcos_carb_cap_note_ar);
   if (guardrails.young_trainee_note_ar) alerts.push(guardrails.young_trainee_note_ar);
   if (targets.meal_count_note_ar) alerts.push(targets.meal_count_note_ar);
   if (targets.plate_capacity_note_ar) alerts.push(targets.plate_capacity_note_ar);
