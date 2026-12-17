@@ -451,6 +451,12 @@ export function useCoachEditorData() {
         protein: rawNutrition?.macro_targets?.protein_g || rawNutrition?.targets?.protein || 0,
         carbs: rawNutrition?.macro_targets?.carbohydrate_g || rawNutrition?.targets?.carbs || 0,
         fats: rawNutrition?.macro_targets?.fat_g || rawNutrition?.targets?.fats || 0,
+        // B37-2: the plan's diet framework and eating window, carried so
+        // the editor shows them and a save round-trip keeps them. The
+        // conflict marker rides along so refreshed coach alerts keep it.
+        diet_framework: rawNutrition?.targets?.diet_framework || null,
+        fasting_window: rawNutrition?.targets?.fasting_window || null,
+        fasting_conflict: rawNutrition?.targets?.fasting_conflict || null,
         clinical_guardrails: rawClinicalGuardrails
       },
       clinical_guardrails: rawClinicalGuardrails,

@@ -3,6 +3,7 @@ import { Printer } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 import { extractClientFastingProfile } from '../utils/seasonalFastingRadar';
+import { readPlanFastingWindow, planFastingWindowLabel } from '../utils/planFastingWindow.js';
 import { getExerciseDisplayNames } from '../utils/exerciseTranslator';
 import { getItemPortionMeta } from '../utils/kitchenYieldEngine';
 import { sanitizeClientFacingPlan, filterEmptyDaysAndSections } from '../utils/pdfExportEngine';
@@ -346,9 +347,14 @@ export default function ProgramPdfView() {
   const arabicMonths = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   const _issueDate = `${now.getDate()} ${arabicMonths[now.getMonth()]} ${now.getFullYear()}`;
 
-  // Fasting Profile
+  // Fasting: the intermittent/Ramadan eating window is read from the
+  // stored plan itself (B37-2), never from the intake form — an old
+  // ordinary plan prints no window instead of a form-derived claim.
+  // Only the seasonal Coptic fast still comes from the profile, since
+  // it is a calendar state, not a plan window.
   const clientObj = program?.client || user || {};
   const fastingProfile = extractClientFastingProfile(clientObj, clientObj.answers || program?.intake_summary);
+  const planFastingWindow = readPlanFastingWindow(program);
 
   // Bio-metrics. P0-A13: no invented defaults. A missing value renders as
   // '—' instead of a fabricated 180 cm / 80 kg / 18.5% / 88 / 102 body.
@@ -623,15 +629,13 @@ export default function ProgramPdfView() {
                 <th style={{ textAlign: 'center' }}>الهدف المعتمد</th>
                 <td style={{ fontWeight: '700', color: '#0284C7', textAlign: 'center' }}>{primaryGoal ?? '—'}</td>
               </tr>
-              {fastingProfile && (fastingProfile.isCoptic || fastingProfile.isRamadan || fastingProfile.isIntermittent) && (
+              {(planFastingWindow || fastingProfile?.isCoptic) && (
                 <tr>
                   <th style={{ textAlign: 'center' }}>بروتوكول الصيام</th>
-                  <td colSpan="3" style={{ fontWeight: '700', color: fastingProfile.isCoptic ? '#6D28D9' : (fastingProfile.isRamadan ? '#B45309' : '#0284C7'), textAlign: 'center' }}>
-                    {fastingProfile.isCoptic
-                      ? (fastingProfile.christianFastingStyle === 'STRICT_VEGAN' ? 'صيام مسيحي (نباتي بدون سمك)' : 'صيام مسيحي (مع مأكولات بحرية)')
-                      : (fastingProfile.isRamadan
-                          ? 'صيام رمضان المبارك (إفطار وسحور)'
-                          : `صيام متقطع (${fastingProfile.intermittentBadge?.label || '16/8'})`)}
+                  <td colSpan="3" style={{ fontWeight: '700', color: planFastingWindow ? (planFastingWindow.protocol === 'RAMADAN' ? '#B45309' : '#0284C7') : '#6D28D9', textAlign: 'center' }}>
+                    {planFastingWindow
+                      ? planFastingWindowLabel(planFastingWindow)
+                      : (fastingProfile.christianFastingStyle === 'STRICT_VEGAN' ? 'صيام مسيحي (نباتي بدون سمك)' : 'صيام مسيحي (مع مأكولات بحرية)')}
                   </td>
                 </tr>
               )}
@@ -716,11 +720,13 @@ export default function ProgramPdfView() {
           {/* 3. Structured Meals Protocol */}
           <div className="section-title">3. البروتوكول الغذائي وتوزيع الوجبات اليومية</div>
           
-          {fastingProfile && (fastingProfile.isCoptic || fastingProfile.isRamadan || fastingProfile.isIntermittent) && (
+          {(planFastingWindow?.eating_window_schedule_ar || fastingProfile?.isCoptic) && (
             <div className="pdf-card" style={{ background: '#FFFBEB', borderRight: '3pt solid #D97706', borderColor: '#FDE68A', marginBottom: '6px', fontSize: '7.5pt', lineHeight: '1.4', padding: '5px 8px' }}>
               <strong style={{ color: '#B45309' }}>توجيه نمط وجدولة الصيام: </strong>
               <span style={{ color: '#78350F' }}>
-                مواعيد الوجبات موزعة بدقة بين الإفطار والسحور مع تركيز النشويات حول جلسة التمرين لضمان أعلى طاقة واستشفاء.
+                {planFastingWindow?.eating_window_schedule_ar
+                  ? `${planFastingWindow.eating_window_schedule_ar} دي معلومة استرشادية لتنظيم مواعيد الوجبات جوّه النافذة.`
+                  : 'مواعيد الوجبات موزعة بدقة بين الإفطار والسحور مع تركيز النشويات حول جلسة التمرين لضمان أعلى طاقة واستشفاء.'}
               </span>
             </div>
           )}

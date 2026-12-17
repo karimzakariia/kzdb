@@ -13,12 +13,7 @@
 // the engine the canonical intake, with no meal_structure on it — keep
 // the client's fasting window. The raw form field wins when both exist.
 function readFormFastingProtocol(effectiveRaw) {
-  const protocol = String(effectiveRaw?.meal_structure?.intermittent_fasting || "").toLowerCase();
-  if (protocol === "ramadan") return "RAMADAN";
-  if (protocol === "16_8" || protocol === "14_10") return protocol;
-  const carried = String(effectiveRaw?.nutrition?.intermittentFasting || "").toLowerCase();
-  if (carried === "ramadan") return "RAMADAN";
-  return carried === "16_8" || carried === "14_10" ? carried : null;
+  return readFastingProtocol(effectiveRaw);
 }
 
 // B3 (Ramadan): is this client fasting Ramadan, rather than a lifestyle
@@ -178,6 +173,7 @@ import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.j
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
 import { applyDislikedNames } from "../intake-decision-engine/adapters/disliked-foods.js";
 import { MASTER_ENGINE_V2_VERSION } from "./domain/enums.js";
+import { readFastingProtocol, buildFastingWindowConfig } from "./fasting-window.js";
 import { resolveDailySteps, resolveTdeeActivityFactor } from "../steps-source/resolve-daily-steps.js";
 import { readAdaptationState, resolveStoredFatigueScore } from "../adaptation-engine/diet-break-state.js";
 import { normalizeGoal, resolveBodyFat, resolvePrimaryGoal, isMaintenanceGoal } from "../goal-resolution/resolve-primary-goal.js";
@@ -855,73 +851,38 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
   }
 
   // 5. Diet Framework Resolution
-  const rawDietChoice = (
-    nutrition.dietFramework ||
-    nutrition.diet_framework ||
-    effectiveRaw?.nutrition?.dietFramework ||
-    effectiveRaw?.dietFramework ||
-    "BALANCED_HIGH_PROTEIN"
-  ).toUpperCase();
+  // B37-2: the manual diet-framework choice is gone. Nothing in the
+  // intake form, the adapter, or any API caller ever produced it (the
+  // adapter whitelist drops it), so the engine reader was a half-live
+  // path only tests could reach. The framework is always the resolved
+  // one: clinical condition first, then the client's fasting protocol.
+  const resolvedFrameworkObj = resolveOptimalDietFramework(canonicalIntake, effectiveRaw);
+  const dietFramework = resolvedFrameworkObj.framework;
+  const dietFrameworkConflict = null;
 
-  let resolvedFrameworkObj = resolveOptimalDietFramework(canonicalIntake, effectiveRaw);
-  let dietFramework = resolvedFrameworkObj.framework;
-
-  let dietFrameworkConflict = null;
-
-  if (
-    rawDietChoice !== "AUTO_COACH_MATCH" &&
-    rawDietChoice !== "AUTO" &&
-    rawDietChoice !== "SMART_COACH_RECOMMENDATION" &&
-    rawDietChoice !== "BALANCED_HIGH_PROTEIN" &&
-    rawDietChoice !== ""
-  ) {
-    // S2-5: Safety gates for explicit manual diet framework choice against hard clinical constraints
-    const isDiabeticContraindication =
-      (isType1Diabetic || isInsulinDependent) &&
-      (rawDietChoice === "INTERMITTENT_FASTING" ||
-       rawDietChoice === "KETOGENIC" ||
-       rawDietChoice === "VERY_LOW_CARB");
-
-    const hasKidneyContraindication =
-      (kidneyProteinCapped || conditionsList.some(c => c.includes("KIDNEY") || c.includes("RENAL"))) &&
-      (rawDietChoice === "HIGH_PROTEIN" || rawDietChoice === "CARB_CYCLING");
-
-    const isBariatricContraindication =
-      isPostBariatric(effectiveRaw) &&
-      rawDietChoice === "INTERMITTENT_FASTING";
-
-    if (isDiabeticContraindication) {
-      dietFrameworkConflict = {
-        rejected_choice: rawDietChoice,
-        safe_fallback: resolvedFrameworkObj.framework,
+  // B37-2: fasting + IBS/PCOS. The condition decides the food
+  // composition (LOW_FODMAP / TARGETED_LOW_CARB above), but the eating
+  // window the client chose stays saved as timing info and the
+  // override is marked for the coach instead of vanishing silently.
+  const fastingProtocol = readFormFastingProtocol(effectiveRaw);
+  const fastingOverriddenByCondition =
+    fastingProtocol !== null &&
+    (dietFramework === "LOW_FODMAP" || dietFramework === "TARGETED_LOW_CARB");
+  const fastingConflict = fastingOverriddenByCondition
+    ? Object.freeze({
+        protocol: fastingProtocol,
+        applied_framework: dietFramework,
         coach_review_required: true,
-        reason: "CLINICAL_CONTRAINDICATION_DIABETES",
-        reason_ar: `المتدرب اختار نظام (${rawDietChoice}) يدوياً، وهو يتعارض مع أمان السكري من النوع الأول أو المعتمد على الإنسولين لمنع نوبات هبوط السكر الحادة. تم اعتماد النظام الآمن (${resolvedFrameworkObj.framework}) وتنبيه الكوتش للمراجعة.`,
-      };
-      dietFramework = resolvedFrameworkObj.framework;
-    } else if (hasKidneyContraindication) {
-      dietFrameworkConflict = {
-        rejected_choice: rawDietChoice,
-        safe_fallback: resolvedFrameworkObj.framework,
-        coach_review_required: true,
-        reason: "CLINICAL_CONTRAINDICATION_KIDNEY",
-        reason_ar: `المتدرب اختار نظام (${rawDietChoice}) يدوياً، وهو يتعارض مع قيود وظائف الكلى وسقف البروتين. تم اعتماد النظام الآمن (${resolvedFrameworkObj.framework}) وتنبيه الكوتش للمراجعة.`,
-      };
-      dietFramework = resolvedFrameworkObj.framework;
-    } else if (isBariatricContraindication) {
-      dietFrameworkConflict = {
-        rejected_choice: rawDietChoice,
-        safe_fallback: resolvedFrameworkObj.framework,
-        coach_review_required: true,
-        reason: "CLINICAL_CONTRAINDICATION_BARIATRIC",
-        reason_ar: `المتدرب اختار نظام الصيام المتقطع (${rawDietChoice}) يدوياً، وهو يتعارض مع جراحات السمنة (تكميم/تحويل مسار). تم اعتماد النظام الآمن (${resolvedFrameworkObj.framework}) وتنبيه الكوتش للمراجعة.`,
-      };
-      dietFramework = resolvedFrameworkObj.framework;
-    } else {
-      dietFramework = rawDietChoice;
-    }
-  }
-
+        reason: dietFramework === "LOW_FODMAP"
+          ? "FASTING_OVERRIDDEN_BY_IBS"
+          : (conditionsList.some((c) => c.includes("PCOS")) ? "FASTING_OVERRIDDEN_BY_PCOS" : "FASTING_OVERRIDDEN_BY_INSULIN_RESISTANCE"),
+        reason_ar: dietFramework === "LOW_FODMAP"
+          ? "تعارض صيام: العميل اختار الصيام المتقطع وعنده قولون، فتركيب الأكل ماشي على بروتوكول القولون (Low-FODMAP) ونافذة الأكل محفوظة كمعلومة توقيت بس. راجع مع العميل إن الصيام مناسب لحالته."
+          : conditionsList.some((c) => c.includes("PCOS"))
+            ? "تعارض صيام: العميلة اختارت الصيام المتقطع وعندها تكيس، فتركيب الأكل ماشي على نظام الكارب المنخفض المعتدل ونافذة الأكل محفوظة كمعلومة توقيت بس. راجع مع العميلة إن الصيام مناسب لحالتها."
+            : "تعارض صيام: العميل اختار الصيام المتقطع وعنده مقاومة إنسولين، فتركيب الأكل ماشي على نظام الكارب المنخفض المعتدل ونافذة الأكل محفوظة كمعلومة توقيت بس. راجع مع العميل إن الصيام مناسب لحالته.",
+      })
+    : null;
 
   let carbCyclingConfig = null;
   let fastingWindowConfig = null;
@@ -1057,45 +1018,25 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     });
   } else if (dietFramework === "INTERMITTENT_FASTING") {
     // B3 (Ramadan): a Ramadan fast is dawn-to-sunset, not a 12:00–20:00
-    // lifestyle window. Its length changes with the day and the client's
-    // location, and the intake carries neither sunset nor a city — so the
-    // hours stay null and HELD for the coach instead of inventing an
-    // iftar/suhoor clock time. The framework stays INTERMITTENT_FASTING
-    // (same meal structure); only the window is Ramadan.
-    if (isRamadanFasting(effectiveRaw, evaluationContext)) {
-      fastingWindowConfig = Object.freeze({
-        framework: "INTERMITTENT_FASTING",
-        protocol: "RAMADAN",
-        framework_name_ar: "صيام شهر رمضان (Ramadan)",
-        fasting_hours: null,
-        eating_window_hours: null,
-        eating_window_schedule_ar: "نافذة تناول الطعام من الإفطار (وقت غروب الشمس) إلى السحور (قبل الفجر) — لازم الكوتش يحدد مواعيد الإفطار والسحور حسب موقع العميل وتاريخ اليوم، لأن مدة الصيام بتتغير كل يوم.",
-        rules_ar: "الصيام من الفجر إلى غروب الشمس بدون أكل أو شرب؛ الإفطار عند الغروب والسحور قبل الفجر، وشرب الماء مسموح طول الليل.",
-        held_for_coach_review: true,
-        hold_reason_ar: "مواعيد الإفطار والسحور مش محسوبة لأن ملف العميل مفيهوش موقع لحساب وقت الغروب؛ لازم الكوتش يثبتها قبل التسليم.",
-      });
-    } else {
-    const fastingProtocol = readFormFastingProtocol(effectiveRaw) || "16_8";
-    fastingWindowConfig = Object.freeze({
-      framework: "INTERMITTENT_FASTING",
-      protocol: fastingProtocol,
-      framework_name_ar: fastingProtocol === "14_10"
-        ? "الصيام المتقطع الذكي (14/10 Intermittent Fasting)"
-        : "الصيام المتقطع الذكي (16/8 Intermittent Fasting)",
-      fasting_hours: fastingProtocol === "14_10" ? 14 : 16,
-      eating_window_hours: fastingProtocol === "14_10" ? 10 : 8,
-      eating_window_schedule_ar: fastingProtocol === "14_10"
-        ? "نافذة تناول الطعام: 10:00 صباحاً إلى 8:00 مساءً (الصيام من 8 مساءً إلى 10 صباح اليوم التالي)"
-        : "نافذة تناول الطعام: 12:00 ظهراً إلى 8:00 مساءً (الصيام من 8 مساءً إلى 12 ظهر اليوم التالي)",
-      rules_ar: "شرب الماء والقهوة السادة والشاي الأخضر والأعشاب مسموح وحر أثناء ساعات الصيام بدون سكر أو حليب.",
+    // lifestyle window; the shared builder keeps its hours null and
+    // HELD for the coach instead of inventing an iftar/suhoor clock time.
+    fastingWindowConfig = buildFastingWindowConfig(readFormFastingProtocol(effectiveRaw), {
+      ramadan: isRamadanFasting(effectiveRaw, evaluationContext),
     });
-    }
+  }
+
+  // B37-2: the preserved timing window for a fasting client whose
+  // composition a clinical condition decided (see fastingConflict).
+  if (fastingConflict) {
+    fastingWindowConfig = buildFastingWindowConfig(fastingProtocol, {
+      ramadan: isRamadanFasting(effectiveRaw, evaluationContext),
+    });
   }
 
   // P1-B5 (Q16/Q20): clinical macro guardrails, applied AFTER every framework
   // block and BEFORE the meal split, so the plates reflect the final macros.
-  // The PCOS 30% carb cap is a guardrail, not a framework feature: a manual
-  // framework choice or an IBS-first LOW_FODMAP would otherwise bypass it,
+  // The PCOS 30% carb cap is a guardrail, not a framework feature: an
+  // IBS-first LOW_FODMAP would otherwise bypass it,
   // and the low-carb branch's own fat-ceiling rebalance can push carbs back
   // above the cap it just applied. The 130 g carb floor for insulin /
   // secretagogue users is hypoglycemia protection: it outranks the cap, and
@@ -1450,6 +1391,7 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
         meal_distribution: mealDistribution,
     diet_framework: dietFramework,
     diet_framework_conflict: dietFrameworkConflict,
+    fasting_conflict: fastingConflict,
     methodology_policy: {
       engine_id: "MASTER_ENGINE_V2",
       bmr_formula: bmrFormula,
@@ -1583,6 +1525,8 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       saturated_fat_cap_percent: biomarkerAnalysis?.dietary_modifications?.saturated_fat_cap_percent || null,
       diet_framework_conflict: dietFrameworkConflict,
       coach_review_diet_conflict: Boolean(dietFrameworkConflict),
+      fasting_conflict: fastingConflict,
+      coach_review_fasting_conflict: Boolean(fastingConflict),
     },
   };
 

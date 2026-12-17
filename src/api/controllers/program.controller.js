@@ -312,6 +312,26 @@ export const generateProgram = async (req, res) => {
  * if the two wirings ever drift, the batch9 preview test (preview
  * client_view deep-equals the reader's) catches it.
  */
+// B37-2: the eating window the client app shows as guidance, read from
+// the stored plan itself (targets.fasting_window) — never rebuilt from
+// the intake form, so what the client sees is what the plan carries,
+// including a window preserved beside a clinical framework. A plan
+// with no window serves null; nothing is invented.
+export function readPlanEatingWindow(programData) {
+  const win = programData?.nutrition_program?.targets?.fasting_window
+    || programData?.nutrition_program?.fasting_window
+    || null;
+  if (!win || typeof win !== "object") return null;
+  return {
+    protocol: win.protocol || null,
+    framework_name_ar: win.framework_name_ar || null,
+    fasting_hours: win.fasting_hours ?? null,
+    eating_window_hours: win.eating_window_hours ?? null,
+    eating_window_schedule_ar: win.eating_window_schedule_ar || null,
+    rules_ar: win.rules_ar || null,
+  };
+}
+
 function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram, now }) {
   const answers = intakePayload || {};
 
@@ -501,6 +521,9 @@ function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram,
     meals,
     cardio,
     training_session,
+    // B37-2: the plan's eating window, guidance for the client app
+    // (reader analog below; the two client_views must not drift).
+    eating_window: readPlanEatingWindow(masterProgram),
     readiness_guidance_ar: READINESS_GUIDANCE_AR,
   };
 
@@ -2622,6 +2645,8 @@ export const getActiveProgramByUserId = async (req, res) => {
       meals,
       cardio,
       training_session,
+      // B37-2: the stored plan's eating window as client guidance.
+      eating_window: readPlanEatingWindow(program.program_data),
       // نص الجاهزية يأتي من المحرك حتى لا يُكتب مرة ثانية داخل التطبيق
       readiness_guidance_ar: READINESS_GUIDANCE_AR,
     };

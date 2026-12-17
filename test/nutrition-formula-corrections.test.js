@@ -13,7 +13,11 @@ function targets({ sex = 'MALE', age = 35, w, h, bf, goal = 'FAT_LOSS', days = 3
     goals: { primary: goal },
     training: { preferredDaysPerWeek: days, experience: exp },
     cardio: { averageDailySteps: steps },
-    nutrition: fw ? { dietFramework: fw } : {},
+    // B37-2: the manual dietFramework choice was removed (nothing ever
+    // produced it). Frameworks are driven through the live resolve
+    // signals instead: carb cycling via an advanced trainee.
+    nutrition: {},
+    ...(fw === 'CARB_CYCLING' ? { training: { preferredDaysPerWeek: days, experience: 'ADVANCED' } } : {}),
   };
   return calculateUniversalNutritionTargets(adaptIntakePayloadToCanonicalEngine(structuredClone(raw)), ctx, raw);
 }
@@ -43,12 +47,10 @@ test('calorie target never drops below 1200 kcal (women) / 1500 kcal (men) unles
   assert.ok(man.target_calories >= Math.min(1500, man.tdee));
 });
 
-test('weekend refeed keeps the weekly average equal to the daily target', () => {
+test('a manual weekend-refeed choice is ignored: no producer ever sent it (B37-2)', () => {
   const t = targets({ w: 85, h: 180, fw: 'WEEKEND_REFEED_2DAYS' });
-  const r = t.weekend_refeed;
-  assert.equal(r.weekend_refeed_calories_kcal, t.tdee);
-  const weeklyAverage = (5 * r.weekday_deficit_calories_kcal + 2 * r.weekend_refeed_calories_kcal) / 7;
-  assert.ok(Math.abs(weeklyAverage - t.target_calories) <= 3, `weekly average ${weeklyAverage} vs target ${t.target_calories}`);
+  assert.notEqual(t.diet_framework, 'WEEKEND_REFEED_2DAYS');
+  assert.equal(t.weekend_refeed, null);
 });
 
 for (const days of [3, 5]) {
