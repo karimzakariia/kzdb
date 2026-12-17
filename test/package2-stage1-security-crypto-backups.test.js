@@ -106,7 +106,7 @@ test("Stage 1 - S4-9: Medical crypto uses authenticated AES-256-GCM and supports
   );
 });
 
-test("Stage 1 - S4-6: Database backups exclude password_hash and support 12-month retention purge", async () => {
+test("Stage 1 - S4-6/B38: Database backups are fully encrypted and support 12-month retention purge", async () => {
   const backup = await performDatabaseBackup();
   assert.equal(backup.success, true);
   assert.equal(backup.is_encrypted, true, "Database backup must be marked as encrypted");
