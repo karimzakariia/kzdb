@@ -325,6 +325,7 @@ export function useClientInteractiveData() {
           is_lactose_intolerant: isLactose || constraints.is_lactose_intolerant === true,
           is_gout: isGout || constraints.is_gout === true,
           is_diabetic: constraints.is_diabetic === true,
+          is_insulin_resistant: constraints.is_insulin_resistant === true,
           is_ibs: constraints.is_ibs === true,
           is_bariatric: isBariatric || constraints.is_bariatric === true,
           has_dumping_syndrome: constraints.has_dumping_syndrome === true,

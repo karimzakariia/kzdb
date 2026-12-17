@@ -1801,7 +1801,9 @@ export async function resolveClientPrimaryGoal(userId) {
 
 /**
  * Food-relevant clinical constraints from the client's latest intake, for the client app's swap engine
- * (isFoodClinicallySafe): favism/G6PD, gout, celiac, lactose, diabetes, IBS/GI, bariatric surgery and the
+ * (isFoodClinicallySafe): favism/G6PD, gout, celiac, lactose, diabetes, insulin resistance
+ * (its own flag since the B38-1 pill split — the high-GI exclusion is shared, the diabetic
+ * label is not), IBS/GI, bariatric surgery and the
  * strict allergy list. Null when no intake is available.
  */
 export function deriveClinicalConstraints(answers) {
@@ -1819,6 +1821,7 @@ export function deriveClinicalConstraints(answers) {
     is_celiac: allergies.includes("gluten_celiac"),
     is_lactose_intolerant: allergies.includes("dairy_lactose"),
     is_diabetic: selected.has("diabetes") || med.diabetes?.uses_insulin === true,
+    is_insulin_resistant: selected.has("insulin_resistance"),
     is_ibs: selected.has("gi_tract"),
     is_bariatric: selected.has("bariatric_surgery") || med.bariatric?.is_operated === true,
     has_dumping_syndrome: med.bariatric?.dumping_syndrome === true,

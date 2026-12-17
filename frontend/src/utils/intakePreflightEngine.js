@@ -86,6 +86,7 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
     .filter(c => c && c !== 'none');
 
   const hasDiabetes = selectedConditions.includes('diabetes');
+  const hasInsulinResistance = selectedConditions.includes('insulin_resistance');
   const hasHypertension = selectedConditions.includes('hypertension') || answers.medical?.hasHypertension === true;
   const hasHeartCondition = selectedConditions.includes('heart_condition') || answers.medical?.hasHeartCondition === true;
   const hasGout = selectedConditions.includes('gout');
@@ -97,7 +98,10 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
   const clinicalAlerts = [];
   const nutritionalDirectives = [];
 
-  // Diabetes & Insulin Resistance Rule: Max 45% of total calories from carbohydrates
+  // Diabetes rule: max 45% of total calories from carbohydrates.
+  // B38-1: insulin resistance is its own pill now and gets its own
+  // rule below (the engine's moderate low-carb 30% cap), not the
+  // diabetes one. A legacy intake's "diabetes" keeps this branch.
   if (hasDiabetes) {
     const maxCarbKcal = targetCalories * 0.45;
     const maxCarbGram = Math.floor(maxCarbKcal / 4);
@@ -106,8 +110,22 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
       carbsG = maxCarbGram;
       fatG += Math.round((trimmedCarb * 4) / 9);
     }
-    clinicalAlerts.push('تشخيص سكري / مقاومة أنسولين: تم تفعيل سقف الكربوهيدرات الصارم (≤45% من السعرات) ونظام المؤشر الجلايسيمي المنخفض.');
+    clinicalAlerts.push('تشخيص سكري: تم تفعيل سقف الكربوهيدرات الصارم (≤45% من السعرات) ونظام المؤشر الجلايسيمي المنخفض.');
     nutritionalDirectives.push('استبعاد السكريات الحرة وحصر البطاطس والنشويات سريعة الامتصاص في حصص محددة مسبقاً.');
+  }
+
+  // Insulin resistance rule: the engine's moderate low-carb framework
+  // caps carbohydrate at 30% of energy (B37-3) and flags the plan for
+  // coach review; it is not read as diabetes.
+  if (hasInsulinResistance) {
+    const maxCarbGram = Math.floor((targetCalories * 0.3) / 4);
+    if (carbsG > maxCarbGram) {
+      const trimmedCarb = carbsG - maxCarbGram;
+      carbsG = maxCarbGram;
+      fatG += Math.round((trimmedCarb * 4) / 9);
+    }
+    clinicalAlerts.push('مقاومة أنسولين: نظام الكارب المنخفض المعتدل بسقف كربوهيدرات 30% من السعرات، والخطة معلمة لمراجعة الكوتش من غير وقف.');
+    nutritionalDirectives.push('نشويات بطيئة الامتصاص من الشوفان والخبز الأسمر والأرز البسمتي والبقوليات، واستبعاد السكريات والعصائر والمخبوزات البيضاء.');
   }
 
   // Hypertension & Heart Condition

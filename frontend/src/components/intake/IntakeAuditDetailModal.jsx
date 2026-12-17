@@ -137,7 +137,8 @@ const EXCLUDED_FOODS_LABELS = {
 
 const CONDITIONS_LABELS = {
   bariatric_surgery: 'تكميم معدة / تحويل مسار',
-  diabetes: 'سكري / مقاومة أنسولين',
+  diabetes: 'سكري',
+  insulin_resistance: 'مقاومة أنسولين',
   favism_g6pd: 'أنيميا الفول (G6PD)',
   renal: 'أمراض الكلى / ضعف وظائف الكلى',
   hepatic: 'أمراض الكبد / دهون على الكبد',

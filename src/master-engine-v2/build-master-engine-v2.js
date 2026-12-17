@@ -665,14 +665,26 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     };
   }
 
-  // Clinical Guard: Diabetes & Insulin Resistance Hypoglycemia Protection (ADA Guidelines)
-  const hasDiabetesOrInsulinResistance =
+  // Clinical Guard: diabetes / insulin-resistance carbohydrate handling.
+  // The metabolic handling is shared by decision (the 45% reference
+  // ceiling here, then the moderate low-carb 30% cap and the high-GI
+  // exclusion for PCOS / insulin resistance), but the hypoglycemia
+  // protocol is diabetes safety, not insulin-resistance safety: since
+  // the B38-1 pill split, insulin resistance on its own must not be
+  // read as diabetes, so the guard below keys on the diabetes signal
+  // (or insulin / secretagogue use), never on insulin resistance alone.
+  // A legacy intake's combined-pill "diabetes" still lands in the
+  // diabetes signal exactly as before the split.
+  const hasDiabetesSignal =
     medical.hasDiabetes === true ||
-    medical.hasInsulinResistance === true ||
     effectiveRaw?.medical?.hasDiabetes === true ||
-    effectiveRaw?.medical?.hasInsulinResistance === true ||
-    conditionsList.some(c => c.includes("DIABETES") || c.includes("INSULIN_RESISTANCE")) ||
+    conditionsList.some(c => c.includes("DIABETES")) ||
     (biomarkerAnalysis.has_biomarker_flags && biomarkerAnalysis.flags.some(f => f.biomarker === 'GLUCOSE_METABOLISM'));
+  const hasDiabetesOrInsulinResistance =
+    hasDiabetesSignal ||
+    medical.hasInsulinResistance === true ||
+    effectiveRaw?.medical?.hasInsulinResistance === true ||
+    conditionsList.some(c => c.includes("INSULIN_RESISTANCE"));
 
   // H1 (CB4): a regeneration must not discard adaptation history. When a
   // preserved adaptation state is supplied, the target is rebuilt from the
@@ -748,6 +760,9 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
   const isInsulinDependent = isType1Diabetic ||
     effectiveRaw?.medical_conditions?.diabetes?.uses_insulin === true ||
     conditionsList.some(c => c.includes("INSULIN_DEPENDENT"));
+  // B38-1: rescue carbs and glucose checks protect against medication-
+  // driven hypoglycemia; insulin resistance alone carries no such risk.
+  const hypoglycemiaGuardActive = hasDiabetesSignal || isType1Diabetic || isInsulinDependent || takesSecretagogue;
   let diabeticCarbCapped = false;
   if (hasDiabetesOrInsulinResistance) {
     const carbLimitShare = CLINICAL_GUIDELINES.DIABETES.MAX_CARB_ENERGY_SHARE || CLINICAL_GUIDELINES.DIABETES.REFERENCE_CARB_ENERGY_SHARE || 0.45;
@@ -1523,9 +1538,9 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       rationale_ar: kidneyProteinCapped ? `تحديد سقف البروتين عند ${proteinPerKg} جم/كجم لحماية وظائف الكلى بناءً على الفحوصات المخبرية` : null,
       liver_review_required: Boolean(hasLiverCondition),
       liver_guidance_ar: hasLiverCondition ? CLINICAL_GUIDELINES.LIVER.GUIDANCE_AR : null,
-      hypoglycemia_guard_active: Boolean(hasDiabetesOrInsulinResistance),
-      diabetes_type: isType1Diabetic ? "TYPE_1" : (isInsulinDependent ? "INSULIN_DEPENDENT_T2D" : (hasDiabetesOrInsulinResistance ? "DIABETES_OR_IR" : "NONE")),
-      hypoglycemia_risk: (isType1Diabetic || isInsulinDependent || takesSecretagogue) ? "HIGH" : (hasDiabetesOrInsulinResistance ? "MODERATE" : "NONE"),
+      hypoglycemia_guard_active: Boolean(hypoglycemiaGuardActive),
+      diabetes_type: isType1Diabetic ? "TYPE_1" : (isInsulinDependent ? "INSULIN_DEPENDENT_T2D" : (hasDiabetesSignal ? "DIABETES_OR_IR" : (hasInsulinResistance ? "INSULIN_RESISTANCE" : "NONE"))),
+      hypoglycemia_risk: (isType1Diabetic || isInsulinDependent || takesSecretagogue) ? "HIGH" : (hypoglycemiaGuardActive ? "MODERATE" : "NONE"),
       // P1-B5 (Q16/Q20): clinical macro guardrails, flagged not hidden.
       // B37-3: presence and guidance ride here too, so the coach card and
       // alerts show for the condition itself — the cap share is named
@@ -1545,11 +1560,11 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       pcos_cap_overridden_by_floor: pcosCapOverriddenByFloor,
       takes_insulin_secretagogue: takesSecretagogue,
       secretagogue_alert_ar: takesSecretagogue ? "تنبيه سريري: أدوية محفزات إفراز الأنسولين (السلفونيل يوريا مثل أماريل أو دياميكرون) تزيد من خطر هبوط السكر أثناء الصيام أو التمارين المطولة؛ يجب توفير كربوهيدرات سريعة (قاعدة 15-15) ومراجعة الطبيب لتنسيق الجرعات." : null,
-      hypoglycemia_guidance_ar: hasDiabetesOrInsulinResistance ? CLINICAL_GUIDELINES.DIABETES.SAFETY_GUIDANCE_AR : null,
-      hypoglycemia_rescue_carbs_grams: hasDiabetesOrInsulinResistance ? CLINICAL_GUIDELINES.DIABETES.HYPOGLYCEMIA_RESCUE_CARBS_GRAMS : null,
+      hypoglycemia_guidance_ar: hypoglycemiaGuardActive ? CLINICAL_GUIDELINES.DIABETES.SAFETY_GUIDANCE_AR : null,
+      hypoglycemia_rescue_carbs_grams: hypoglycemiaGuardActive ? CLINICAL_GUIDELINES.DIABETES.HYPOGLYCEMIA_RESCUE_CARBS_GRAMS : null,
       medical_coordination_required: Boolean(isType1Diabetic || isInsulinDependent),
       medical_coordination_notice_ar: (isType1Diabetic || isInsulinDependent) ? CLINICAL_GUIDELINES.DIABETES.INSULIN_COORDINATION_AR : null,
-      ear_130g_disclaimer_ar: hasDiabetesOrInsulinResistance ? CLINICAL_GUIDELINES.DIABETES.EAR_130G_DISCLAIMER_AR : null,
+      ear_130g_disclaimer_ar: hypoglycemiaGuardActive ? CLINICAL_GUIDELINES.DIABETES.EAR_130G_DISCLAIMER_AR : null,
       diabetic_carb_cap_applied: false,
       diabetic_reference_ceiling_applied: Boolean(diabeticCarbCapped),
       diabetic_reference_carb_share: diabeticCarbCapped ? (CLINICAL_GUIDELINES.DIABETES.REFERENCE_CARB_ENERGY_SHARE || 0.45) : null,
