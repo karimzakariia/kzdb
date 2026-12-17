@@ -33,6 +33,20 @@ const User = sequelize.define("User", {
     defaultValue: 1,
     allowNull: false,
   },
+  // Batch 37 item 1: coach reset mints a temporary password (stored only
+  // as the bcrypt hash in `password`); the client must replace it before
+  // any session opens, and it dies at temp_password_expires_at (48h).
+  // Columns are added by src/api/migrations/add-temp-password-columns.js —
+  // run that migration BEFORE deploying code that reads them.
+  must_change_password: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    allowNull: false,
+  },
+  temp_password_expires_at: {
+    type: DataTypes.DATE,
+    allowNull: true,
+  },
   full_name: {
     type: DataTypes.STRING,
     allowNull: true,
@@ -141,6 +155,8 @@ const User = sequelize.define("User", {
 User.prototype.toJSON = function toJSON() {
   const values = { ...this.get({ plain: true }) };
   delete values.password;
+  delete values.must_change_password;
+  delete values.temp_password_expires_at;
   values.preferences = parseUserUnitPreferences(values.notes);
   return values;
 };

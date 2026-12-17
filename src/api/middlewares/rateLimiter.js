@@ -128,6 +128,25 @@ export const authRateLimiter = createRateLimiter({
   message: (remainingMins) => `تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول (5 محاولات). يرجى الانتظار لمدة ${remainingMins} دقيقة قبل المحاولة مجدداً.`
 });
 
+// 1a. Client Password Reset Rate Limiter (Batch 37 item 1).
+// The reset route used to run authRateLimiter, which is failures-only and
+// only counts when a handler explicitly records a failure — the reset
+// handler never did, so the limiter counted nothing and a stolen coach
+// session could reset every client back to back. This limiter counts
+// EVERY reset request, keyed on the authenticated coach (requireAuth and
+// requireAdmin run before it), capped at 10 resets per hour per coach.
+export const resetPasswordRateLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  maxAttempts: 10,
+  keyPrefix: "reset-client-password",
+  countAllRequests: true,
+  keyGenerator: (req, ip) => {
+    const userId = req.user?.id;
+    return userId ? `user_${userId}` : `ip_${ip}`;
+  },
+  message: (remainingMins) => `تم تجاوز الحد الأقصى لتصفير كلمات مرور العملاء (10 مرات خلال ساعة). يرجى الانتظار لمدة ${remainingMins} دقيقة قبل المحاولة مجدداً.`
+});
+
 // 1b. CSRF Token Issuance Rate Limiter (B23-25, Q5).
 // GET /api/v1/auth/csrf-token is a public, unlimited token-issuing
 // endpoint, so it gets a modest counting limiter: the frontend fetches

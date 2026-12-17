@@ -12,6 +12,9 @@ export default function ClientLogin({ onLoginSuccess }) {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // Batch 37 item 1: the temporary password from a coach reset, held only
+  // in memory for the forced-change step — never stored anywhere.
+  const [temporaryPassword, setTemporaryPassword] = useState('');
   // Two-step client login: 'phone' (phone + code only), 'password' (existing
   // client enters the password), 'create' (new client chooses a password).
   const [clientStep, setClientStep] = useState('phone');
@@ -130,6 +133,19 @@ export default function ClientLogin({ onLoginSuccess }) {
 
       if (response.ok && data.token) {
         completeLogin(data, cleanCode, normalizedPhone);
+      } else if (data.code === 'MUST_CHANGE_PASSWORD') {
+        // Coach reset: the temporary proved the client but opened no
+        // session. Keep it in memory only and force a new password.
+        setIsLoading(false);
+        setTemporaryPassword(password);
+        setPassword('');
+        setConfirmPassword('');
+        setClientStep('must-change');
+        setError('كلمة المرور دي مؤقتة. اختر كلمة مرور جديدة (8 أحرف على الأقل) وبعدها هتتفتح جلستك مباشرة.');
+      } else if (data.code === 'TEMP_PASSWORD_EXPIRED') {
+        setIsLoading(false);
+        setPassword('');
+        setError('انتهت صلاحية كلمة المرور المؤقتة. اطلب من الكوتش تصفيراً جديداً.');
       } else if (data.code === 'PASSWORD_NOT_SET') {
         // First login for an account created without a password: the client
         // chooses a password once (same code + phone proof), then logs in
@@ -263,6 +279,64 @@ export default function ClientLogin({ onLoginSuccess }) {
       }
     } catch (err) {
       console.error("Client set-password error:", err);
+      setIsLoading(false);
+      setError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
+    }
+  };
+
+  // Batch 37 item 1: complete the forced change. This is the only
+  // password-change screen in the client UI — there is no optional one.
+  const handleCompleteTempChange = async (e) => {
+    e.preventDefault();
+
+    const { cleanCode, normalizedPhone } = normalizedCredentials();
+
+    if (password.length < 8) {
+      setError('يجب ألا تقل كلمة المرور عن 8 أحرف.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('كلمتا المرور غير متطابقتين.');
+      return;
+    }
+    if (password === temporaryPassword) {
+      setError('كلمة المرور الجديدة يجب أن تكون مختلفة عن كلمة المرور المؤقتة.');
+      return;
+    }
+
+    setIsLoading(true);
+    setError('');
+
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/auth/complete-temp-password-change`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
+        body: JSON.stringify({
+          client_code: cleanCode,
+          phone_number: normalizedPhone,
+          temporary_password: temporaryPassword,
+          new_password: password
+        })
+      });
+
+      const data = await response.json();
+
+      if (response.ok && data.token) {
+        setTemporaryPassword('');
+        completeLogin(data, cleanCode, normalizedPhone);
+      } else if (data.code === 'TEMP_PASSWORD_EXPIRED') {
+        setIsLoading(false);
+        setTemporaryPassword('');
+        setPassword('');
+        setConfirmPassword('');
+        setClientStep('password');
+        setError('انتهت صلاحية كلمة المرور المؤقتة. اطلب من الكوتش تصفيراً جديداً.');
+      } else {
+        setIsLoading(false);
+        setError(data.error || 'تعذر حفظ كلمة المرور الجديدة. حاول مرة أخرى.');
+      }
+    } catch (err) {
+      console.error("Client forced password change error:", err);
       setIsLoading(false);
       setError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
     }
@@ -437,7 +511,9 @@ export default function ClientLogin({ onLoginSuccess }) {
             بوابة المشتركين المعتمدة
           </h2>
           <p style={{ fontSize: '12.5px', color: '#8E8E93', margin: 0, lineHeight: '1.5', fontWeight: 500 }}>
-            {clientStep === 'create'
+            {clientStep === 'must-change'
+              ? 'كلمة المرور مؤقتة — اختر كلمة مرور جديدة لتفتح جلستك'
+              : clientStep === 'create'
               ? 'اختر كلمة مرور لحسابك، وستدخل بها من أي جهاز بعد ذلك'
               : clientStep === 'password'
                 ? 'أدخل كلمة المرور للوصول إلى استمارتك وخطتك المخصصة'
@@ -446,7 +522,7 @@ export default function ClientLogin({ onLoginSuccess }) {
         </div>
 
         {/* Login Form */}
-        <form onSubmit={clientStep === 'create' ? handleSetPassword : clientStep === 'password' ? handleLogin : handlePhoneCodeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form onSubmit={clientStep === 'must-change' ? handleCompleteTempChange : clientStep === 'create' ? handleSetPassword : clientStep === 'password' ? handleLogin : handlePhoneCodeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           
           {/* Phone Field */}
           <div>
@@ -566,11 +642,11 @@ export default function ClientLogin({ onLoginSuccess }) {
                 نسيت كلمة المرور؟ تواصل مع الكوتش لإعادة تعيينها.
               </p>
             </div>
-          ) : clientStep === 'create' ? (
+          ) : clientStep === 'create' || clientStep === 'must-change' ? (
             <>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#1C1C1E', marginBottom: '6px' }}>
-                  اختر كلمة مرور (8 أحرف على الأقل) *
+                  {clientStep === 'must-change' ? 'اختر كلمة مرور جديدة (8 أحرف على الأقل) *' : 'اختر كلمة مرور (8 أحرف على الأقل) *'}
                 </label>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <span style={{ position: 'absolute', right: '14px', color: '#8E8E93', pointerEvents: 'none', display: 'flex' }}>
@@ -647,7 +723,7 @@ export default function ClientLogin({ onLoginSuccess }) {
           {clientStep !== 'phone' && (
             <button
               type="button"
-              onClick={() => { setClientStep('phone'); setError(''); setPassword(''); setConfirmPassword(''); }}
+              onClick={() => { setClientStep('phone'); setError(''); setPassword(''); setConfirmPassword(''); setTemporaryPassword(''); }}
               style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#007AFF', fontSize: '12.5px', fontWeight: 700, cursor: 'pointer', padding: 0 }}
             >
               تعديل رقم الموبايل أو الكود
@@ -707,7 +783,7 @@ export default function ClientLogin({ onLoginSuccess }) {
                 <Loader2 size={16} className="animate-spin" />
                 <span>{clientStep === 'phone' ? 'جاري التحقق...' : 'جاري التحقق والدخول...'}</span>
               </>
-            ) : clientStep === 'create' ? (
+            ) : clientStep === 'create' || clientStep === 'must-change' ? (
               <>
                 <span>حفظ كلمة المرور والدخول</span>
                 <LogIn size={16} />

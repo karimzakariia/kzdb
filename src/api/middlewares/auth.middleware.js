@@ -31,7 +31,7 @@ export const requireAuth = async (req, res, next) => {
 
     if (decoded && decoded.id) {
       const user = await User.findByPk(decoded.id, {
-        attributes: ['id', 'role', 'subscription_status', 'token_version']
+        attributes: ['id', 'role', 'subscription_status', 'token_version', 'must_change_password']
       });
 
       if (!user) {
@@ -48,6 +48,16 @@ export const requireAuth = async (req, res, next) => {
       if (typeof decoded.token_version !== 'number' || decoded.token_version !== user.token_version) {
         return res.status(401).json({ 
           error: "Unauthorized: Session has been revoked or expired. Please log in again." 
+        });
+      }
+
+      // Batch 37 item 1: an account holding a temporary password has no
+      // session at all until the forced change completes — even a token
+      // minted some other way must not open the app.
+      if (user.must_change_password) {
+        return res.status(403).json({
+          code: "MUST_CHANGE_PASSWORD",
+          error: "كلمة المرور مؤقتة. اختر كلمة مرور جديدة أولاً، وبعدها تُفتح جلستك."
         });
       }
 
