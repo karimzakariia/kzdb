@@ -37,7 +37,7 @@ describe('B37-2: eating window guidance in the client meals tab', () => {
     return container.textContent;
   };
 
-  it('shows the window schedule and labels it guidance', () => {
+  it('shows the window schedule and labels it timing info', () => {
     const text = render({
       protocol: '16_8',
       eating_window_hours: 8,
@@ -46,7 +46,7 @@ describe('B37-2: eating window guidance in the client meals tab', () => {
     expect(text).toContain('نافذة الأكل');
     expect(text).toContain('16/8');
     expect(text).toContain('12:00 ظهراً إلى 8:00 مساءً');
-    expect(text).toContain('استرشادية');
+    expect(text).toContain('معلومة توقيت');
   });
 
   it('a plan with no window shows no window', () => {

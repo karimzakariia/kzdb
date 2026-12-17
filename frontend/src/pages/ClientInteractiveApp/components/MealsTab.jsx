@@ -184,7 +184,7 @@ export default function MealsTab({
             {eatingWindow.eating_window_schedule_ar}
           </span>
           <span style={{ fontSize: '0.7rem', color: '#0369A1', lineHeight: 1.7, display: 'block', marginTop: '2px' }}>
-            دي معلومة استرشادية لتنظيم مواعيد وجباتك جوّه النافذة، ولو يومك اتلخبط كلم الكوتش.
+            دي معلومة توقيت لتنظيم مواعيد وجباتك جوّه النافذة، ولو يومك اتلخبط كلم الكوتش.
           </span>
         </div>
       )}
