@@ -24,6 +24,7 @@ import { diffPlanDrivingIntakeFields, buildCorrectionFlags } from "../../intake-
 import { applyDeloadToSession, READINESS_GUIDANCE_AR } from "../../../src/training-engine-v2/progression/index.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS, resolveSubscriptionState, subscriptionNeedsAttention, startCycleOnPublish } from "../services/trainingCycleService.js";
 import { buildNextCycle, resolvePainFlaggedExercises, evaluateAutoPublish } from "../services/nextCycleService.js";
+import { syncCoachCardioSessionsIntoProgram } from "../services/cardioStepsReview.js";
 import { isSwapFoodSafe, resolveSwapContext, PLAN_FOOD_TO_REGISTRY } from "../services/liveFoodSwapSafety.js";
 import { canonicalMacros } from "../../../src/nutrition-food-catalog/canonical-food-table.js";
 import { assessServiceScope, outsideScopeResponse } from "../services/serviceScope.js";
@@ -3559,6 +3560,17 @@ export const updateCustomProgram = async (req, res) => {
           coach_override_at: new Date().toISOString(),
         };
       }
+    }
+
+    // B37-4: the coach's manual cardio session count from the editor
+    // (flat cardio.weekly_sessions, zero included) syncs into the
+    // official plan — prescription, weekly schedule and strategy — so
+    // the client app and the client-list summary agree with the editor.
+    // An untouched count leaves the engine's own schedule alone, and the
+    // step target is never touched. This is the ONLY upgrade path from
+    // steps-only to formal sessions: the coach's manual decision.
+    if (program_data && typeof program_data === "object") {
+      syncCoachCardioSessionsIntoProgram(program_data);
     }
 
     // P0-A6: snapshot the stored targets before any overwrite, for the
