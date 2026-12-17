@@ -1051,10 +1051,22 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
   let pcosCapOverriddenByFloor = false;
   let carbFloorNoteAr = null;
   // Same PCOS / insulin-resistance signals the framework resolver uses
-  // (that helper owns its own copy; this function needs one here).
-  const hasPcosOrIr = medical.hasPcos === true || rawMedical.hasPcos === true ||
-    medical.hasInsulinResistance === true || rawMedical.hasInsulinResistance === true ||
-    conditionsList.some((c) => c === "PCOS" || c === "INSULIN_RESISTANCE");
+  // (that helper owns its own copy; this function needs one here), plus
+  // the form's own fields — PCOS lives in female_cases.is_pcos and a
+  // selected insulin_resistance sits inside medical_conditions.selected,
+  // neither of which conditionsList reads. Split by condition so the
+  // coach guidance below can name the client's own case (B37-3).
+  const selectedConditions = (Array.isArray(effectiveRaw?.medical_conditions?.selected)
+    ? effectiveRaw.medical_conditions.selected
+    : []).map((c) => String(c).toUpperCase());
+  const hasPcos = medical.hasPcos === true || rawMedical.hasPcos === true ||
+    effectiveRaw?.medical_conditions?.female_cases?.is_pcos === true ||
+    conditionsList.some((c) => c === "PCOS") || selectedConditions.includes("PCOS");
+  const hasInsulinResistance = medical.hasInsulinResistance === true ||
+    rawMedical.hasInsulinResistance === true ||
+    conditionsList.some((c) => c === "INSULIN_RESISTANCE") ||
+    selectedConditions.includes("INSULIN_RESISTANCE");
+  const hasPcosOrIr = hasPcos || hasInsulinResistance;
   if (hasPcosOrIr) {
     // The cap never pushes carbs under 100 g: the low-carb branch's own rule
     // (a moderate lower-carb plan, never ketogenic) and its test.
@@ -1340,6 +1352,27 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     conditionWaterFloorLiters > 0 ? conditionWaterFloorLiters + 0.5 : 0
   );
 
+  // B37-3: the coach-facing PCOS / insulin-resistance guidance. It exists
+  // whenever the condition is present — not only when the carb cap fired.
+  // Before this, a client whose carbs already sat under the cap got no
+  // note, no alert and no card: the handling was silent exactly when it
+  // had nothing to correct. The text names the condition and tells the
+  // two cap cases apart, and says the plan publishes with the flag.
+  const pcosConditionNameAr = hasPcos && hasInsulinResistance
+    ? "تكيس المبايض (PCOS) ومقاومة الإنسولين موجودين"
+    : hasPcos
+      ? "تكيس المبايض (PCOS) موجود"
+      : "مقاومة الإنسولين موجودة";
+  const pcosGuidanceAr = !hasPcosOrIr
+    ? null
+    : pcosCapOverriddenByFloor
+      ? `مراجعة كوتش: ${pcosConditionNameAr} في الاستمارة، وسقف الكارب اتطبق وبعدين أرضية الكارب لحماية هبوط السكر رفعته (الكارب ${carbG} جم) — أمان الهبوط أهم. الخطة تكمل وتتنشر بالعلامة دي من غير وقف.`
+      : pcosCapRelaxed
+        ? `مراجعة كوتش: ${pcosConditionNameAr} في الاستمارة، وسقف الكارب اتطبق واترخى لحد 40% (الكارب ${carbG} جم) لأن البروتين والدهون وصلا لسقفهما. الخطة تكمل وتتنشر بالعلامة دي من غير وقف.`
+        : pcosCarbCapApplied
+          ? `مراجعة كوتش: ${pcosConditionNameAr} في الاستمارة، وسقف الكارب اتطبق فعلاً (الكارب ${carbG} جم، حوالي 30% من السعرات) مع نظام الكارب المنخفض المعتدل. الخطة تكمل وتتنشر بالعلامة دي من غير وقف.`
+          : `مراجعة كوتش: ${pcosConditionNameAr} في الاستمارة، والكارب أصلاً تحت السقف (${carbG} جم) فالسقف ما احتاجش يتطبق، ونظام الكارب المنخفض المعتدل شغال. الخطة تكمل وتتنشر بالعلامة دي من غير وقف.`;
+
   return {
     bmr,
     bmr_formula: bmrFormula,
@@ -1494,9 +1527,16 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       diabetes_type: isType1Diabetic ? "TYPE_1" : (isInsulinDependent ? "INSULIN_DEPENDENT_T2D" : (hasDiabetesOrInsulinResistance ? "DIABETES_OR_IR" : "NONE")),
       hypoglycemia_risk: (isType1Diabetic || isInsulinDependent || takesSecretagogue) ? "HIGH" : (hasDiabetesOrInsulinResistance ? "MODERATE" : "NONE"),
       // P1-B5 (Q16/Q20): clinical macro guardrails, flagged not hidden.
+      // B37-3: presence and guidance ride here too, so the coach card and
+      // alerts show for the condition itself — the cap share is named
+      // whenever the condition is present, applied or not.
+      has_pcos: hasPcos,
+      has_insulin_resistance: hasInsulinResistance,
+      pcos_or_ir_review_required: hasPcosOrIr,
+      pcos_guidance_ar: pcosGuidanceAr,
       pcos_carb_cap_applied: pcosCarbCapApplied,
       pcos_carb_cap_relaxed: pcosCapRelaxed,
-      pcos_carb_cap_share: pcosCarbCapApplied ? PCOS_CARB_CAP_SHARE : null,
+      pcos_carb_cap_share: hasPcosOrIr ? PCOS_CARB_CAP_SHARE : null,
       pcos_fat_increase_g: pcosCarbCapApplied ? pcosFatIncreaseG : null,
       pcos_carb_cap_note_ar: pcosCapNoteAr,
       carb_floor_applied: carbFloorApplied,
@@ -2421,6 +2461,18 @@ export function buildMasterEngineV2(inputs) {
   // (the plan used to carry none of it, so the editor showed every client as healthy and in a gym).
   const listOf = (value) => (Array.isArray(value) ? value : []).map((v) => String(v).trim()).filter((v) => v && v.toLowerCase() !== "none");
   const femaleCases = effectiveIntake?.medical_conditions?.female_cases || {};
+  // B37-3: the conditions summary must carry PCOS (and insulin
+  // resistance). PCOS arrives through female_cases.is_pcos, never through
+  // selected, so a selected-only list showed a PCOS client as having no
+  // condition at all. Presence comes from the targets guardrails (the
+  // one computation), merged into the selected list without duplicates.
+  const profileGuardrails = universalTargets.clinical_guardrails || {};
+  const profileConditions = listOf(effectiveIntake?.medical_conditions?.selected);
+  const addProfileCondition = (key, present) => {
+    if (present && !profileConditions.some((c) => c.toLowerCase() === key)) profileConditions.push(key);
+  };
+  addProfileCondition("pcos", profileGuardrails.has_pcos === true || femaleCases.is_pcos === true);
+  addProfileCondition("insulin_resistance", profileGuardrails.has_insulin_resistance === true);
   const client_profile = Object.freeze({
     gender: effectiveIntake?.gender || null,
     // H5: the recorded age is the engine's resolved real age (from the date of
@@ -2436,10 +2488,12 @@ export function buildMasterEngineV2(inputs) {
     experience: enrichedTrainingMesocycle?.experience || intake_decision?.profile?.experience || canonicalIntake.training?.experience || null,
     experience_level: enrichedTrainingMesocycle?.experience || intake_decision?.profile?.experience || canonicalIntake.training?.experience || null,
     injuries: effectiveIntake?.injuries_map?.has_injuries === false ? [] : listOf(effectiveIntake?.injuries_map?.selected_areas),
-    conditions: listOf(effectiveIntake?.medical_conditions?.selected),
+    conditions: profileConditions,
     allergies: listOf(effectiveIntake?.strict_allergies),
     is_pregnant: effectiveIntake?.is_pregnant === true || effectiveIntake?.female_pregnancy === "PREGNANT",
     is_lactating: femaleCases.is_lactating === true,
+    is_pcos: profileGuardrails.has_pcos === true || femaleCases.is_pcos === true,
+    has_insulin_resistance: profileGuardrails.has_insulin_resistance === true,
   });
 
   // H4: a withheld program (MEDICAL_REVIEW_REQUIRED or BLOCKED) must not
