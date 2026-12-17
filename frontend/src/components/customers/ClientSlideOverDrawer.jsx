@@ -18,13 +18,15 @@ import {
   Activity,
   Utensils,
   Radio,
-  AlertTriangle
+  AlertTriangle,
+  KeyRound
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
 import { ClientPackageBadge } from '../../utils/tierBadgeHelper';
 import { extractClientFastingProfile } from '../../utils/seasonalFastingRadar';
 import { calculateClientRetentionHealth } from '../../utils/clientRetentionRadarEngine';
 import { resolveCardioSessionsLabel } from '../../utils/clientCardioLabel';
+import ResetClientPasswordModal from './ResetClientPasswordModal';
 
 export default function ClientSlideOverDrawer({
   isOpen,
@@ -39,6 +41,7 @@ export default function ClientSlideOverDrawer({
   const [loadingStats, setLoadingStats] = useState(false);
   const [checkinData, setCheckinData] = useState(null);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const [showResetPassword, setShowResetPassword] = useState(false);
 
   const cleanCode = client ? String(client.client_code || client.id || '').replace(/^client[-_]?/i, '') : '';
 
@@ -474,6 +477,33 @@ export default function ClientSlideOverDrawer({
               <TrendingUp size={14} color="#673DE6" />
               <span>سجل التطور</span>
               <ExternalLink size={11} color="#94A3B8" />
+            </button>
+
+            {/* Action 7: Reset client password (Batch 37 item 1) */}
+            <button
+              type="button"
+              onClick={() => setShowResetPassword(true)}
+              style={{
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                background: '#FEF3F2',
+                color: '#B42318',
+                border: '1px solid #FECDCA',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                transition: 'all 0.15s ease'
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = '#FEE4E2'; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = '#FEF3F2'; }}
+            >
+              <KeyRound size={14} />
+              <span>تصفير كلمة المرور</span>
             </button>
           </div>
 
@@ -1123,6 +1153,11 @@ export default function ClientSlideOverDrawer({
           </button>
         </div>
       </div>
+
+      {/* Reset client password (Batch 37 item 1) */}
+      {showResetPassword && (
+        <ResetClientPasswordModal client={client} onClose={() => setShowResetPassword(false)} />
+      )}
 
       {/* Photo Preview Lightbox Modal */}
       {selectedPhoto && (
