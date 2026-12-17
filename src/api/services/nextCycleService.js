@@ -12,6 +12,8 @@
  * the cycle waits for the coach instead of quietly changing the plan.
  */
 
+import { resolveCardioStepsReview } from "./cardioStepsReview.js";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The weeks of a plan, whichever of the two shapes the training block uses. */
@@ -100,6 +102,25 @@ export function buildNextCycle({ program, progression = {}, flagged_exercises = 
     ended_on: new Date(now.getTime() - DAY_MS).toISOString().slice(0, 10),
   };
 
+  // B37-4: a steps-only client starts the new cycle still steps-only —
+  // the upgrade to formal sessions is the coach's manual decision, never
+  // automatic. The new cycle stamps the «راجع ترقية الكارديو» flag on
+  // the plan (client list + editor read it) and into the summary message.
+  // A client who already has sessions gets no flag.
+  const cardioStepsReview = resolveCardioStepsReview({ programData, isNewCycle: true });
+  if (cardioStepsReview) {
+    programData.cardio_steps_review = {
+      ...cardioStepsReview,
+      flagged_at: new Date(now.getTime()).toISOString(),
+    };
+  } else if (programData.cardio_steps_review?.due === true) {
+    delete programData.cardio_steps_review;
+  }
+
+  const baseMessage = needsReview.length > 0
+    ? `تم تجهيز الدورة ${programData.cycle_number} بنفس التمارين وأوزان المتدرب الفعلية، مع ${needsReview.length} تمرين يحتاج مراجعتك بسبب ألم مسجّل.`
+    : `تم تجهيز الدورة ${programData.cycle_number} بنفس التمارين، والأوزان محمولة من سجلات المتدرب الفعلية.`;
+
   return {
     program_data: programData,
     summary: {
@@ -108,9 +129,10 @@ export function buildNextCycle({ program, progression = {}, flagged_exercises = 
       exercises_carried: [...new Set(carried)],
       exercises_starting_lighter: [...new Set(lighter)],
       exercises_needing_coach_review: [...new Set(needsReview)],
-      message_ar: needsReview.length > 0
-        ? `تم تجهيز الدورة ${programData.cycle_number} بنفس التمارين وأوزان المتدرب الفعلية، مع ${needsReview.length} تمرين يحتاج مراجعتك بسبب ألم مسجّل.`
-        : `تم تجهيز الدورة ${programData.cycle_number} بنفس التمارين، والأوزان محمولة من سجلات المتدرب الفعلية.`,
+      cardio_steps_review: cardioStepsReview,
+      message_ar: cardioStepsReview
+        ? `${baseMessage} ${cardioStepsReview.message_ar}`
+        : baseMessage,
     },
   };
 }

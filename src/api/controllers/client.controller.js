@@ -15,6 +15,7 @@ import {
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { decryptMedicalData } from "../../utils/crypto.js";
 import { canonicalizePackageCode, normalizePaymentChannel, resolveSubscriptionDays } from "../utils/paymentChannels.js";
+import { resolveStoredCardioStepsReview } from "../services/cardioStepsReview.js";
 
 // B26-B (K9): the customers list's cardio number, from the published plan.
 //
@@ -37,7 +38,7 @@ function firstPositive(...values) {
 
 export function resolveClientCardioSummary(programData) {
   const plan = programData || null;
-  if (!plan) return { sessions: 3, stepsTarget: null, strategy: null, hasPlan: false };
+  if (!plan) return { sessions: 3, stepsTarget: null, strategy: null, hasPlan: false, cardioStepsReview: null };
   const prescription = plan.cardio_program?.prescription || {};
   const scheduleSessions = plan.cardio_program?.weekly_schedule?.sessions;
   const flat = plan.cardio || {};
@@ -57,7 +58,10 @@ export function resolveClientCardioSummary(programData) {
     || prescription.strategy
     || flat.strategy
     || null;
-  return { sessions, stepsTarget, strategy, hasPlan: true };
+  // B37-4: the stamped «راجع ترقية الكارديو» flag (new cycle) rides the
+  // summary so the client list can show it; a session client never has one.
+  const cardioStepsReview = sessions > 0 ? null : resolveStoredCardioStepsReview(plan);
+  return { sessions, stepsTarget, strategy, hasPlan: true, cardioStepsReview };
 }
 
 export const addClient = async (req, res) => {
@@ -333,6 +337,7 @@ export const getClients = async (req, res) => {
           cardioStepsTarget: cardioSummary.stepsTarget,
           cardioStrategy: cardioSummary.strategy,
           cardioHasPlan: Boolean(activeProg),
+          cardioStepsReview: cardioSummary.cardioStepsReview || null,
           cleanGoal,
           hasMedical
         }

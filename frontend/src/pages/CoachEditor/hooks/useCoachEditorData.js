@@ -2,6 +2,7 @@ import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
 import { defaultMealTimeByIndex } from '../../../utils/mealTimes.js';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel.js';
 import { resolvePlanStepsTarget, mirrorEditedStepsIntoProgram } from '../../../utils/planStepsTarget.js';
+import { resolveCardioStrategyReasonAr, isCardioStepsReviewDue } from '../../../utils/cardioStepsDisplay.js';
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../../../config/api';
@@ -479,13 +480,29 @@ export function useCoachEditorData() {
     const cpSessions = master.cardio_program?.weekly_schedule?.sessions?.length > 0
       ? master.cardio_program.weekly_schedule.sessions
       : (master.cardio_program?.prescription?.sessions || []);
-    const cpStrategy = master.cardio_program?.plan_specification?.strategy;
+    const cpStrategy = master.cardio_program?.plan_specification?.strategy || null;
     const cpModalityLabel = { LISS: 'كارديو منخفض الشدة ثابت (LISS)', MISS: 'كارديو متوسط الشدة ثابت (MISS)', HIIT: 'كارديو عالي الشدة متقطع (HIIT)', INTERVALS: 'كارديو فترات متقطعة' }[cpSessions[0]?.modality_type] || null;
+    // B37-4: the OFFICIAL session count wins in the editor. The old chain
+    // read the flat editor field first, so a stale/invented flat 3 could
+    // dress a steps-only plan (official 0) as three formal sessions. The
+    // flat field is only the legacy fallback for plans with no official
+    // cardio_program at all. A manual coach change now syncs back into
+    // the official plan on save, so nothing manual is lost by this.
+    const officialSessions = master.cardio_program
+      ? (Number(master.cardio_program.prescription?.recommended_sessions) > 0
+        ? Number(master.cardio_program.prescription.recommended_sessions)
+        : cpSessions.length)
+      : null;
     const resolvedCardio = {
       protocol_name: master.cardio_program?.protocol_title_ar || rawCardio?.protocol_name || 'بروتوكول الكارديو المتوازن',
-      weekly_sessions: master.cardio?.weekly_sessions ?? master.cardio_program?.sessions_per_week ?? (cpSessions.length > 0 ? cpSessions.length : (cpStrategy === 'STEPS_ONLY' || cpStrategy === 'NO_ADDITIONAL_CARDIO' || cpStrategy === 'REVIEW_REQUIRED' ? 0 : 3)),
+      weekly_sessions: officialSessions ?? master.cardio?.weekly_sessions ?? master.cardio_program?.sessions_per_week ?? (cpStrategy === 'STEPS_ONLY' || cpStrategy === 'NO_ADDITIONAL_CARDIO' || cpStrategy === 'REVIEW_REQUIRED' ? 0 : 3),
       session_duration_min: master.cardio?.session_duration_min ?? master.cardio_program?.duration_minutes ?? (cpSessions[0]?.duration_minutes ?? 30),
-      modality: master.cardio?.modality ?? master.cardio_program?.modality ?? cpModalityLabel ?? 'مشي مائل على السير (Incline Treadmill)',
+      // B37-4: no invented modality — a steps-only plan has none, and the
+      // tab says so instead of naming a treadmill nobody prescribed.
+      modality: master.cardio?.modality ?? master.cardio_program?.modality ?? cpModalityLabel ?? null,
+      strategy: cpStrategy,
+      strategy_reason_ar: resolveCardioStrategyReasonAr(master.cardio_program?.plan_specification?.reasons),
+      cardio_steps_review: isCardioStepsReviewDue(master.cardio_steps_review, master.cycle_started_at) ? master.cardio_steps_review : null,
       // B31-P8: one steps value everywhere — the plan's own prescription
       // target through the shared resolver. The old chain read a top-level
       // field the engine never writes (cardio_program.daily_step_target)
@@ -556,7 +573,12 @@ export function useCoachEditorData() {
       // the plan's own data alive instead of inventing it again on load.
       training_program: master.training_program || null,
       cardio_program: master.cardio_program || null,
-      nutrition_program: master.nutrition_program || null
+      nutrition_program: master.nutrition_program || null,
+      // B37-4: the stamped steps-upgrade review flag rides through the
+      // editor so an unrelated save never silently clears it.
+      cardio_steps_review: master.cardio_steps_review || null,
+      cycle_number: master.cycle_number || null,
+      cycle_started_at: master.cycle_started_at || null
     };
   };
 

@@ -146,6 +146,9 @@ export default function WeeklyCheckinForm() {
     // the server maps it to YELLOW coach review, never GREEN.
     pain_level: null,
     average_daily_calories: '',
+    // B37-4: optional actual average daily steps this week. Empty means
+    // not answered — it is sent only when filled and never blocks submit.
+    average_daily_steps: '',
     waist_circumference_cm: '',
     // B2-3 (Batch 4, gap #19 pattern): no default level. A slider
     // sitting at 100 reported adherence the client never chose, and the
@@ -291,6 +294,17 @@ export default function WeeklyCheckinForm() {
         }
       }
 
+      // B37-4: optional actual average daily steps — validated only when
+      // answered; leaving it empty never blocks the check-in.
+      if (String(formData.average_daily_steps ?? '').trim() !== '') {
+        const parsedSteps = Number(cleanArabicNumStr(formData.average_daily_steps));
+        if (isNaN(parsedSteps) || parsedSteps < 0 || parsedSteps > 100000) {
+          setError('قيمة متوسط الخطوات اليومية غير صالحة. يرجى إدخال رقم بين 0 و 100,000 خطوة أو إبقاء الحقل فارغاً لأنه اختياري');
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
       // Daily morning weights validation if any provided
       const enteredDaily = formData.daily_weights.filter(w => String(w).trim() !== '');
       if (enteredDaily.length > 0) {
@@ -353,6 +367,8 @@ export default function WeeklyCheckinForm() {
         weight_kg: Number(cleanArabicNumStr(formData.weight_kg)),
         ...(dailyWeightsComplete ? { daily_weights_kg: formData.daily_weights.map((w) => Number(cleanArabicNumStr(w))) } : {}),
         ...(formData.average_daily_calories ? { average_daily_calories: Number(cleanArabicNumStr(formData.average_daily_calories)) } : {}),
+        // B37-4: sent only when answered (0 is a real answer).
+        ...(String(formData.average_daily_steps ?? '').trim() !== '' ? { average_daily_steps: Math.round(Number(cleanArabicNumStr(formData.average_daily_steps))) } : {}),
         waist_circumference_cm: formData.waist_circumference_cm ? Number(cleanArabicNumStr(formData.waist_circumference_cm)) : null,
         nutrition_adherence_percent: biofeedbackOrNull(formData.nutrition_adherence_percent),
         workouts_completed: formData.workouts_completed == null ? null : Number(formData.workouts_completed),
@@ -674,6 +690,41 @@ export default function WeeklyCheckinForm() {
                     }}
                   />
                   <span style={{ position: 'absolute', left: '14px', fontSize: '12px', color: '#94A3B8', fontWeight: 700 }}>سم</span>
+                </div>
+              </div>
+
+              {/* B37-4: actual average daily steps — optional, never required */}
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#475569', marginBottom: '6px' }}>
+                  متوسط خطواتك اليومية الفعلي هذا الأسبوع (خطوة / اليوم) - اختياري
+                </label>
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formData.average_daily_steps}
+                    onChange={(e) => setFormData({...formData, average_daily_steps: cleanArabicNumStr(e.target.value)})}
+                    placeholder="مثال: 6500 — سيبه فاضي لو مش عارف"
+                    style={{
+                      width: '100%',
+                      height: '42px',
+                      borderRadius: '8px',
+                      border: '1px solid #CBD5E1',
+                      padding: '0 14px',
+                      fontSize: '15px',
+                      fontWeight: 800,
+                      textAlign: 'center',
+                      fontFamily: 'JetBrains Mono, Cairo',
+                      color: '#0F172A',
+                      outline: 'none',
+                      background: '#FFFFFF',
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                  <span style={{ position: 'absolute', left: '14px', fontSize: '12px', color: '#94A3B8', fontWeight: 700 }}>خطوة</span>
+                </div>
+                <div style={{ fontSize: '11px', color: '#64748B', marginTop: '6px', fontWeight: 600 }}>
+                  اختياري: لو كتبته هيتسجل مع متابعتك ويساعد الكوتش يقرر هدف خطواتك أو جلسات الكارديو، ولو سيبته فاضي المتابعة هتتبعت عادي.
                 </div>
               </div>
 
