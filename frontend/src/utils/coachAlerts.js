@@ -27,6 +27,10 @@ export function collectCoachAlerts(programData = {}) {
   if (guardrails.t1_athlete_guidance_ar) alerts.push(guardrails.t1_athlete_guidance_ar);
   if (guardrails.bariatric_guidance_ar) alerts.push(guardrails.bariatric_guidance_ar);
   if (guardrails.young_trainee_note_ar) alerts.push(guardrails.young_trainee_note_ar);
+  // B37-2: fasting overridden by IBS/PCOS — the window stays saved as
+  // timing info, and the conflict is the coach's to review.
+  const fastingConflict = targets.fasting_conflict || guardrails.fasting_conflict;
+  if (fastingConflict?.reason_ar) alerts.push(fastingConflict.reason_ar);
   if (targets.meal_count_note_ar) alerts.push(targets.meal_count_note_ar);
   if (targets.plate_capacity_note_ar) alerts.push(targets.plate_capacity_note_ar);
   const meals = Array.isArray(nutrition.culinary_meals) ? nutrition.culinary_meals : [];

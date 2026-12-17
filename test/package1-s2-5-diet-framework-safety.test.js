@@ -16,7 +16,7 @@ const EVALUATION_CONTEXT = {
   assessmentDate: "2026-07-14",
 };
 
-test("S2-5: manual INTERMITTENT_FASTING choice is rejected for Type 1 diabetic and raises conflict flag", () => {
+test("S2-5/B37-2: a manual INTERMITTENT_FASTING choice is ignored for a Type 1 diabetic (the path was dead and is removed)", () => {
   const intake = {
     primary_goal: "FAT_LOSS",
     gender: "male",
@@ -45,22 +45,17 @@ test("S2-5: manual INTERMITTENT_FASTING choice is rejected for Type 1 diabetic a
 
   assert.ok(targets, "Nutrition targets must be present");
 
-  // Safety gate: Intermittent fasting must NOT be applied to Type 1 Diabetic
+  // The manual choice never reaches the framework: nothing in the form,
+  // the adapter, or any caller produced it, and B37-2 removed the reader.
   assert.notEqual(
     targets.diet_framework,
     "INTERMITTENT_FASTING",
-    "INTERMITTENT_FASTING must not be blindly applied to Type 1 diabetic"
+    "a manual choice must not put a Type 1 diabetic on fasting"
   );
-
-  const conflict = targets.diet_framework_conflict;
-  assert.ok(conflict, "A diet_framework_conflict object must be raised");
-  assert.equal(conflict.rejected_choice, "INTERMITTENT_FASTING");
-  assert.equal(conflict.coach_review_required, true);
-  assert.equal(conflict.reason, "CLINICAL_CONTRAINDICATION_DIABETES");
-  assert.ok(conflict.reason_ar.includes("السكري"), "reason_ar must explain the diabetes conflict");
+  assert.equal(targets.diet_framework_conflict, null);
 });
 
-test("S2-5: healthy client with no contraindications gets requested dietFramework without conflict", () => {
+test("S2-5/B37-2: a healthy client who picks fasting on the form gets it without conflict", () => {
   const intake = {
     primary_goal: "FAT_LOSS",
     gender: "male",
@@ -70,9 +65,7 @@ test("S2-5: healthy client with no contraindications gets requested dietFramewor
     training_logistics: { days_per_week: 3, experience_level: "beginner" },
     recent_training: "ACTIVE",
     training_environment: "commercial_gym",
-    nutrition: {
-      dietFramework: "INTERMITTENT_FASTING",
-    },
+    meal_structure: { meals_count: "3_meals", intermittent_fasting: "16_8" },
     medical_conditions: {
       selected: [],
     },
