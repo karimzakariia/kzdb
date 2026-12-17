@@ -8,11 +8,18 @@
  * EPILEPSY / DEPRESSION_ANXIETY added in Batch 1 the same way).
  * B23-21: renal is OUT (kidney is out of scope as an offered choice — the
  * engine refusal stays as a backstop); arthritis and celiac are IN (their
- * codes come from the clinical group, B23-03/04). 16 pills.
+ * codes come from the clinical group, B23-03/04). 17 pills.
+ * B38-1: the old combined "سكري / مقاومة أنسولين" pill is split —
+ * "diabetes" is diabetes alone and "insulin_resistance" is its own
+ * pill, so insulin resistance reaches the engine as its own condition
+ * (the B37 coach-review flag, card and alerts). An old saved intake
+ * carrying "diabetes" from the combined pill keeps that value and its
+ * pre-split reading; nothing converts it.
  */
 export const MEDICAL_CONDITION_OPTIONS = Object.freeze([
   { key: "bariatric_surgery", label: "تكميم معدة / تحويل مسار" },
-  { key: "diabetes", label: "سكري / مقاومة أنسولين" },
+  { key: "diabetes", label: "سكري" },
+  { key: "insulin_resistance", label: "مقاومة أنسولين" },
   { key: "favism_g6pd", label: "أنيميا الفول (G6PD)" },
   { key: "hepatic", label: "أمراض الكبد / دهون على الكبد" },
   { key: "thyroid", label: "اضطرابات الغدة الدرقية" },

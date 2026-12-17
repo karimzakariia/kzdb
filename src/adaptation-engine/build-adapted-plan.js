@@ -696,8 +696,11 @@ export function buildAdaptedPlan(inputs) {
   // to fat up to 35%; what is left is not added and the coach decides. A plan whose balance already
   // put carbohydrate above 45% (a capped protein) keeps that share.
   const guardrails = currentMasterProgram.nutrition_program?.targets?.clinical_guardrails || currentMasterProgram.clinical_guardrails || {};
+  // B38-1: insulin resistance no longer activates the hypoglycemia
+  // guard, but its carbohydrate share is still bounded across check-ins.
+  const carbShareBounded = guardrails.hypoglycemia_guard_active === true || guardrails.has_insulin_resistance === true;
   let diabeticMacrosBounded = false;
-  if (guardrails.hypoglycemia_guard_active === true && adaptedCalories > 0) {
+  if (carbShareBounded && adaptedCalories > 0) {
     const baseCarbShare = baseEnergy > 0 ? (baseCarbs * 4) / baseEnergy : 0;
     const refCarbShare = CLINICAL_GUIDELINES.DIABETES.MAX_CARB_ENERGY_SHARE || CLINICAL_GUIDELINES.DIABETES.REFERENCE_CARB_ENERGY_SHARE || 0.45;
     const carbShare = guardrails.kidney_protein_capped === true
@@ -1113,7 +1116,7 @@ export function buildAdaptedPlan(inputs) {
   let macroAlignmentConflict = false;
   let macroAlignmentConflictReason = null;
   let macroEnergySumKcal = adaptedProtein * 4 + adaptedCarbs * 4 + adaptedFat * 9;
-  if (!diabeticMacrosBounded && guardrails.hypoglycemia_guard_active !== true) {
+  if (!diabeticMacrosBounded && !carbShareBounded) {
     const finalAligned = alignMacrosWithCalories(adaptedCalories, adaptedProtein, adaptedCarbs, adaptedFat);
     adaptedProtein = finalAligned.protein;
     adaptedCarbs = finalAligned.carbs;
