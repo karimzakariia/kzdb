@@ -68,8 +68,7 @@ export default function ClientInteractiveApp() {
     setSelectedDay,
     meals,
     setMeals,
-    fastingContext,
-    eatingWindow,
+    fastingContext, eatingWindow,
     targetMacros,
     consumedMacros,
     supplementsList,
@@ -171,8 +170,7 @@ export default function ClientInteractiveApp() {
                 consumedMacros={consumedMacros}
                 targetMacros={targetMacros}
                 meals={meals}
-                fastingContext={fastingContext}
-                eatingWindow={eatingWindow}
+                fastingContext={fastingContext} eatingWindow={eatingWindow}
                 handleToggleMealCompleted={handleToggleMealCompleted}
                 setActivePrepItem={setActivePrepItem}
                 setActiveSwapItem={setActiveSwapItem}
