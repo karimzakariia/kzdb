@@ -21,13 +21,14 @@ import {
   DeviceToken
 } from "../models/index.js";
 import { BACKUP_ENCRYPTION_KEY_MIN_LENGTH } from "../config/productionSecretsGuard.js";
+import { getBackupsDir, getUploadsDir } from "../config/storagePaths.js";
 
 export { BACKUP_ENCRYPTION_KEY_MIN_LENGTH };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, "../../../");
-const backupsDir = path.resolve(rootDir, "backups");
+const backupsDir = getBackupsDir(process.env, rootDir);
 const dbBackupsDir = path.resolve(backupsDir, "db");
 const photosBackupsDir = path.resolve(backupsDir, "photos");
 const manifestPath = path.resolve(backupsDir, "backup-manifest.json");
@@ -437,7 +438,7 @@ function walkPhotoFiles(uploadsPhotosPath) {
  */
 export const performPhotosBackup = async ({
   outputDir = photosBackupsDir,
-  uploadsDir = path.resolve(rootDir, "uploads"),
+  uploadsDir = getUploadsDir(process.env, rootDir),
 } = {}) => {
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const backupId = `photos_${timestamp}`;

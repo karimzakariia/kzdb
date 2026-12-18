@@ -36,6 +36,7 @@ import { recordAuditEvent, readRecentAuditEvents } from "./services/auditLog.ser
 import { assessServiceScope, outsideScopeResponse } from "./services/serviceScope.js";
 import { User } from "./models/index.js";
 import { createUploadFileHandler } from "./utils/uploadAccess.js";
+import { UPLOADS_DIR } from "./config/storagePaths.js";
 import { applyFreezeStart, applyFreezeResume } from "../execution-engines/subscription-freeze-engine.js";
 
 // Deterministic Clinical Execution Engines
@@ -575,7 +576,7 @@ app.get("/api/v1/admin/audit-logs", requireAuth, requireAdmin, (req, res) => {
 // authenticated account could fetch any client's progress photo by
 // guessing its URL. Files go through the ownership-checked handler in
 // utils/uploadAccess.js (owner or COACH/ADMIN only, same URLs as before).
-const uploadsPath = path.resolve(__dirname, "../../uploads");
+const uploadsPath = UPLOADS_DIR;
 const progressPhotosPath = path.resolve(uploadsPath, "progress_photos");
 if (!fs.existsSync(progressPhotosPath)) {
   fs.mkdirSync(progressPhotosPath, { recursive: true });

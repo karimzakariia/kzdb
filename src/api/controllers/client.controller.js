@@ -16,6 +16,7 @@ import { recordAuditEvent } from "../services/auditLog.service.js";
 import { decryptMedicalData } from "../../utils/crypto.js";
 import { canonicalizePackageCode, normalizePaymentChannel, resolveSubscriptionDays } from "../utils/paymentChannels.js";
 import { resolveStoredCardioStepsReview } from "../services/cardioStepsReview.js";
+import { PROGRESS_PHOTOS_DIR } from "../config/storagePaths.js";
 
 // B26-B (K9): the customers list's cardio number, from the published plan.
 //
@@ -373,7 +374,7 @@ export const deleteClient = async (req, res) => {
     // 1. حذف المجلد الفيزيائي لصور المشترك إن وجد
     if (targetCode) {
       try {
-        const clientPhotosDir = path.resolve(process.cwd(), "uploads", "progress_photos", String(targetCode));
+        const clientPhotosDir = path.resolve(PROGRESS_PHOTOS_DIR, String(targetCode));
         if (fs.existsSync(clientPhotosDir)) {
           fs.rmSync(clientPhotosDir, { recursive: true, force: true });
         }

@@ -281,8 +281,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "4y2qE_x-1gU",
-    "video_url": "https://www.youtube.com/watch?v=4y2qE_x-1gU",
+    "video_id": "AHnX-aimA4E",
+    "video_url": "https://www.youtube.com/watch?v=AHnX-aimA4E",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -535,8 +535,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "vbpjSpvH_4M",
-    "video_url": "https://www.youtube.com/watch?v=vbpjSpvH_4M",
+    "video_id": "QFbZevA7dps",
+    "video_url": "https://www.youtube.com/watch?v=QFbZevA7dps",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -623,7 +623,9 @@
     "legacy_id": "bodyweight_glute_bridge",
     "aliases": [
       "BODYWEIGHT_GLUTE_BRIDGE",
-      "bodyweight_glute_bridge"
+      "bodyweight_glute_bridge",
+      "GLUTE_BRIDGE",
+      "glute_bridge"
     ],
     "name_en": "Glute Bridge",
     "name_ar": "جلوت بريدج بوزن الجسم",
@@ -657,8 +659,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "rT7DgCr-3pg",
-    "video_url": "https://www.youtube.com/watch?v=rT7DgCr-3pg",
+    "video_id": "tqp5XQPpTxY",
+    "video_url": "https://www.youtube.com/watch?v=tqp5XQPpTxY",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -838,8 +840,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "Pndvd_2_23g",
-    "video_url": "https://www.youtube.com/watch?v=Pndvd_2_23g",
+    "video_id": "H3BNxWaluB4",
+    "video_url": "https://www.youtube.com/watch?v=H3BNxWaluB4",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -897,8 +899,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "dQqApCGoi5c",
-    "video_url": "https://www.youtube.com/watch?v=dQqApCGoi5c",
+    "video_id": "DxUNi119Qzs",
+    "video_url": "https://www.youtube.com/watch?v=DxUNi119Qzs",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -926,7 +928,9 @@
       "BARBELL_FLAT_BENCH_PRESS",
       "barbell_flat_bench_press",
       "chest_flat_barbell_press",
-      "CHEST_FLAT_BARBELL_PRESS"
+      "CHEST_FLAT_BARBELL_PRESS",
+      "BARBELL_BENCH_PRESS",
+      "barbell_bench_press"
     ],
     "name_en": "Barbell Flat Bench Press",
     "name_ar": "بنش بريس مستوي بالبار",
@@ -1148,8 +1152,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "rT7DgCr-3pg",
-    "video_url": "https://www.youtube.com/watch?v=rT7DgCr-3pg",
+    "video_id": "Env8gAr_QnE",
+    "video_url": "https://www.youtube.com/watch?v=Env8gAr_QnE",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -1395,8 +1399,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "SrqOu55lrYU",
-    "video_url": "https://www.youtube.com/watch?v=SrqOu55lrYU",
+    "video_id": "EeLLZMdg6zI",
+    "video_url": "https://www.youtube.com/watch?v=EeLLZMdg6zI",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -1679,7 +1683,9 @@
     "legacy_id": "chest_supported_t_bar_row",
     "aliases": [
       "CHEST_SUPPORTED_T_BAR_ROW",
-      "chest_supported_t_bar_row"
+      "chest_supported_t_bar_row",
+      "CHEST_SUPPORTED_ROW",
+      "chest_supported_row"
     ],
     "name_en": "Chest-Supported T-Bar Row",
     "name_ar": "تجديف تي بار مع تثبيت الصدر",
@@ -1804,7 +1810,9 @@
       "STANDING_OVERHEAD_BARBELL_PRESS",
       "standing_overhead_barbell_press",
       "shoulders_standing_barbell_ohp",
-      "SHOULDERS_STANDING_BARBELL_OHP"
+      "SHOULDERS_STANDING_BARBELL_OHP",
+      "BARBELL_OVERHEAD_PRESS",
+      "barbell_overhead_press"
     ],
     "name_en": "Overhead Barbell Press (OHP)",
     "name_ar": "دفع أكتاف بالبار واقفاً",
@@ -2026,8 +2034,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "sposDXWEB0A",
-    "video_url": "https://www.youtube.com/watch?v=sposDXWEB0A",
+    "video_id": "9NLyrC2joJs",
+    "video_url": "https://www.youtube.com/watch?v=9NLyrC2joJs",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2055,7 +2063,9 @@
       "WIDE_GRIP_LAT_PULLDOWN",
       "wide_grip_lat_pulldown",
       "back_wide_lat_pulldown",
-      "BACK_WIDE_LAT_PULLDOWN"
+      "BACK_WIDE_LAT_PULLDOWN",
+      "LAT_PULLDOWN",
+      "lat_pulldown"
     ],
     "name_en": "Wide-Grip Lat Pulldown",
     "name_ar": "سحب عالي قبضة واسعة على الكابل",
@@ -2145,8 +2155,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "JGEKVGGnk-A",
-    "video_url": "https://www.youtube.com/watch?v=JGEKVGGnk-A",
+    "video_id": "jdhf0oKZWE8",
+    "video_url": "https://www.youtube.com/watch?v=jdhf0oKZWE8",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2333,8 +2343,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "CAwf7n6Luuc",
-    "video_url": "https://www.youtube.com/watch?v=CAwf7n6Luuc",
+    "video_id": "o5bXFrdw5iI",
+    "video_url": "https://www.youtube.com/watch?v=o5bXFrdw5iI",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2492,8 +2502,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "3VcKaXpzqRo",
-    "video_url": "https://www.youtube.com/watch?v=3VcKaXpzqRo",
+    "video_id": "dTwa2piwU-A",
+    "video_url": "https://www.youtube.com/watch?v=dTwa2piwU-A",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2547,8 +2557,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "3VcKaXpzqRo",
-    "video_url": "https://www.youtube.com/watch?v=3VcKaXpzqRo",
+    "video_id": "9TFJFUVxG4M",
+    "video_url": "https://www.youtube.com/watch?v=9TFJFUVxG4M",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2666,8 +2676,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "5YK4bgzSDp0",
-    "video_url": "https://www.youtube.com/watch?v=5YK4bgzSDp0",
+    "video_id": "8_PAwdafmrc",
+    "video_url": "https://www.youtube.com/watch?v=8_PAwdafmrc",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2727,8 +2737,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "5YK4bgzSDp0",
-    "video_url": "https://www.youtube.com/watch?v=5YK4bgzSDp0",
+    "video_id": "buuYPLVXsJg",
+    "video_url": "https://www.youtube.com/watch?v=buuYPLVXsJg",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2788,8 +2798,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "ykJmrZ5v0Oo",
-    "video_url": "https://www.youtube.com/watch?v=ykJmrZ5v0Oo",
+    "video_id": "QZEqB6wUPxQ",
+    "video_url": "https://www.youtube.com/watch?v=QZEqB6wUPxQ",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -2955,8 +2965,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "NFzTWp277QU",
-    "video_url": "https://www.youtube.com/watch?v=NFzTWp277QU",
+    "video_id": "C68nhss07U8",
+    "video_url": "https://www.youtube.com/watch?v=C68nhss07U8",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3112,8 +3122,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "ns-ZydWti_4",
-    "video_url": "https://www.youtube.com/watch?v=ns-ZydWti_4",
+    "video_id": "NTk0Igxqcsk",
+    "video_url": "https://www.youtube.com/watch?v=NTk0Igxqcsk",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3167,8 +3177,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "d_KZxkY_0aw",
-    "video_url": "https://www.youtube.com/watch?v=d_KZxkY_0aw",
+    "video_id": "RavQHfFxbdA",
+    "video_url": "https://www.youtube.com/watch?v=RavQHfFxbdA",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3220,8 +3230,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "ns-ZydWti_4",
-    "video_url": "https://www.youtube.com/watch?v=ns-ZydWti_4",
+    "video_id": "I5fqECj6wi0",
+    "video_url": "https://www.youtube.com/watch?v=I5fqECj6wi0",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3281,8 +3291,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "rT7DgCr-3pg",
-    "video_url": "https://www.youtube.com/watch?v=rT7DgCr-3pg",
+    "video_id": "c3ZGl4pAwZ4",
+    "video_url": "https://www.youtube.com/watch?v=c3ZGl4pAwZ4",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3334,8 +3344,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "YyvSfVADHum",
-    "video_url": "https://www.youtube.com/watch?v=YyvSfVADHum",
+    "video_id": "4ZDm5EbiFI8",
+    "video_url": "https://www.youtube.com/watch?v=4ZDm5EbiFI8",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3391,8 +3401,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "L7LzR8y_hA8",
-    "video_url": "https://www.youtube.com/watch?v=L7LzR8y_hA8",
+    "video_id": "FTmbNjUu7CI",
+    "video_url": "https://www.youtube.com/watch?v=FTmbNjUu7CI",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3471,7 +3481,9 @@
       "SEATED_LEG_CURL_MACHINE",
       "seated_leg_curl_machine",
       "hamstrings_leg_curl",
-      "HAMSTRINGS_LEG_CURL"
+      "HAMSTRINGS_LEG_CURL",
+      "SEATED_LEG_CURL",
+      "seated_leg_curl"
     ],
     "name_en": "Seated Leg Curl Machine",
     "name_ar": "ثني الأرجل الخلفية جالساً (Seated Leg Curl)",
@@ -3581,7 +3593,9 @@
       "STANDING_CALF_RAISE_MACHINE",
       "standing_calf_raise_machine",
       "calves_standing_raise",
-      "CALVES_STANDING_RAISE"
+      "CALVES_STANDING_RAISE",
+      "STANDING_CALF_RAISE",
+      "standing_calf_raise"
     ],
     "name_en": "Standing Calf Raise Machine",
     "name_ar": "رفع السمانة واقفاً على الجهاز",
@@ -3605,8 +3619,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "YMmgqO8Jo-k",
-    "video_url": "https://www.youtube.com/watch?v=YMmgqO8Jo-k",
+    "video_id": "MAMzF7iZNkc",
+    "video_url": "https://www.youtube.com/watch?v=MAMzF7iZNkc",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3711,8 +3725,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "YMmgqO8Jo-k",
-    "video_url": "https://www.youtube.com/watch?v=YMmgqO8Jo-k",
+    "video_id": "uhLjADhUxFM",
+    "video_url": "https://www.youtube.com/watch?v=uhLjADhUxFM",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3766,8 +3780,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "YMmgqO8Jo-k",
-    "video_url": "https://www.youtube.com/watch?v=YMmgqO8Jo-k",
+    "video_id": "PalC29s56S4",
+    "video_url": "https://www.youtube.com/watch?v=PalC29s56S4",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3819,8 +3833,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "O-On05pE5vA",
-    "video_url": "https://www.youtube.com/watch?v=O-On05pE5vA",
+    "video_id": "eGjt4lk6g34",
+    "video_url": "https://www.youtube.com/watch?v=eGjt4lk6g34",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -3870,8 +3884,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "taI4XduLpBe",
-    "video_url": "https://www.youtube.com/watch?v=taI4XduLpBe",
+    "video_id": "Cus8iiIK5tY",
+    "video_url": "https://www.youtube.com/watch?v=Cus8iiIK5tY",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4033,8 +4047,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "2fouro_hZgg",
-    "video_url": "https://www.youtube.com/watch?v=2fouro_hZgg",
+    "video_id": "x10ihjIYy8s",
+    "video_url": "https://www.youtube.com/watch?v=x10ihjIYy8s",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4211,8 +4225,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "CAwf7n6Luuc",
-    "video_url": "https://www.youtube.com/watch?v=CAwf7n6Luuc",
+    "video_id": "MTd0vKkvwfM",
+    "video_url": "https://www.youtube.com/watch?v=MTd0vKkvwfM",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4268,8 +4282,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "PPrzBWZDOhA",
-    "video_url": "https://www.youtube.com/watch?v=PPrzBWZDOhA",
+    "video_id": "y4Djk_G0yEg",
+    "video_url": "https://www.youtube.com/watch?v=y4Djk_G0yEg",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4327,8 +4341,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "r73qWv7y6Fw",
-    "video_url": "https://www.youtube.com/watch?v=r73qWv7y6Fw",
+    "video_id": "T_C-YWQHB-s",
+    "video_url": "https://www.youtube.com/watch?v=T_C-YWQHB-s",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4380,8 +4394,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "NLDBn_6i1g4",
-    "video_url": "https://www.youtube.com/watch?v=NLDBn_6i1g4",
+    "video_id": "6_FiVpo8Ozc",
+    "video_url": "https://www.youtube.com/watch?v=6_FiVpo8Ozc",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4443,8 +4457,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "mE7T4Bsm6p8",
-    "video_url": "https://www.youtube.com/watch?v=mE7T4Bsm6p8",
+    "video_id": "WJm88qItjeE",
+    "video_url": "https://www.youtube.com/watch?v=WJm88qItjeE",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4502,8 +4516,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "H1Yv3Q8-KzA",
-    "video_url": "https://www.youtube.com/watch?v=H1Yv3Q8-KzA",
+    "video_id": "au0IqiMQ5ak",
+    "video_url": "https://www.youtube.com/watch?v=au0IqiMQ5ak",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4553,8 +4567,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "XJ9V7Fh1lY8",
-    "video_url": "https://www.youtube.com/watch?v=XJ9V7Fh1lY8",
+    "video_id": "V6Z-yFgQGww",
+    "video_url": "https://www.youtube.com/watch?v=V6Z-yFgQGww",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4615,8 +4629,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "Pndvd_2_23g",
-    "video_url": "https://www.youtube.com/watch?v=Pndvd_2_23g",
+    "video_id": "BDtm4dYSY_s",
+    "video_url": "https://www.youtube.com/watch?v=BDtm4dYSY_s",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4676,8 +4690,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "q_wZ1K8p02w",
-    "video_url": "https://www.youtube.com/watch?v=q_wZ1K8p02w",
+    "video_id": "gDx1xfSobG4",
+    "video_url": "https://www.youtube.com/watch?v=gDx1xfSobG4",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4733,8 +4747,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "NLDBn_6i1g4",
-    "video_url": "https://www.youtube.com/watch?v=NLDBn_6i1g4",
+    "video_id": "SqO-VUEak2M",
+    "video_url": "https://www.youtube.com/watch?v=SqO-VUEak2M",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4786,8 +4800,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "XJ9V7Fh1lY8",
-    "video_url": "https://www.youtube.com/watch?v=XJ9V7Fh1lY8",
+    "video_id": "G_8LItOiZ0Q",
+    "video_url": "https://www.youtube.com/watch?v=G_8LItOiZ0Q",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4839,8 +4853,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "ns-ZydWti_4",
-    "video_url": "https://www.youtube.com/watch?v=ns-ZydWti_4",
+    "video_id": "l4i7iDLiMXs",
+    "video_url": "https://www.youtube.com/watch?v=l4i7iDLiMXs",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4903,8 +4917,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "j3Igk5nyZE4",
-    "video_url": "https://www.youtube.com/watch?v=j3Igk5nyZE4",
+    "video_id": "Nx0TzjgsI-0",
+    "video_url": "https://www.youtube.com/watch?v=Nx0TzjgsI-0",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -4965,8 +4979,8 @@
     "biomechanical_focus": "ISOLATION_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "5_8qA0n3i8w",
-    "video_url": "https://www.youtube.com/watch?v=5_8qA0n3i8w",
+    "video_id": "HXrLaqNIkTs",
+    "video_url": "https://www.youtube.com/watch?v=HXrLaqNIkTs",
     "cues": [
       "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
       "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
@@ -5068,8 +5082,8 @@
     "biomechanical_focus": "SHORTENED_PEAK",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "taI4XduLpBe",
-    "video_url": "https://www.youtube.com/watch?v=taI4XduLpBe",
+    "video_id": "Rwz69lvgJys",
+    "video_url": "https://www.youtube.com/watch?v=Rwz69lvgJys",
     "cues_ar": "اضبط البكرات في أعلى نقطة، اثنِ الجذع قليلاً للأمام، واضغط المقبضين لأسفل وأمام الحوض مع عصر كامل لأسفل الصدر.",
     "mistakes_ar": "الوقوف باستقامة تامة مما يحول الدفع لأسفل الذراعين، أو ثني وفرد الكوعين أثناء الحركة.",
     "cues": [
@@ -5114,8 +5128,8 @@
     "biomechanical_focus": "LENGTHENED_MID",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "G3jV2_bE4E0",
-    "video_url": "https://www.youtube.com/watch?v=G3jV2_bE4E0",
+    "video_id": "s2RtqXnSIrA",
+    "video_url": "https://www.youtube.com/watch?v=s2RtqXnSIrA",
     "cues_ar": "حافظ على انحناءة طفيفة ثابتة في الكوعين، ادفع الحوض للخلف بزاوية 30 درجة، واسحب البار بقوس واسع باتجاه الفخذين مع عصر اللاتس.",
     "mistakes_ar": "ثني الكوعين أثناء السحب مما يحوله لتمرين ترايسبس بوش داون، أو رفع الكتفين لأعلى.",
     "cues": [
@@ -5160,8 +5174,8 @@
     "biomechanical_focus": "STABILITY",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "7vK3i2h5K2I",
-    "video_url": "https://www.youtube.com/watch?v=7vK3i2h5K2I",
+    "video_id": "Y1Bp8d2EqAE",
+    "video_url": "https://www.youtube.com/watch?v=Y1Bp8d2EqAE",
     "cues_ar": "ثبّت الكوع بزاوية 90 درجة ملاصقاً لجانب الجسم تماماً (يمكن وضع منشفة ملفوفة بين الكوع والخصر)، وقم بتدوير الساعد للخارج ببطء.",
     "mistakes_ar": "ابتعاد الكوع عن الجسم أثناء الدوران أو استخدام أوزان ثقيلة تجبر عضلات الظهر على التدخل.",
     "cues": [
@@ -5208,8 +5222,8 @@
     "biomechanical_focus": "SHORTENED_PEAK",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_id": "141HjPqgW2A",
-    "video_url": "https://www.youtube.com/watch?v=141HjPqgW2A",
+    "video_id": "CjAVezAggkI",
+    "video_url": "https://www.youtube.com/watch?v=CjAVezAggkI",
     "cues_ar": "اضبط المساند لأقصى مدى مريح، ضم الركبتين للداخل مع عصر لمدة ثانية واحدة، ثم افتح ببطء وتحكم في ثانيتين.",
     "mistakes_ar": "ارتطام الأوزان أو استخدام مدى حركي ضيق لا يحقق الاستطالة العضلية الكاملة.",
     "cues": [
@@ -5253,8 +5267,8 @@
     "biomechanical_focus": "STABILITY",
     "difficulty_level": "ADVANCED",
     "difficulty": "متقدم",
-    "video_id": "141HjPqgW2A",
-    "video_url": "https://www.youtube.com/watch?v=141HjPqgW2A",
+    "video_id": "VfjAmomtVa0",
+    "video_url": "https://www.youtube.com/watch?v=VfjAmomtVa0",
     "cues_ar": "ضع الساق العلوية على الدكة واستند على الساعد، ارفع الحوض حتى يستقيم الجسم بالكامل مع رفع الساق السفلية تحت الدكة.",
     "mistakes_ar": "سقوط الحوض للأسفل أو تدوير الجذع مما يفقد الثبات.",
     "cues": [
@@ -5301,7 +5315,7 @@
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
     "video_url": "https://www.youtube.com/watch?v=M1N804yWA-8",
-    "video_id": "taI4XduLpBe",
+    "video_id": "M1N804yWA-8",
     "cues": [
       "اضبط بكرات الكابل في أدنى مستوى مع مسك المقابض وراحة اليد متجهة لأعلى.",
       "اسحب المقابض في مسار نصف دائري للأعلى باتجاه الذقن مع ثبات انحناءة الكوع.",
@@ -5445,8 +5459,8 @@
     "biomechanical_focus": "MID_RANGE",
     "difficulty_level": "BEGINNER",
     "difficulty": "BEGINNER",
-    "video_url": "https://video.zplatform.com/exercises/incline-pushup.mp4",
-    "video_id": "4dF1DOWzf20",
+    "video_url": "https://www.youtube.com/watch?v=yAbg3_pJKvw",
+    "video_id": "yAbg3_pJKvw",
     "cues": [
       "وضع اليدين على حافة دكة أو طاولة أو جدار.",
       "استقامة الجسم ككتلة واحدة من الرأس للكعبين مع شد البطن.",
@@ -5502,7 +5516,7 @@
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
     "video_url": "https://www.youtube.com/watch?v=cJRVVxmytaM",
-    "video_id": "g6qbq4VINaw",
+    "video_id": "cJRVVxmytaM",
     "cues": [
       "احمل الأوزان بجانبك مع استقامة الظهر وثبات الرأس في وضع محايد.",
       "ارفع الكتفين رأسياً لأعلى نقطة باتجاه الأذنين مع ثبات لمدة ثانية في القمة.",
@@ -5596,8 +5610,8 @@
     "biomechanical_focus": "SHORTENED",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_url": "https://www.youtube.com/watch?v=3V_2Ptjc798",
-    "video_id": "7j8s6d8Zg8w",
+    "video_url": "https://www.youtube.com/watch?v=yio7CGPjQ-8",
+    "video_id": "yio7CGPjQ-8",
     "cues": [
       "أسند الساعدين على الفخذين أو حافة الدكة مع ترك المعصمين متدليين بحرية.",
       "أنزل الوزن للأصابع ثم ارفعه للأعلى بثني المعصم لأقصى نقطة مع عصر الساعد.",
@@ -5643,8 +5657,8 @@
     "biomechanical_focus": "SHORTENED",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_url": "https://www.youtube.com/watch?v=FW7OU6_nB_U",
-    "video_id": "7j8s6d8Zg8w",
+    "video_url": "https://www.youtube.com/watch?v=_--8gPGfzw8",
+    "video_id": "_--8gPGfzw8",
     "cues": [
       "امسك البار أو الدمبلز بقبضة مقلوبة (راحة اليد متجهة لأسفل).",
       "أسند الساعدين على الفخذين وارفع المعصمين للأعلى باتجاه الساعد.",
@@ -5693,7 +5707,7 @@
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
     "video_url": "https://www.youtube.com/watch?v=nRgxYX2Ve9w",
-    "video_id": "7j8s6d8Zg8w",
+    "video_id": "nRgxYX2Ve9w",
     "cues": [
       "امسك البار المتعرج بقبضة مقلوبة (راحة اليد لأسفل) بعرض الكتفين.",
       "ارفع البار للأعلى مع ثبات الكوعين بجانب الخصر لعزل الجزء العلوي من الساعد.",
@@ -5742,8 +5756,8 @@
     "biomechanical_focus": "MID_RANGE",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_url": "https://www.youtube.com/watch?v=Fkzk_Rql4ig",
-    "video_id": "F8iP0n20_2A",
+    "video_url": "https://www.youtube.com/watch?v=rPf6h8gLs2U",
+    "video_id": "rPf6h8gLs2U",
     "cues": [
       "احمل دمبلين ثقيلين بجانبك مع فتح الصدر وشد عضلات البطن والمؤخرة.",
       "امشِ بخطوات مستقيمة وثابتة وقصيرة دون السماح للدمبلز بالاهتزاز أو الاصطدام بالفخذين.",
@@ -5792,8 +5806,8 @@
     "biomechanical_focus": "LENGTHENED",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_url": "https://www.youtube.com/watch?v=Cq_d23XoWvI",
-    "video_id": "eGo4IYlbE5g",
+    "video_url": "https://www.youtube.com/watch?v=sRshX8wYOOI",
+    "video_id": "sRshX8wYOOI",
     "cues": [
       "امسك بار العقلة بقبضة محكمة بعرض الكتفين مع ترك الجسم معلقاً بحرية.",
       "تنفس بعمق وببطء واترك الجاذبية تفك انضغاط فقرات العمود الفقري ومفصل الكتف.",
@@ -5841,8 +5855,8 @@
     "biomechanical_focus": "SHORTENED",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_url": "https://www.youtube.com/watch?v=l_tWc2P97jE",
-    "video_id": "ZkgVpvhz9yI",
+    "video_url": "https://www.youtube.com/watch?v=P3TIos7yn1g",
+    "video_id": "P3TIos7yn1g",
     "cues": [
       "استلقِ على الظهر مع وضع الكعبين على منشفة فوق أرضية ملساء (سيراميك/باركية).",
       "ارفع الحوض في وضع الجلوت بريدج، ثم اسحب الكعبين باتجاه المؤخرة بثني الركبتين.",
@@ -5889,8 +5903,8 @@
     "biomechanical_focus": "SHORTENED",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_url": "https://www.youtube.com/watch?v=e_0pQfWb3Xk",
-    "video_id": "e_0pQfWb3Xk",
+    "video_url": "https://www.youtube.com/watch?v=sVfp4LN9niA",
+    "video_id": "sVfp4LN9niA",
     "cues": [
       "استلقِ على الظهر مع ثني الركبتين ورفع ساق واحدة في الهواء.",
       "ادفع الأرض بكعب الساق الثابتة لرفع الحوض للأعلى حتى استقامة الفخذ مع الجذع.",
@@ -5937,8 +5951,8 @@
     "biomechanical_focus": "SHORTENED",
     "difficulty_level": "BEGINNER",
     "difficulty": "مبتدئ",
-    "video_url": "https://www.youtube.com/watch?v=d_kF_q0gB9U",
-    "video_id": "7k-j2F9Kx6A",
+    "video_url": "https://www.youtube.com/watch?v=RHWRxiBe1iU",
+    "video_id": "RHWRxiBe1iU",
     "cues": [
       "أسند الظهر والمؤخرة على جدار مع مد الساقين للأمام بمسافة خطوتين واستقامة الركبتين.",
       "ارفع أمشاط القدمين للأعلى باتجاه الساق لأقصى ارتفاع ممكن مع ارتكاز الكعبين على الأرض.",
@@ -6113,8 +6127,8 @@
     "biomechanical_focus": "LENGTHENED",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "jbcuVz09c5o",
-    "video_url": "https://www.youtube.com/watch?v=jbcuVz09c5o",
+    "video_id": "ZhPOEQJRzBU",
+    "video_url": "https://www.youtube.com/watch?v=ZhPOEQJRzBU",
     "cues": [
       "إنزال الدمبل للخلف بنعومة للشعور بتمدد كامل القفص الصدري واللاتس.",
       "تثبيت انثناء خفيف في الكوعين طوال الحركة.",
@@ -6293,8 +6307,8 @@
     "biomechanical_focus": "COMPOUND_HEAVY",
     "difficulty_level": "INTERMEDIATE",
     "difficulty": "متوسط",
-    "video_id": "0xRvl4Qv3EY",
-    "video_url": "https://www.youtube.com/watch?v=0xRvl4Qv3EY",
+    "video_id": "EUzyhT_fwVs",
+    "video_url": "https://www.youtube.com/watch?v=EUzyhT_fwVs",
     "cues": [
       "تثبيت القدمين في وسائد الدكة المائلة بإحكام.",
       "النزول المنضبط بالدمبلز نحو خط الصدر السفلي بزاوية كوع 45-60 درجة.",
@@ -6312,6 +6326,319 @@
     "images": [
       "/exercises/DECLINE_DUMBBELL_BENCH_PRESS/0.jpg",
       "/exercises/DECLINE_DUMBBELL_BENCH_PRESS/1.jpg"
+    ]
+  },
+  {
+    "id": "DUMBBELL_TRICEPS_KICKBACK",
+    "code": "DUMBBELL_TRICEPS_KICKBACK",
+    "legacy_id": "dumbbell_triceps_kickback",
+    "aliases": [
+      "DUMBBELL_TRICEPS_KICKBACK",
+      "dumbbell_triceps_kickback"
+    ],
+    "name_en": "Dumbbell Triceps Kickback",
+    "name_ar": "ترايسبس كيك باك بالدمبل",
+    "target_muscle": "TRICEPS",
+    "muscle_group": "ARMS",
+    "muscle_ar": "عضلات الترايسبس والذراع الخلفي",
+    "primary_muscle": "TRICEPS",
+    "secondary_muscles": [],
+    "synergist_muscles": [],
+    "synergists": [],
+    "equipment": "DUMBBELL",
+    "equipment_ar": "دمبل",
+    "environment": [
+      "GYM",
+      "MIXED"
+    ],
+    "environments": [
+      "GYM",
+      "MIXED"
+    ],
+    "biomechanical_focus": "ISOLATION_PEAK",
+    "difficulty_level": "BEGINNER",
+    "difficulty": "مبتدئ",
+    "video_id": "6SS6K3lAwZ8",
+    "video_url": "https://www.youtube.com/watch?v=6SS6K3lAwZ8",
+    "cues": [
+      "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
+      "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
+      "التنفس المنضبط والزفير مع الانقباض."
+    ],
+    "common_mistakes": [
+      "استخدام أوزان مفرطة تؤدي لاختلال التكنيك.",
+      "عدم إتمام المدى الحركي الكامل."
+    ],
+    "cues_ar": "الحفاظ على استقرار الجذع والتحكم التام في مسار الحركة مع النزول البطيء في ثانيتين لتعظيم الشد العضلي.",
+    "mistakes_ar": "التأرجح واستخدام عزم الاندفاع بدلاً من التركيز العضلي، أو تقصير المدى الحركي الكامل.",
+    "thumbnail_url": "/exercises/DUMBBELL_TRICEPS_KICKBACK/0.jpg",
+    "image_stretch": "/exercises/DUMBBELL_TRICEPS_KICKBACK/0.jpg",
+    "image_contraction": "/exercises/DUMBBELL_TRICEPS_KICKBACK/1.jpg",
+    "images": [
+      "/exercises/DUMBBELL_TRICEPS_KICKBACK/0.jpg",
+      "/exercises/DUMBBELL_TRICEPS_KICKBACK/1.jpg"
+    ],
+    "alternatives": [
+      "CABLE_OVERHEAD_TRICEPS_EXTENSION",
+      "OVERHEAD_CABLE_TRICEPS_EXTENSION",
+      "BENCH_DIPS_BODYWEIGHT"
+    ]
+  },
+  {
+    "id": "DUMBBELL_GLUTE_BRIDGE",
+    "code": "DUMBBELL_GLUTE_BRIDGE",
+    "legacy_id": "dumbbell_glute_bridge",
+    "aliases": [
+      "DUMBBELL_GLUTE_BRIDGE",
+      "dumbbell_glute_bridge"
+    ],
+    "name_en": "Dumbbell Glute Bridge",
+    "name_ar": "جلوت بريدج بالدمبل",
+    "target_muscle": "GLUTES",
+    "muscle_group": "LEGS",
+    "muscle_ar": "عضلات الأرداف (Gluteus Maximus & Medius)",
+    "primary_muscle": "GLUTES",
+    "secondary_muscles": [
+      "HAMSTRINGS"
+    ],
+    "synergist_muscles": [
+      "HAMSTRINGS"
+    ],
+    "synergists": [
+      "HAMSTRINGS"
+    ],
+    "equipment": "DUMBBELL",
+    "equipment_ar": "دمبل",
+    "environment": [
+      "HOME",
+      "GYM",
+      "OUTDOORS",
+      "MIXED"
+    ],
+    "environments": [
+      "HOME",
+      "GYM",
+      "OUTDOORS",
+      "MIXED"
+    ],
+    "biomechanical_focus": "COMPOUND_HEAVY",
+    "difficulty_level": "BEGINNER",
+    "difficulty": "مبتدئ",
+    "video_id": "cruqsnAyU6A",
+    "video_url": "https://www.youtube.com/watch?v=cruqsnAyU6A",
+    "cues": [
+      "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
+      "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
+      "التنفس المنضبط والزفير مع الانقباض."
+    ],
+    "common_mistakes": [
+      "استخدام أوزان مفرطة تؤدي لاختلال التكنيك.",
+      "عدم إتمام المدى الحركي الكامل."
+    ],
+    "cues_ar": "الحفاظ على استقرار الجذع والتحكم التام في مسار الحركة مع النزول البطيء في ثانيتين لتعظيم الشد العضلي.",
+    "mistakes_ar": "التأرجح واستخدام عزم الاندفاع بدلاً من التركيز العضلي، أو تقصير المدى الحركي الكامل.",
+    "thumbnail_url": "/exercises/DUMBBELL_GLUTE_BRIDGE/0.jpg",
+    "image_stretch": "/exercises/DUMBBELL_GLUTE_BRIDGE/0.jpg",
+    "image_contraction": "/exercises/DUMBBELL_GLUTE_BRIDGE/1.jpg",
+    "images": [
+      "/exercises/DUMBBELL_GLUTE_BRIDGE/0.jpg",
+      "/exercises/DUMBBELL_GLUTE_BRIDGE/1.jpg"
+    ],
+    "alternatives": [
+      "BODYWEIGHT_GLUTE_BRIDGE",
+      "SINGLE_LEG_GLUTE_BRIDGE",
+      "KAS_GLUTE_BRIDGE"
+    ]
+  },
+  {
+    "id": "STANDING_DUMBBELL_SHOULDER_PRESS",
+    "code": "STANDING_DUMBBELL_SHOULDER_PRESS",
+    "legacy_id": "standing_dumbbell_shoulder_press",
+    "aliases": [
+      "STANDING_DUMBBELL_SHOULDER_PRESS",
+      "standing_dumbbell_shoulder_press"
+    ],
+    "name_en": "Standing Dumbbell Shoulder Press",
+    "name_ar": "ضغط كتف بالدمبل واقفاً",
+    "target_muscle": "FRONT_DELTS",
+    "muscle_group": "SHOULDERS",
+    "muscle_ar": "عضلات الكتف الأمامي",
+    "primary_muscle": "FRONT_DELTS",
+    "secondary_muscles": [
+      "SIDE_DELTS",
+      "TRICEPS"
+    ],
+    "synergist_muscles": [
+      "SIDE_DELTS",
+      "TRICEPS"
+    ],
+    "synergists": [
+      "SIDE_DELTS",
+      "TRICEPS"
+    ],
+    "equipment": "DUMBBELL",
+    "equipment_ar": "دمبل",
+    "environment": [
+      "HOME",
+      "GYM",
+      "MIXED"
+    ],
+    "environments": [
+      "HOME",
+      "GYM",
+      "MIXED"
+    ],
+    "biomechanical_focus": "COMPOUND_HEAVY",
+    "difficulty_level": "BEGINNER",
+    "difficulty": "مبتدئ",
+    "video_id": "dmCfxFlHEHw",
+    "video_url": "https://www.youtube.com/watch?v=dmCfxFlHEHw",
+    "cues": [
+      "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
+      "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
+      "التنفس المنضبط والزفير مع الانقباض."
+    ],
+    "common_mistakes": [
+      "استخدام أوزان مفرطة تؤدي لاختلال التكنيك.",
+      "عدم إتمام المدى الحركي الكامل."
+    ],
+    "cues_ar": "الحفاظ على استقرار الجذع والتحكم التام في مسار الحركة مع النزول البطيء في ثانيتين لتعظيم الشد العضلي.",
+    "mistakes_ar": "التأرجح واستخدام عزم الاندفاع بدلاً من التركيز العضلي، أو تقصير المدى الحركي الكامل.",
+    "thumbnail_url": "/exercises/STANDING_DUMBBELL_SHOULDER_PRESS/0.jpg",
+    "image_stretch": "/exercises/STANDING_DUMBBELL_SHOULDER_PRESS/0.jpg",
+    "image_contraction": "/exercises/STANDING_DUMBBELL_SHOULDER_PRESS/1.jpg",
+    "images": [
+      "/exercises/STANDING_DUMBBELL_SHOULDER_PRESS/0.jpg",
+      "/exercises/STANDING_DUMBBELL_SHOULDER_PRESS/1.jpg"
+    ],
+    "alternatives": [
+      "SEATED_DUMBBELL_SHOULDER_PRESS",
+      "STANDING_OVERHEAD_BARBELL_PRESS",
+      "MACHINE_SHOULDER_PRESS"
+    ]
+  },
+  {
+    "id": "SIDE_LYING_LATERAL_RAISE",
+    "code": "SIDE_LYING_LATERAL_RAISE",
+    "legacy_id": "side_lying_lateral_raise",
+    "aliases": [
+      "SIDE_LYING_LATERAL_RAISE",
+      "side_lying_lateral_raise"
+    ],
+    "name_en": "Side-Lying Lateral Raise",
+    "name_ar": "رفرفة جانبية مستلقياً على الجنب",
+    "target_muscle": "SIDE_DELTS",
+    "muscle_group": "SHOULDERS",
+    "muscle_ar": "عضلات الكتف الجانبي (عرض الكتف)",
+    "primary_muscle": "SIDE_DELTS",
+    "secondary_muscles": [],
+    "synergist_muscles": [],
+    "synergists": [],
+    "equipment": "DUMBBELL",
+    "equipment_ar": "دمبل",
+    "environment": [
+      "HOME",
+      "GYM",
+      "MIXED"
+    ],
+    "environments": [
+      "HOME",
+      "GYM",
+      "MIXED"
+    ],
+    "biomechanical_focus": "ISOLATION_PEAK",
+    "difficulty_level": "BEGINNER",
+    "difficulty": "مبتدئ",
+    "video_id": "GHCJJyeZJr0",
+    "video_url": "https://www.youtube.com/watch?v=GHCJJyeZJr0",
+    "cues": [
+      "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
+      "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
+      "التنفس المنضبط والزفير مع الانقباض."
+    ],
+    "common_mistakes": [
+      "استخدام أوزان مفرطة تؤدي لاختلال التكنيك.",
+      "عدم إتمام المدى الحركي الكامل."
+    ],
+    "cues_ar": "الحفاظ على استقرار الجذع والتحكم التام في مسار الحركة مع النزول البطيء في ثانيتين لتعظيم الشد العضلي.",
+    "mistakes_ar": "التأرجح واستخدام عزم الاندفاع بدلاً من التركيز العضلي، أو تقصير المدى الحركي الكامل.",
+    "thumbnail_url": "/exercises/SIDE_LYING_LATERAL_RAISE/0.jpg",
+    "image_stretch": "/exercises/SIDE_LYING_LATERAL_RAISE/0.jpg",
+    "image_contraction": "/exercises/SIDE_LYING_LATERAL_RAISE/1.jpg",
+    "images": [
+      "/exercises/SIDE_LYING_LATERAL_RAISE/0.jpg",
+      "/exercises/SIDE_LYING_LATERAL_RAISE/1.jpg"
+    ],
+    "alternatives": [
+      "DUMBBELL_LATERAL_RAISE",
+      "CABLE_LATERAL_RAISE",
+      "BAND_LATERAL_RAISE"
+    ]
+  },
+  {
+    "id": "SUPINATED_INVERTED_ROW",
+    "code": "SUPINATED_INVERTED_ROW",
+    "legacy_id": "supinated_inverted_row",
+    "aliases": [
+      "SUPINATED_INVERTED_ROW",
+      "supinated_inverted_row"
+    ],
+    "name_en": "Supinated Inverted Row",
+    "name_ar": "سحب أفقي مقلوب بقبضة مقلوبة",
+    "target_muscle": "UPPER_BACK",
+    "muscle_group": "BACK",
+    "muscle_ar": "عضلات أعلى ومنتصف الظهر والترابيس",
+    "primary_muscle": "UPPER_BACK",
+    "secondary_muscles": [
+      "BICEPS"
+    ],
+    "synergist_muscles": [
+      "BICEPS"
+    ],
+    "synergists": [
+      "BICEPS"
+    ],
+    "equipment": "BODYWEIGHT",
+    "equipment_ar": "وزن الجسم",
+    "environment": [
+      "HOME",
+      "GYM",
+      "OUTDOORS",
+      "MIXED"
+    ],
+    "environments": [
+      "HOME",
+      "GYM",
+      "OUTDOORS",
+      "MIXED"
+    ],
+    "biomechanical_focus": "COMPOUND_HEAVY",
+    "difficulty_level": "BEGINNER",
+    "difficulty": "مبتدئ",
+    "video_id": "RJmTEW5-EmE",
+    "video_url": "https://www.youtube.com/watch?v=RJmTEW5-EmE",
+    "cues": [
+      "التحكم الكامل في الجزء السلبي من الحركة (Eccentric).",
+      "تثبيت المفاصل المجاورة وعزل العضلة المستهدفة.",
+      "التنفس المنضبط والزفير مع الانقباض."
+    ],
+    "common_mistakes": [
+      "استخدام أوزان مفرطة تؤدي لاختلال التكنيك.",
+      "عدم إتمام المدى الحركي الكامل."
+    ],
+    "cues_ar": "الحفاظ على استقرار الجذع والتحكم التام في مسار الحركة مع النزول البطيء في ثانيتين لتعظيم الشد العضلي.",
+    "mistakes_ar": "التأرجح واستخدام عزم الاندفاع بدلاً من التركيز العضلي، أو تقصير المدى الحركي الكامل.",
+    "thumbnail_url": "/exercises/SUPINATED_INVERTED_ROW/0.jpg",
+    "image_stretch": "/exercises/SUPINATED_INVERTED_ROW/0.jpg",
+    "image_contraction": "/exercises/SUPINATED_INVERTED_ROW/1.jpg",
+    "images": [
+      "/exercises/SUPINATED_INVERTED_ROW/0.jpg",
+      "/exercises/SUPINATED_INVERTED_ROW/1.jpg"
+    ],
+    "alternatives": [
+      "INVERTED_ROW_BODYWEIGHT",
+      "ONE_ARM_DUMBBELL_ROW",
+      "SEATED_CABLE_ROW"
     ]
   }
 ]

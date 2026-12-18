@@ -9,8 +9,8 @@ import { RateLimitLog } from "../models/index.js";
  * the shared cleanup never applies one limiter's window to another's record.
  *
  * Single-instance assumption (documented, not assumed silently): the
- * production deployment runs ONE process (ecosystem.config.cjs:
- * `instances: 1` under PM2), so this in-memory store is effective. If the
+ * production deployment runs ONE process (Hostinger lsnode, single
+ * instance), so this in-memory store is effective. If the
  * deployment ever scales past one process, move enforcement to shared
  * storage (DB/Redis) — per-process counters would multiply the allowance.
  */
