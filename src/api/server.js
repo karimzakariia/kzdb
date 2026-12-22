@@ -601,10 +601,9 @@ const serveUploadFile = createUploadFileHandler({
 });
 app.use("/uploads", requireAuth, serveUploadFile);
 
-// Hidden coach entry: visiting /<COACH_LOGIN_SECRET_PATH> sets the
-// httpOnly entry cookie and lands on /login, where the coach form then
-// shows. Any other single segment falls through to the SPA untouched,
-// so the secret path is indistinguishable from a normal page.
+// Coach entry: visiting /zc sets the httpOnly entry cookie and lands
+// on /login, where the coach form then shows. Any other single segment
+// falls through to the SPA untouched.
 app.get("/:segment", (req, res, next) => {
   if (!isCoachEntryPath(req.params.segment)) return next();
   res.cookie(COACH_ENTRY_COOKIE, coachEntryCookieValue(), coachEntryCookieOptions());

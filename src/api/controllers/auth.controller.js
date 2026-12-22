@@ -497,10 +497,9 @@ export const loginEmail = async (req, res) => {
       });
     }
 
-    // Hidden coach entry: staff email login also requires the
-    // secret-path cookie when COACH_LOGIN_SECRET_PATH is set, so the
-    // coach password alone cannot be used from the public login page.
-    // Client email login is unaffected; gate unset = old behaviour.
+    // Coach entry: staff email login also requires the /zc entry
+    // cookie, so the coach password alone cannot be used from the
+    // public login page. Client email login is unaffected.
     if ((user.role === 'ADMIN' || user.role === 'COACH') && !isCoachEntryAllowed(req)) {
       recordAuditEvent({
         event: 'LOGIN_FAILED',

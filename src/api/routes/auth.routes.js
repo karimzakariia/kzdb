@@ -20,8 +20,8 @@ import { authRateLimiter, csrfTokenRateLimiter, resetPasswordRateLimiter } from 
 
 const router = express.Router();
 
-// Hidden coach entry: the login page asks whether the coach form may
-// show. True only with the secret-path cookie (or gate unset = fallback).
+// Coach entry: the login page asks whether the coach form may show.
+// True only with the entry cookie set by visiting /zc.
 router.get("/coach-entry/status", (req, res) => {
   res.json({ enabled: isCoachEntryAllowed(req) });
 });

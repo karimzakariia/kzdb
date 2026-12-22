@@ -2,55 +2,46 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  getCoachLoginSecretPath,
+  COACH_ENTRY_PATH,
   isCoachEntryPath,
   isCoachEntryAllowed,
   coachEntryCookieValue,
   COACH_ENTRY_COOKIE,
 } from "../src/api/utils/coachEntry.js";
 
-const SECRET = "test-secret-path-123456";
-const env = { COACH_LOGIN_SECRET_PATH: SECRET, NODE_ENV: "test" };
 const reqWithCookie = (value) => ({ headers: { cookie: `${COACH_ENTRY_COOKIE}=${value}` } });
 
-test("hidden coach entry: secret path matches only the configured segment", () => {
-  assert.equal(getCoachLoginSecretPath(env), SECRET);
-  assert.equal(isCoachEntryPath(SECRET, env), true);
-  assert.equal(isCoachEntryPath("coach", env), false);
-  assert.equal(isCoachEntryPath("", env), false);
-  assert.equal(isCoachEntryPath(undefined, env), false);
+test("coach entry: fixed /zc path only, no environment setting needed", () => {
+  assert.equal(COACH_ENTRY_PATH, "zc");
+  assert.equal(isCoachEntryPath("zc"), true);
+  assert.equal(isCoachEntryPath("coach"), false);
+  assert.equal(isCoachEntryPath("karim"), false);
+  assert.equal(isCoachEntryPath(""), false);
+  assert.equal(isCoachEntryPath(undefined), false);
 });
 
-test("hidden coach entry: unset or invalid variable disables the gate (no lockout)", () => {
-  assert.equal(getCoachLoginSecretPath({}), null);
-  assert.equal(getCoachLoginSecretPath({ COACH_LOGIN_SECRET_PATH: "short" }), null);
-  assert.equal(getCoachLoginSecretPath({ COACH_LOGIN_SECRET_PATH: "has/slash-and spaces-123456" }), null);
-  assert.equal(isCoachEntryAllowed({ headers: {} }, {}), true);
-  assert.equal(isCoachEntryPath(SECRET, {}), false);
+test("coach entry: entry cookie gates the coach form and staff login", () => {
+  assert.equal(isCoachEntryAllowed({ headers: {} }), false);
+  assert.equal(isCoachEntryAllowed(reqWithCookie("forged-value")), false);
+  assert.equal(isCoachEntryAllowed(reqWithCookie(coachEntryCookieValue())), true);
 });
 
-test("hidden coach entry: entry cookie gates the coach form and staff login", () => {
-  assert.equal(isCoachEntryAllowed({ headers: {} }, env), false);
-  assert.equal(isCoachEntryAllowed(reqWithCookie("forged-value"), env), false);
-  assert.equal(isCoachEntryAllowed(reqWithCookie(coachEntryCookieValue(env)), env), true);
-  // Rotating the secret invalidates cookies issued under the old one.
-  const rotated = { COACH_LOGIN_SECRET_PATH: "rotated-secret-path-654321", NODE_ENV: "test" };
-  assert.equal(isCoachEntryAllowed(reqWithCookie(coachEntryCookieValue(env)), rotated), false);
-});
-
-test("hidden coach entry: client login page has no coach button, form is server-gated", () => {
+test("coach entry: client login page has no coach button, form is server-gated", () => {
   const page = fs.readFileSync(new URL("../frontend/src/pages/ClientLogin.jsx", import.meta.url), "utf8");
   assert.equal(page.includes("setShowCoachForm(true); setError"), false);
   assert.match(page, /coach-entry\/status/);
   assert.match(page, /\{showCoachForm && \(/);
-  // The secret itself must never be written in frontend or backend code.
   assert.equal(page.includes("COACH_LOGIN_SECRET_PATH"), false);
 });
 
-test("hidden coach entry: staff email login checks the gate, rate limiter untouched", () => {
+test("coach entry: staff email login checks the gate, rate limiter untouched", () => {
   const controller = fs.readFileSync(new URL("../src/api/controllers/auth.controller.js", import.meta.url), "utf8");
   assert.match(controller, /coach_entry_gate/);
+  assert.equal(controller.includes("COACH_LOGIN_SECRET_PATH"), false);
   const routes = fs.readFileSync(new URL("../src/api/routes/auth.routes.js", import.meta.url), "utf8");
   assert.match(routes, /router\.post\("\/login-email", authRateLimiter, loginEmail\)/);
   assert.match(routes, /coach-entry\/status/);
+  const server = fs.readFileSync(new URL("../src/api/server.js", import.meta.url), "utf8");
+  assert.match(server, /isCoachEntryPath\(req\.params\.segment\)/);
+  assert.equal(server.includes("COACH_LOGIN_SECRET_PATH"), false);
 });
