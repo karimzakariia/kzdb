@@ -37,6 +37,7 @@ import { assessServiceScope, outsideScopeResponse } from "./services/serviceScop
 import { User } from "./models/index.js";
 import { createUploadFileHandler } from "./utils/uploadAccess.js";
 import { UPLOADS_DIR } from "./config/storagePaths.js";
+import { isCoachEntryPath, coachEntryCookieValue, coachEntryCookieOptions, COACH_ENTRY_COOKIE } from "./utils/coachEntry.js";
 import { applyFreezeStart, applyFreezeResume } from "../execution-engines/subscription-freeze-engine.js";
 
 // Deterministic Clinical Execution Engines
@@ -599,6 +600,16 @@ const serveUploadFile = createUploadFileHandler({
   },
 });
 app.use("/uploads", requireAuth, serveUploadFile);
+
+// Hidden coach entry: visiting /<COACH_LOGIN_SECRET_PATH> sets the
+// httpOnly entry cookie and lands on /login, where the coach form then
+// shows. Any other single segment falls through to the SPA untouched,
+// so the secret path is indistinguishable from a normal page.
+app.get("/:segment", (req, res, next) => {
+  if (!isCoachEntryPath(req.params.segment)) return next();
+  res.cookie(COACH_ENTRY_COOKIE, coachEntryCookieValue(), coachEntryCookieOptions());
+  return res.redirect("/login");
+});
 
 // 5. Production Static Frontend SPA Serving (Hostinger / All-in-One)
 if (fs.existsSync(frontendDistPath)) {

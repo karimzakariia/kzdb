@@ -15,10 +15,16 @@ import {
   updatePreferences
 } from "../controllers/auth.controller.js";
 import { requireAuth, requireAdmin } from "../middlewares/auth.middleware.js";
+import { isCoachEntryAllowed } from "../utils/coachEntry.js";
 import { authRateLimiter, csrfTokenRateLimiter, resetPasswordRateLimiter } from "../middlewares/rateLimiter.js";
 
 const router = express.Router();
 
+// Hidden coach entry: the login page asks whether the coach form may
+// show. True only with the secret-path cookie (or gate unset = fallback).
+router.get("/coach-entry/status", (req, res) => {
+  res.json({ enabled: isCoachEntryAllowed(req) });
+});
 router.get("/csrf-token", csrfTokenRateLimiter, getCsrfTokenController);
 router.post("/set-password", authRateLimiter, setClientPassword);
 router.post("/reset-client-password", requireAuth, requireAdmin, resetPasswordRateLimiter, resetClientPassword);

@@ -10,6 +10,7 @@ import { recordAuditEvent } from "../services/auditLog.service.js";
 import { generateCsrfToken } from "../middlewares/csrfProtection.js";
 import { serializeUserUnitPreferences, parseUserUnitPreferences } from "../../../frontend/src/utils/unitConverter.js";
 import { restoreClientAccountService } from "../services/deletionLifecycle.service.js";
+import { isCoachEntryAllowed } from "../utils/coachEntry.js";
 
 const generateToken = (userOrId, tokenVersion = 1) => {
   const secret = process.env.JWT_SECRET;
@@ -494,6 +495,21 @@ export const loginEmail = async (req, res) => {
         code: "MUST_CHANGE_PASSWORD",
         error: "كلمة المرور مؤقتة. اختر كلمة مرور جديدة أولاً، وبعدها تُفتح جلستك."
       });
+    }
+
+    // Hidden coach entry: staff email login also requires the
+    // secret-path cookie when COACH_LOGIN_SECRET_PATH is set, so the
+    // coach password alone cannot be used from the public login page.
+    // Client email login is unaffected; gate unset = old behaviour.
+    if ((user.role === 'ADMIN' || user.role === 'COACH') && !isCoachEntryAllowed(req)) {
+      recordAuditEvent({
+        event: 'LOGIN_FAILED',
+        req,
+        status: 'FAILED',
+        details: { flow: 'login-email', reason: 'coach_entry_gate' },
+        userId: user.id
+      });
+      return res.status(403).json({ error: "Invalid email or password" });
     }
 
     resetAuthAttempts(ip);
