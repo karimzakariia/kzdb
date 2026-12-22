@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { LogIn, AlertCircle, Smartphone, KeyRound, Loader2, Lock, LayoutDashboard, RotateCw } from 'lucide-react';
 import { API_BASE } from '../config/api';
@@ -25,7 +25,17 @@ export default function ClientLogin({ onLoginSuccess }) {
 
   const coachConfig = getStoredCoachConfig();
   const [isCoachLoading, setIsCoachLoading] = useState(false);
+  // Hidden coach entry: no coach button on the client page. The coach
+  // form renders only when the server confirms the secret-path cookie.
   const [showCoachForm, setShowCoachForm] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE}/api/v1/auth/coach-entry/status`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (!cancelled && data?.enabled) setShowCoachForm(true); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
   const [coachEmail, setCoachEmail] = useState('');
   const [coachPassword, setCoachPassword] = useState('');
   const [coachError, setCoachError] = useState('');
@@ -802,105 +812,81 @@ export default function ClientLogin({ onLoginSuccess }) {
           </button>
         </form>
 
-        {/* Dedicated Direct Entry to Coach Dashboard */}
-        <div style={{ marginTop: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ flex: 1, height: '1px', background: '#E5E5EA' }} />
-            <span style={{ fontSize: '11px', color: '#8E8E93', fontWeight: 600 }}>أو للمدربين والإدارة</span>
-            <div style={{ flex: 1, height: '1px', background: '#E5E5EA' }} />
-          </div>
-
-          {!showCoachForm ? (
+        {/* Coach form: hidden unless the secret-path cookie is present.
+            There is deliberately no coach button on the client page. */}
+        {showCoachForm && (
+          <div style={{ marginTop: '18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ flex: 1, height: '1px', background: '#E5E5EA' }} />
+              <span style={{ fontSize: '11px', color: '#8E8E93', fontWeight: 600 }}>أو للمدربين والإدارة</span>
+              <div style={{ flex: 1, height: '1px', background: '#E5E5EA' }} />
+            </div>
+          <form onSubmit={handleCoachLogin} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <input
+              type="email"
+              value={coachEmail}
+              onChange={(e) => setCoachEmail(e.target.value)}
+              placeholder="البريد الإلكتروني للكوتش"
+              autoComplete="username"
+              dir="ltr"
+              required
+              style={{ width: '100%', height: '44px', borderRadius: '12px', border: '1px solid #E5E5EA', background: '#F9F9FB', padding: '0 14px', fontSize: '14px', color: '#1C1C1E', outline: 'none', boxSizing: 'border-box' }}
+            />
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <span style={{ position: 'absolute', right: '14px', color: '#8E8E93', pointerEvents: 'none', display: 'flex' }}>
+                <Lock size={16} />
+              </span>
+              <input
+                type="password"
+                value={coachPassword}
+                onChange={(e) => setCoachPassword(e.target.value)}
+                placeholder="كلمة المرور"
+                autoComplete="current-password"
+                dir="ltr"
+                required
+                style={{ width: '100%', height: '44px', borderRadius: '12px', border: '1px solid #E5E5EA', background: '#F9F9FB', padding: '0 40px 0 14px', fontSize: '14px', color: '#1C1C1E', outline: 'none', boxSizing: 'border-box' }}
+              />
+            </div>
+            {coachError && (
+              <div style={{ background: '#FFF1F0', border: '1px solid #FFCCC7', borderRadius: '12px', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#FF3B30', fontWeight: 700 }}>
+                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                <span>{coachError}</span>
+              </div>
+            )}
             <button
-              type="button"
-              onClick={() => { setShowCoachForm(true); setError(''); }}
-              disabled={isLoading}
+              type="submit"
+              disabled={isCoachLoading}
               style={{
                 width: '100%',
-                height: '44px',
+                height: '46px',
                 borderRadius: '9999px',
-                background: '#F2F2F7',
-                color: '#1C1C1E',
+                background: '#1C1C1E',
+                color: '#FFFFFF',
                 border: 'none',
                 fontSize: '13px',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: isCoachLoading ? 'not-allowed' : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px'
               }}
             >
-              <LayoutDashboard size={16} />
-              <span>دخول لوحة تحكم الكابتن</span>
-            </button>
-          ) : (
-            <form onSubmit={handleCoachLogin} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <input
-                type="email"
-                value={coachEmail}
-                onChange={(e) => setCoachEmail(e.target.value)}
-                placeholder="البريد الإلكتروني للكوتش"
-                autoComplete="username"
-                dir="ltr"
-                required
-                style={{ width: '100%', height: '44px', borderRadius: '12px', border: '1px solid #E5E5EA', background: '#F9F9FB', padding: '0 14px', fontSize: '14px', color: '#1C1C1E', outline: 'none', boxSizing: 'border-box' }}
-              />
-              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                <span style={{ position: 'absolute', right: '14px', color: '#8E8E93', pointerEvents: 'none', display: 'flex' }}>
-                  <Lock size={16} />
-                </span>
-                <input
-                  type="password"
-                  value={coachPassword}
-                  onChange={(e) => setCoachPassword(e.target.value)}
-                  placeholder="كلمة المرور"
-                  autoComplete="current-password"
-                  dir="ltr"
-                  required
-                  style={{ width: '100%', height: '44px', borderRadius: '12px', border: '1px solid #E5E5EA', background: '#F9F9FB', padding: '0 40px 0 14px', fontSize: '14px', color: '#1C1C1E', outline: 'none', boxSizing: 'border-box' }}
-                />
-              </div>
-              {coachError && (
-                <div style={{ background: '#FFF1F0', border: '1px solid #FFCCC7', borderRadius: '12px', padding: '10px 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#FF3B30', fontWeight: 700 }}>
-                  <AlertCircle size={16} style={{ flexShrink: 0 }} />
-                  <span>{coachError}</span>
-                </div>
+              {isCoachLoading ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>جاري التحقق...</span>
+                </>
+              ) : (
+                <>
+                  <LayoutDashboard size={16} color="#FFFFFF" />
+                  <span>دخول لوحة تحكم الكابتن</span>
+                </>
               )}
-              <button
-                type="submit"
-                disabled={isCoachLoading}
-                style={{
-                  width: '100%',
-                  height: '46px',
-                  borderRadius: '9999px',
-                  background: '#1C1C1E',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  cursor: isCoachLoading ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px'
-                }}
-              >
-                {isCoachLoading ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    <span>جاري التحقق...</span>
-                  </>
-                ) : (
-                  <>
-                    <LayoutDashboard size={16} color="#FFFFFF" />
-                    <span>دخول لوحة تحكم الكابتن</span>
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-        </div>
+            </button>
+          </form>
+          </div>
+        )}
 
         {/* Footer Info */}
         <div style={{ borderTop: '1px solid #F1F5F9', marginTop: '16px', paddingTop: '14px', textAlign: 'center' }}>

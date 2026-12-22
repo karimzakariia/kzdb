@@ -15,6 +15,7 @@ import {
   logout
 } from "../src/api/controllers/auth.controller.js";
 import { purgeExpiredDeletedAccounts } from "../src/api/services/deletionLifecycle.service.js";
+import { COACH_ENTRY_COOKIE, coachEntryCookieValue } from "../src/api/utils/coachEntry.js";
 import { User, Order } from "../src/api/models/index.js";
 import sequelize from "../src/api/config/database.js";
 import { PLAN_APPROVAL_STATUS, resolveTraineeOverallState } from "../frontend/src/utils/subscriptionStateEngine.js";
@@ -115,7 +116,7 @@ test("Stage 2 - S4-8: Coach/admin httpOnly cookies authenticate without Bearer h
     // 1. loginEmail sets httpOnly cookie for coach/admin
     const loginMock = createMockRes();
     await loginEmail(
-      { body: { email: coachUser.email, password: rawPass } },
+      { body: { email: coachUser.email, password: rawPass }, headers: { cookie: `${COACH_ENTRY_COOKIE}=${coachEntryCookieValue()}` } },
       loginMock.res
     );
     assert.equal(loginMock.statusCode, 200);
