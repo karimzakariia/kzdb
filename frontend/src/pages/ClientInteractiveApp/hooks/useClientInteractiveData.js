@@ -88,6 +88,8 @@ export function useClientInteractiveData() {
   const [progression, setProgression] = useState(null);
   // Today's religious fasting context (server-computed from religion, the calendar and the coach override).
   const [fastingContext, setFastingContext] = useState(null);
+  // B37-2: the plan's eating window (client_view.eating_window), shown as guidance in the meals tab.
+  const [eatingWindow, setEatingWindow] = useState(null);
   // Gulf summer heat advisory (country from the server; re-checked on the device clock for the summer window).
   const [heatCountry, setHeatCountry] = useState(null);
   const [programId, setProgramId] = useState(null);
@@ -323,6 +325,7 @@ export function useClientInteractiveData() {
           is_lactose_intolerant: isLactose || constraints.is_lactose_intolerant === true,
           is_gout: isGout || constraints.is_gout === true,
           is_diabetic: constraints.is_diabetic === true,
+          is_insulin_resistant: constraints.is_insulin_resistant === true,
           is_ibs: constraints.is_ibs === true,
           is_bariatric: isBariatric || constraints.is_bariatric === true,
           has_dumping_syndrome: constraints.has_dumping_syndrome === true,
@@ -337,6 +340,7 @@ export function useClientInteractiveData() {
     }
     if (data.progression) setProgression(data.progression);
     setFastingContext(data.fasting_context || null);
+    setEatingWindow(data.client_view?.eating_window || null);
     setHeatCountry(data.heat_advisory?.country_code || null);
     if (data.program_id) setProgramId(data.program_id);
     // P0-A3: only an approved response may (re)populate the in-memory
@@ -1034,6 +1038,7 @@ export function useClientInteractiveData() {
     meals: displayedMeals,
     setMeals,
     fastingContext,
+    eatingWindow,
     targetMacros,
     consumedMacros,
     supplementsList,

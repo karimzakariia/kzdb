@@ -1,84 +1,66 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { sanitizeBackupPayload } from "../src/api/services/backupSanitizer.js";
+// B38 item 2 SUPERSEDES B7-4: the owner decided (2026-12-17) that the
+// backup is a complete operational copy of EVERY model table protected
+// by whole-file AES-256-GCM encryption. Rate-limit rows, credentials,
+// contacts and meal logs are therefore included; plaintext exposure is
+// prevented by encryption, verified in batch38-backup-restore.
 
-// B7-4 (#37 residual): the rate-limit log was copied whole into sanitized
-// backups (IP + code + count, unfiltered), even though it is ephemeral
-// operational state with no restore value — a restored server rebuilds
-// rate-limit state from live traffic, and the sanitizer's own docstring says
-// a future restore tolerates missing keys. These tests prove the leak first,
-// then the fix.
+process.env.BACKUP_ENCRYPTION_KEY =
+  process.env.BACKUP_ENCRYPTION_KEY || "test-only-fake-backup-key-0123456789abcdef";
 
-function payloadWithRateLimits(overrides = {}) {
-  return {
-    users: [
-      {
-        id: 1,
-        name: "Test User",
-        email: "test@example.com",
-        password: "secret",
-        phone_number: "01000000000",
-      },
-    ],
-    orders: [
-      {
-        id: 10,
-        amount: 500,
-        currency: "EGP",
-        status: "PAID",
-        customer_name: "Test User",
-        phone_number: "01000000000",
-      },
-    ],
-    notifications: [{ id: 20, title: "Welcome", body: "Hello" }],
-    rateLimits: [
-      {
-        ip: "197.45.12.34",
-        code: "LOGIN",
-        count: 7,
-        window_start: "2026-11-07T10:00:00.000Z",
-      },
-      {
-        ip: "41.234.56.78",
-        code: "PASSWORD_CHANGE",
-        count: 2,
-        window_start: "2026-11-07T10:05:00.000Z",
-      },
-    ],
-    ...overrides,
-  };
+const { BACKUP_TABLES, buildBackupPayload, encryptBackupPayload } = await import(
+  "../src/api/services/backup.service.js"
+);
+
+function fullData() {
+  const data = Object.fromEntries(BACKUP_TABLES.map((t) => [t.key, []]));
+  data.users = [
+    {
+      id: 1,
+      client_code: "1001",
+      email: "fake@example.com",
+      password: "$2b$10$fakehashfakehashfakehashfakehashfakehashfakeha",
+      phone_number: "01000000000",
+    },
+  ];
+  data.rateLimits = [
+    { id: 1, ip_address: "192.0.2.1", attempted_code: "1001", attempt_count: 3 },
+  ];
+  data.mealLogs = [{ id: 1, user_id: 1, action_id: "act_fake", meal_title: "Fake meal" }];
+  data.deviceTokens = [{ id: 1, user_id: 1, client_code: "1001", token: "fake-token" }];
+  return data;
 }
 
-test("B7-4: sanitized backup must not contain a rateLimits key", () => {
-  const out = sanitizeBackupPayload(payloadWithRateLimits());
-  assert.equal("rateLimits" in out, false);
+test("B38: rate-limit rows are part of the complete operational backup", () => {
+  const payload = buildBackupPayload(fullData(), "db_test");
+  assert.equal(payload.data.rateLimits.length, 1);
+  assert.equal(payload.table_counts.rateLimits, 1);
 });
 
-test("B7-4: rate-limit IPs and codes must not leak anywhere in the sanitized output", () => {
-  const out = sanitizeBackupPayload(payloadWithRateLimits());
-  const serialized = JSON.stringify(out);
-  assert.equal(serialized.includes("197.45.12.34"), false);
-  assert.equal(serialized.includes("41.234.56.78"), false);
-  assert.equal(serialized.includes("PASSWORD_CHANGE"), false);
+test("B38: credentials and contacts are retained for a working restore", () => {
+  const payload = buildBackupPayload(fullData(), "db_test");
+  assert.ok(payload.data.users[0].password.startsWith("$2b$"));
+  assert.equal(payload.data.users[0].email, "fake@example.com");
+  assert.equal(payload.data.users[0].phone_number, "01000000000");
 });
 
-test("B7-4: a payload without rateLimits input gains no rateLimits key", () => {
-  const { rateLimits: _dropped, ...withoutRateLimits } = payloadWithRateLimits();
-  const out = sanitizeBackupPayload(withoutRateLimits);
-  assert.equal("rateLimits" in out, false);
+test("B38: meal logs and device tokens are included", () => {
+  const payload = buildBackupPayload(fullData(), "db_test");
+  assert.equal(payload.data.mealLogs.length, 1);
+  assert.equal(payload.data.deviceTokens.length, 1);
 });
 
-test("B7-4: other retained fields are untouched by the drop", () => {
-  const out = sanitizeBackupPayload(payloadWithRateLimits());
-  // Users are still stripped of secrets (pre-existing rule, unchanged).
-  assert.equal("email" in out.users[0], false);
-  assert.equal("password" in out.users[0], false);
-  assert.equal(out.users[0].name, "Test User");
-  // Financial order fields are kept; only contact fields are stripped.
-  assert.equal(out.orders[0].amount, 500);
-  assert.equal(out.orders[0].status, "PAID");
-  assert.equal("customer_name" in out.orders[0], false);
-  // Notifications still pass through intact (P2-C7).
-  assert.deepEqual(out.notifications, [{ id: 20, title: "Welcome", body: "Hello" }]);
+test("B38: none of the sensitive values appear in the encrypted bytes", () => {
+  const payload = buildBackupPayload(fullData(), "db_test");
+  const encrypted = encryptBackupPayload(Buffer.from(JSON.stringify(payload)));
+  for (const secret of ["fake@example.com", "01000000000", "fake-token", "192.0.2.1"]) {
+    assert.equal(encrypted.includes(Buffer.from(secret)), false, `${secret} leaked`);
+  }
+});
+
+test.after(async () => {
+  const sequelize = (await import("../src/api/config/database.js")).default;
+  await sequelize.close().catch(() => {});
 });

@@ -84,7 +84,9 @@ function validateCustomMacros(merged, finals) {
     }
   }
 
-  if (guardrails.hypoglycemia_guard_active === true && finalCalories > 0 && baseEnergy > 0) {
+  // B38-1: insulin resistance keeps the carbohydrate ceiling in a coach
+  // macro edit even though it no longer activates the hypoglycemia guard.
+  if ((guardrails.hypoglycemia_guard_active === true || guardrails.has_insulin_resistance === true) && finalCalories > 0 && baseEnergy > 0) {
     const baseCarbs = Number(
       merged.nutrition_program?.macro_targets?.carbohydrate_g
       || planTargets.carbohydrate_g
@@ -406,7 +408,8 @@ export function mergeAdaptedPlanIntoProgram(currentMasterProgram, adaptationResu
       Math.abs((finalFats ?? 0) - programFats) <= 0.5;
     if (!isZeroDeltaMerge) {
     const targetPayload = { finalCalories, finalProtein, finalCarbs, finalFats };
-    const portionLimit = carbPortionLimit({ diabetic: merged.nutrition_program?.targets?.clinical_guardrails?.hypoglycemia_guard_active === true });
+    const mergedGuardrails = merged.nutrition_program?.targets?.clinical_guardrails || {};
+    const portionLimit = carbPortionLimit({ diabetic: mergedGuardrails.hypoglycemia_guard_active === true || mergedGuardrails.has_insulin_resistance === true });
 
     // Scaling up can take a carbohydrate item back over the plate cap; split it again.
     if (Array.isArray(merged.nutrition_program?.culinary_meals)) {

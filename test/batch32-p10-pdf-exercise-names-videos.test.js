@@ -45,7 +45,10 @@ function week1Exercises() {
 // (not as id, code or alias in src/data/exercises-catalog.json, and not in
 // the admin seed list). They genuinely have no video — the engine must not
 // invent a link for them.
-const NO_VIDEO_CODES = [
+// B39: the former no-video codes are all linked now, so this list is empty
+// and the test below asserts the linked behaviour instead.
+const NO_VIDEO_CODES = [];
+const FORMER_NO_VIDEO_CODES = [
   "BARBELL_BENCH_PRESS",
   "BARBELL_OVERHEAD_PRESS",
   "CHEST_SUPPORTED_ROW",
@@ -81,8 +84,8 @@ test("B32-P10: the MACHINE_CHEST_PRESS doubling from the Batch 27 re-test is gon
 test("B32-P10: every exercise that has a video in the catalog carries its link", () => {
   const exercises = week1Exercises();
   const withVideo = exercises.filter((ex) => ex.video_url);
-  // 14 of the 20 trial exercises have a video in the canonical catalog.
-  assert.equal(withVideo.length, 14, "14 of 20 trial exercises have a catalog video");
+  // B39 linked every plan code: all 20 trial exercises carry a video.
+  assert.equal(withVideo.length, 20, "20 of 20 trial exercises have a catalog video");
   for (const ex of withVideo) {
     assert.equal(
       ex.video_url, resolveExerciseVideoUrl(ex.code),
@@ -94,10 +97,10 @@ test("B32-P10: every exercise that has a video in the catalog carries its link",
 
 test("B32-P10: exercises with no video anywhere carry no invented link", () => {
   const exercises = week1Exercises();
-  for (const code of NO_VIDEO_CODES) {
+  for (const code of FORMER_NO_VIDEO_CODES) {
     const ex = exercises.find((e) => e.code === code);
     assert.ok(ex, `trial plan contains ${code}`);
-    assert.ok(!ex.video_url, `${code} has no video in any catalog — the plan must not invent one`);
-    assert.equal(resolveExerciseVideoUrl(code), "", `${code} resolves to no video URL`);
+    assert.match(ex.video_url, /^https:\/\/www\.youtube\.com\/watch\?v=/, `${code} now carries a catalog video`);
+    assert.equal(resolveExerciseVideoUrl(code), ex.video_url, `${code} resolves to its catalog URL`);
   }
 });

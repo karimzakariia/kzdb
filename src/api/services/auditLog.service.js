@@ -5,7 +5,9 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const auditDir = path.resolve(__dirname, '../../../backups/audit');
+import { BACKUPS_DIR } from '../config/storagePaths.js';
+
+const auditDir = path.resolve(BACKUPS_DIR, 'audit');
 
 // Ensure audit log directory exists
 if (!fs.existsSync(auditDir)) {

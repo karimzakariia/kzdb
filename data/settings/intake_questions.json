@@ -284,7 +284,11 @@
       },
       {
         "value": "diabetes",
-        "label": "سكري / مقاومة أنسولين"
+        "label": "سكري"
+      },
+      {
+        "value": "insulin_resistance",
+        "label": "مقاومة أنسولين"
       },
       {
         "value": "favism_g6pd",

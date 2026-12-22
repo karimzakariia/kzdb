@@ -1,8 +1,10 @@
 import fs from "fs";
 import path from "path";
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
-import { User } from "../models/index.js";
+import sequelize from "../config/database.js";
+import { User, DeviceToken } from "../models/index.js";
 import { recordAuthFailedAttempt, resetAuthAttempts } from "../middlewares/rateLimiter.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { generateCsrfToken } from "../middlewares/csrfProtection.js";
@@ -19,6 +21,31 @@ const generateToken = (userOrId, tokenVersion = 1) => {
   return jwt.sign({ id, token_version: version }, secret, {
     expiresIn: "30d",
   });
+};
+
+// Batch 37 item 1: server-generated temporary password for a coach reset.
+// 16 chars from an unambiguous alphabet (no 0/O, 1/l/I look-alikes), drawn
+// with crypto.randomInt. The plaintext exists only in the reset response
+// (shown to the coach once) — storage is the bcrypt hash in `password`,
+// and it is never written to audit/error logs or browser storage.
+const TEMP_PASSWORD_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+const TEMP_PASSWORD_LENGTH = 16;
+const TEMP_PASSWORD_TTL_MS = 48 * 60 * 60 * 1000;
+const generateTemporaryPassword = () =>
+  Array.from({ length: TEMP_PASSWORD_LENGTH }, () =>
+    TEMP_PASSWORD_ALPHABET[crypto.randomInt(TEMP_PASSWORD_ALPHABET.length)]
+  ).join("");
+
+const isTempPasswordExpired = (user) =>
+  !user.temp_password_expires_at ||
+  new Date(user.temp_password_expires_at).getTime() <= Date.now();
+
+// Same strength rules as changePassword: min 8 chars, common-password blocklist.
+const WEAK_PASSWORDS = ["123456", "12345678", "123456789", "password", "admin", "root", "toor", "12345", "qwerty", "secret"];
+const newPasswordProblem = (candidate) => {
+  if (!candidate || String(candidate).length < 8) return "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف";
+  if (WEAK_PASSWORDS.includes(String(candidate).toLowerCase())) return "كلمة المرور ضعيفة جداً وشائعة، يرجى اختيار كلمة مرور قوية";
+  return null;
 };
 
 // Shared client lookup for the code + phone flows: the code is cleaned the
@@ -100,7 +127,7 @@ export const setClientPassword = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(new_password, 10);
     const nextVersion = (user.token_version || 1) + 1;
-    await user.update({ password: hashedPassword, token_version: nextVersion });
+    await user.update({ password: hashedPassword, token_version: nextVersion, must_change_password: false, temp_password_expires_at: null });
 
     recordAuditEvent({
       event: 'CLIENT_PASSWORD_SET',
@@ -118,16 +145,21 @@ export const setClientPassword = async (req, res) => {
   }
 };
 
-// S4-2: coach/admin reset of a client's password (the recovery path: there is
-// no SMS/email delivery channel, so a forgotten password is reset by the
-// coach, who already issues the client's code). Revokes every session, so a
-// token issued before the reset stops working immediately.
+// Batch 37 item 1: coach/admin reset of a client's password. The server
+// generates a 16-char unambiguous temporary password, returns it to the
+// coach exactly once (no retrieval path exists), stores only its bcrypt
+// hash, and forces the client to replace it within 48 hours before any
+// session opens (loginFast/loginEmail refuse a token, requireAuth refuses
+// flagged accounts). The coach confirms by typing the client code; every
+// session is revoked (token_version) and the client's device notification
+// tokens are wiped, so a stolen device stops receiving notifications.
+// A fresh reset overwrites the hash, killing any earlier temporary.
 export const resetClientPassword = async (req, res) => {
   try {
-    const { user_id, client_code, new_password } = req.body || {};
+    const { user_id, client_code, confirmation_client_code } = req.body || {};
 
-    if (!new_password || (!user_id && !client_code)) {
-      return res.status(400).json({ error: "كلمة المرور الجديدة ومعرّف العميل (user_id أو client_code) مطلوبان معاً" });
+    if (!user_id && !client_code) {
+      return res.status(400).json({ error: "معرّف العميل (user_id أو client_code) مطلوب" });
     }
 
     const user = user_id
@@ -147,32 +179,155 @@ export const resetClientPassword = async (req, res) => {
       });
     }
 
-    // Same strength rules as changePassword: min 8 chars, common-password blocklist.
-    const weakPasswords = ["123456", "12345678", "123456789", "password", "admin", "root", "toor", "12345", "qwerty", "secret"];
-    if (new_password.length < 8) {
-      return res.status(400).json({ error: "يجب ألا تقل كلمة المرور الجديدة عن 8 أحرف" });
-    }
-    if (weakPasswords.includes(new_password.toLowerCase())) {
-      return res.status(400).json({ error: "كلمة المرور ضعيفة جداً وشائعة، يرجى اختيار كلمة مرور قوية" });
+    const normalizeCode = (value) => String(value ?? "").trim().replace(/^#+/, '').replace(/^client[-_]?/i, '');
+    if (!confirmation_client_code || normalizeCode(confirmation_client_code) !== normalizeCode(user.client_code)) {
+      recordAuditEvent({
+        event: 'CLIENT_PASSWORD_RESET_BY_COACH',
+        req,
+        status: 'FAILED',
+        details: { userId: user.id, resetBy: req.user?.id, reason: 'confirmation_mismatch' }
+      });
+      return res.status(400).json({
+        code: "CONFIRMATION_MISMATCH",
+        error: "كود العميل المكتوب للتأكيد غير مطابق. اكتب كود العميل نفسه لإتمام التصفير."
+      });
     }
 
-    const hashedPassword = await bcrypt.hash(new_password, 10);
+    const temporaryPassword = generateTemporaryPassword();
+    const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
     const nextVersion = (user.token_version || 1) + 1;
-    await user.update({ password: hashedPassword, token_version: nextVersion });
+    const expiresAt = new Date(Date.now() + TEMP_PASSWORD_TTL_MS);
+
+    const deviceTokensRemoved = await sequelize.transaction(async (transaction) => {
+      await user.update({
+        password: hashedPassword,
+        token_version: nextVersion,
+        must_change_password: true,
+        temp_password_expires_at: expiresAt
+      }, { transaction });
+      return DeviceToken.destroy({ where: { user_id: user.id }, transaction });
+    });
 
     recordAuditEvent({
       event: 'CLIENT_PASSWORD_RESET_BY_COACH',
       req,
       status: 'SUCCESS',
-      details: { userId: user.id, resetBy: req.user?.id }
+      details: { userId: user.id, resetBy: req.user?.id, deviceTokensRemoved, expiresAt: expiresAt.toISOString() }
     });
 
     return res.status(200).json({
       success: true,
-      message: "تم إعادة تعيين كلمة مرور المتدرب بنجاح، وإلغاء جميع جلساته النشطة. أبلغ المتدرب بكلمة المرور المؤقتة ليغيّرها بعد أول دخول."
+      temporary_password: temporaryPassword,
+      expires_at: expiresAt.toISOString(),
+      client_code: user.client_code,
+      message: "تم تصفير كلمة مرور المتدرب وإلغاء جميع جلساته. كلمة المرور المؤقتة تظهر مرة واحدة فقط وصالحة 48 ساعة، وسيُجبر المتدرب على تغييرها قبل فتح أي جلسة."
     });
   } catch (err) {
     console.error("resetClientPassword error:", err);
+    return res.status(500).json({ error: "Internal server error" });
+  }
+};
+
+// Batch 37 item 1: the ONLY way out of a temporary password. Proved by
+// code + phone + the temporary itself; usable only while the account is
+// flagged must_change_password (this is not an optional change screen).
+// On success the flag and expiry clear, sessions rotate, and the normal
+// session token is issued.
+export const completeTempPasswordChange = async (req, res) => {
+  const ip = req.clientIp || req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
+  try {
+    const { client_code, phone_number, temporary_password, new_password } = req.body || {};
+
+    if (!client_code || !phone_number || !temporary_password || !new_password) {
+      return res.status(400).json({ error: "يرجى إدخال كود المشترك ورقم الهاتف وكلمة المرور المؤقتة وكلمة المرور الجديدة معاً" });
+    }
+
+    const user = await findClientByCodeAndPhone(client_code, phone_number);
+    if (!user) {
+      await recordAuthFailedAttempt(ip, client_code);
+      return res.status(401).json({
+        error: "بيانات الدخول غير صحيحة. يرجى التأكد من كتابة كود المشترك ورقم الهاتف وكلمة المرور بشكل دقيق."
+      });
+    }
+
+    if (user.role === 'ADMIN' || user.role === 'COACH') {
+      await recordAuthFailedAttempt(ip, client_code);
+      return res.status(403).json({
+        error: "حسابات الكوتش والإدارة تسجل الدخول بالبريد الإلكتروني وكلمة المرور فقط."
+      });
+    }
+
+    if (user.subscription_status === 'DEACTIVATED') {
+      return res.status(403).json({
+        error: "تم إغلاق هذا الحساب بناءً على طلبكم المسبق لحذف الحساب. لإعادة التفعيل واستعادة البيانات يرجى التواصل مع الإدارة."
+      });
+    }
+
+    if (!user.must_change_password || !user.password) {
+      return res.status(403).json({
+        code: "PASSWORD_CHANGE_NOT_REQUIRED",
+        error: "هذا الحساب لا يحتاج تغيير كلمة مرور مؤقتة. سجّل الدخول بكلمة مرورك الحالية."
+      });
+    }
+
+    const isTemporaryMatch = await bcrypt.compare(String(temporary_password), user.password);
+    if (!isTemporaryMatch) {
+      await recordAuthFailedAttempt(ip, client_code);
+      recordAuditEvent({
+        event: 'TEMP_PASSWORD_CHANGE_FAILED',
+        req,
+        status: 'FAILED',
+        details: { reason: 'wrong_temporary' },
+        userId: user.id
+      });
+      return res.status(401).json({
+        error: "بيانات الدخول غير صحيحة. يرجى التأكد من كتابة كود المشترك ورقم الهاتف وكلمة المرور بشكل دقيق."
+      });
+    }
+
+    if (isTempPasswordExpired(user)) {
+      recordAuditEvent({
+        event: 'TEMP_PASSWORD_CHANGE_FAILED',
+        req,
+        status: 'FAILED',
+        details: { reason: 'temp_expired' },
+        userId: user.id
+      });
+      return res.status(403).json({
+        code: "TEMP_PASSWORD_EXPIRED",
+        error: "انتهت صلاحية كلمة المرور المؤقتة. اطلب من الكوتش تصفيراً جديداً."
+      });
+    }
+
+    if (String(new_password) === String(temporary_password)) {
+      return res.status(400).json({ error: "كلمة المرور الجديدة يجب أن تكون مختلفة عن كلمة المرور المؤقتة" });
+    }
+    const problem = newPasswordProblem(new_password);
+    if (problem) {
+      return res.status(400).json({ error: problem });
+    }
+
+    const hashedPassword = await bcrypt.hash(String(new_password), 10);
+    const nextVersion = (user.token_version || 1) + 1;
+    await user.update({
+      password: hashedPassword,
+      token_version: nextVersion,
+      must_change_password: false,
+      temp_password_expires_at: null
+    });
+
+    recordAuditEvent({
+      event: 'CLIENT_TEMP_PASSWORD_CHANGED',
+      req,
+      status: 'SUCCESS',
+      details: { userId: user.id }
+    });
+
+    resetAuthAttempts(ip);
+    const token = generateToken(user.id, nextVersion);
+    return res.status(200).json({ success: true, user, token });
+  } catch (err) {
+    console.error("completeTempPasswordChange error:", err);
     return res.status(500).json({ error: "Internal server error" });
   }
 };
@@ -249,6 +404,31 @@ export const loginFast = async (req, res) => {
       });
     }
 
+    // Batch 37 item 1: a correct temporary password proves the client but
+    // opens NO session — the forced change comes first. Checked only after
+    // the bcrypt match, so a wrong password still answers the generic 401
+    // and never reveals the account is in a temporary state.
+    if (user.must_change_password) {
+      resetAuthAttempts(ip);
+      if (isTempPasswordExpired(user)) {
+        recordAuditEvent({
+          event: 'LOGIN_FAILED',
+          req,
+          status: 'FAILED',
+          details: { flow: 'login-fast', reason: 'temp_expired' },
+          userId: user.id
+        });
+        return res.status(403).json({
+          code: "TEMP_PASSWORD_EXPIRED",
+          error: "انتهت صلاحية كلمة المرور المؤقتة. اطلب من الكوتش تصفيراً جديداً."
+        });
+      }
+      return res.status(403).json({
+        code: "MUST_CHANGE_PASSWORD",
+        error: "كلمة المرور مؤقتة. اختر كلمة مرور جديدة أولاً، وبعدها تُفتح جلستك."
+      });
+    }
+
     resetAuthAttempts(ip);
     const token = generateToken(user);
     return res.status(200).json({ user, token });
@@ -297,6 +477,22 @@ export const loginEmail = async (req, res) => {
     if (user.subscription_status === 'DEACTIVATED') {
       return res.status(403).json({ 
         error: "تم إغلاق هذا الحساب بناءً على طلبكم المسبق لحذف الحساب. لإعادة التفعيل واستعادة البيانات يرجى التواصل مع الإدارة." 
+      });
+    }
+
+    // Batch 37 item 1: the email door obeys the same forced change — a
+    // temporary password must not mint a session through any login flow.
+    if (user.must_change_password) {
+      resetAuthAttempts(ip);
+      if (isTempPasswordExpired(user)) {
+        return res.status(403).json({
+          code: "TEMP_PASSWORD_EXPIRED",
+          error: "انتهت صلاحية كلمة المرور المؤقتة. اطلب من الكوتش تصفيراً جديداً."
+        });
+      }
+      return res.status(403).json({
+        code: "MUST_CHANGE_PASSWORD",
+        error: "كلمة المرور مؤقتة. اختر كلمة مرور جديدة أولاً، وبعدها تُفتح جلستك."
       });
     }
 
@@ -489,7 +685,9 @@ export const changePassword = async (req, res) => {
 
     await user.update({
       password: hashedPassword,
-      token_version: nextVersion
+      token_version: nextVersion,
+      must_change_password: false,
+      temp_password_expires_at: null
     });
 
     recordAuditEvent({

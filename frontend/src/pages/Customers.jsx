@@ -1173,6 +1173,29 @@ export default function Customers() {
                               hasPlan: client.plan_summary?.cardioHasPlan,
                             })}
                           </span>
+                          {/* B37-4: the steps-upgrade review flag, stamped at
+                              the new cycle (or raised on the 4-week check-in).
+                              The upgrade itself stays the coach's decision. */}
+                          {client.plan_summary?.cardioStepsReview?.due ? (
+                            <div style={{ marginTop: '3px' }}>
+                              <span
+                                title={client.plan_summary.cardioStepsReview.message_ar || ''}
+                                style={{
+                                  fontSize: '9.5px',
+                                  fontWeight: 800,
+                                  color: '#B54708',
+                                  background: '#FFFAEB',
+                                  border: '1px solid #FEDF89',
+                                  padding: '1px 6px',
+                                  borderRadius: '9999px',
+                                  display: 'inline-block',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                راجع ترقية الكارديو
+                              </span>
+                            </div>
+                          ) : null}
                         </td>
 
                         {/* 7. Subscription Tier & Expiration Badge */}

@@ -6,8 +6,8 @@ import { validatePhotoPayload } from "../middlewares/uploadValidator.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const UPLOADS_DIR = path.resolve(__dirname, "../../../uploads");
-export const PROGRESS_PHOTOS_DIR = path.resolve(UPLOADS_DIR, "progress_photos");
+export { UPLOADS_DIR, PROGRESS_PHOTOS_DIR } from "../config/storagePaths.js";
+import { PROGRESS_PHOTOS_DIR } from "../config/storagePaths.js";
 
 // Ensure base upload directories exist
 if (!fs.existsSync(PROGRESS_PHOTOS_DIR)) {

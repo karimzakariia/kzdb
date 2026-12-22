@@ -234,6 +234,10 @@ export function evaluateMedicalConditions(input) {
   // with both TYPE_1_DIABETES and INSULIN_DEPENDENT_DIABETES, and the
   // loop below used to raise the same flag once per entry.
   let insulinFlagRaised = false;
+  // B37-3: one PCOS / insulin-resistance flag per intake, same reason.
+  let pcosOrIrFlagRaised = false;
+  const hasPcosCondition = input.medical.conditions.some((c) => c.conditionCode === "PCOS");
+  const hasIrCondition = input.medical.conditions.some((c) => c.conditionCode === "INSULIN_RESISTANCE");
   input.medical.conditions.forEach((condition, index) => {
     const sourcePath = `medical.conditions[${index}]`;
     if (CLEARANCE_BEFORE_EXERCISE_CONDITIONS.has(condition.conditionCode)) {
@@ -457,6 +461,45 @@ export function evaluateMedicalConditions(input) {
           "CELIAC_DISEASE_REQUIRES_COACH_REVIEW",
           Scope.GLOBAL,
           "Celiac disease prevents automatic approval until a coach reviews the strict gluten exclusion.",
+        ),
+      );
+    }
+    // B37-3 (Karim, 2026-12-17): PCOS — and insulin resistance on its
+    // own, the same flag — is handled nutritionally by the engine (the
+    // moderate low-carb framework and the 30% carb cap), but it raised no
+    // decision flag, so the plan published like any other and the
+    // handling stayed silent. A COACH-level flag makes the coach see it
+    // while the plan still completes and publishes with the flag: COACH
+    // flags publish without a confirmation click (B23-09), so nothing is
+    // held. The message names the client's own condition.
+    if (
+      (condition.conditionCode === "PCOS" || condition.conditionCode === "INSULIN_RESISTANCE")
+      && !pcosOrIrFlagRaised
+    ) {
+      pcosOrIrFlagRaised = true;
+      const isPcos = hasPcosCondition && !hasIrCondition;
+      const conditionName = hasPcosCondition && hasIrCondition
+        ? "PCOS and insulin resistance"
+        : isPcos
+          ? "PCOS"
+          : "Insulin resistance";
+      result.statusCandidates.push(
+        statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, "PCOS_OR_INSULIN_RESISTANCE_REQUIRES_COACH_REVIEW"),
+      );
+      result.reviewFlags.push(
+        reviewFlag(
+          "PCOS_OR_INSULIN_RESISTANCE_REQUIRES_COACH_REVIEW",
+          Scope.GLOBAL,
+          ReviewLevel.COACH,
+          `${conditionName}: the plan uses the moderate low-carb framework with a 30% carbohydrate cap, and a coach reviews that handling. The plan still completes and publishes with this flag; it is not held.`,
+          `${sourcePath}.conditionCode`,
+        ),
+      );
+      result.reasons.push(
+        reason(
+          "PCOS_OR_INSULIN_RESISTANCE_REQUIRES_COACH_REVIEW",
+          Scope.GLOBAL,
+          `${conditionName} is flagged for coach review; the plan is not held and publishes with the flag.`,
         ),
       );
     }

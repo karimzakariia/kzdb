@@ -105,9 +105,9 @@ test("B23-18: a milk-allergic client gets no dairy on the served plate", () => {
 
 // ---------- B23-21: intake form package ----------
 
-test("B23-21: condition pills are the 16-option list — arthritis and celiac in, renal out", () => {
+test("B23-21: condition pills are the 17-option list — arthritis and celiac in, renal out, insulin resistance split from diabetes (B38-1)", () => {
   const keys = MEDICAL_CONDITION_OPTIONS.map((c) => c.key);
-  assert.equal(keys.length, 16, "16 condition pills");
+  assert.equal(keys.length, 17, "17 condition pills");
   assert.ok(keys.includes("arthritis"), "arthritis pill present");
   assert.ok(keys.includes("celiac"), "celiac pill present");
   assert.ok(!keys.includes("renal"), "renal pill removed — kidney is out of scope as an offered choice");
@@ -155,7 +155,7 @@ test("B23-21: an unlisted condition in the free-text field holds for coach revie
   assert.ok(flagCodes(decision).includes("UNCLASSIFIED_FREE_TEXT"), "unclassified free-text flag present");
 });
 
-test("B23-21: settings JSON medical_conditions is the 16-option deep-form list, OTHER stays, pregnancy question dropped", () => {
+test("B23-21: settings JSON medical_conditions is the 17-option deep-form list, OTHER stays, pregnancy question dropped", () => {
   const q = SETTINGS.find((item) => item.id === "medical_conditions");
   assert.ok(q, "medical_conditions question exists in the settings JSON");
   const values = (q.options || []).map((o) => o.value);

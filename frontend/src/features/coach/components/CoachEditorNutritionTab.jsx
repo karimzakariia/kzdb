@@ -49,6 +49,12 @@ export default function CoachEditorNutritionTab(props) {
   // coach. Null when no PCOS handling applies to this plan.
   const pcosCard = pcosProtocolCard(program);
 
+  // B37-2: the plan's eating window as guidance, from the stored plan
+  // targets the editor mapping now carries. Shown beside the framework
+  // so a window preserved next to a clinical framework is visible.
+  const fastingWindow = program?.nutrition?.targets?.fasting_window || null;
+  const dietFramework = program?.nutrition?.targets?.diet_framework || null;
+
   const _activeSessions = (program?.training?.sessions && program.training.sessions.length > 0)
     ? program.training.sessions
     : (Array.isArray(program?.training?.weeks) && program.training.weeks.length > 0)
@@ -669,11 +675,14 @@ export default function CoachEditorNutritionTab(props) {
                 boxShadow: '0 1px 2px rgba(16, 24, 40, 0.02)'
               }}>
                 <div style={{ fontSize: '12px', fontWeight: 800, color: '#9D174D' }}>
-                  تكيس المبايض (PCOS) — {pcosCard.frameworkNameAr}
+                  {pcosCard.titleAr} — {pcosCard.frameworkNameAr}
                   {pcosCard.carbCapSharePercent != null && (
                     <span style={{ fontWeight: 700, color: '#BE185D' }}> — سقف الكارب {pcosCard.carbCapSharePercent}%</span>
                   )}
                 </div>
+                {pcosCard.capStatusAr && (
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#9D174D', marginTop: '4px', lineHeight: 1.6 }}>{pcosCard.capStatusAr}</div>
+                )}
                 {pcosCard.noteAr && (
                   <div style={{ fontSize: '11.5px', color: '#831843', marginTop: '4px', lineHeight: 1.6 }}>{pcosCard.noteAr}</div>
                 )}
@@ -685,6 +694,27 @@ export default function CoachEditorNutritionTab(props) {
                     تم تخفيف سقف الكارب إلى 40% لأن البروتين والدهون وصلا لسقفهما — معلَّم للمراجعة، مش سكوت.
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* B37-2: eating window guidance from the stored plan */}
+            {fastingWindow?.eating_window_schedule_ar && (
+              <div style={{
+                background: '#F0F9FF',
+                border: '1px solid #BAE6FD',
+                borderRadius: '12px',
+                padding: '10px 14px',
+                boxShadow: '0 1px 2px rgba(16, 24, 40, 0.02)'
+              }}>
+                <div style={{ fontSize: '12px', fontWeight: 800, color: '#075985' }}>
+                  نافذة الأكل{fastingWindow.protocol && fastingWindow.protocol !== 'RAMADAN' ? ` (${String(fastingWindow.protocol).replace('_', '/')})` : ''} — معلومة استرشادية
+                  {dietFramework && dietFramework !== 'INTERMITTENT_FASTING' && (
+                    <span style={{ fontWeight: 700, color: '#B45309' }}> — تركيب الأكل ماشي على إطار الحالة ({dietFramework}) والنافذة توقيت بس</span>
+                  )}
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#0C4A6E', marginTop: '4px', lineHeight: 1.6 }}>
+                  {fastingWindow.eating_window_schedule_ar}
+                </div>
               </div>
             )}
 

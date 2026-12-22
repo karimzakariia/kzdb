@@ -32,6 +32,7 @@ import {
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { notifyCheckinReviewed } from "../services/notification.service.js";
 import { normalizeClientCode } from "../utils/normalizeClientCode.js";
+import { resolveActualAverageDailySteps, resolveCardioStepsReview } from "../services/cardioStepsReview.js";
 export { getActiveClinicalLockout };
 
 // B26-A (P3): a yes/no answer that was never given is null, never
@@ -271,6 +272,18 @@ export async function submitCheckin(req, res) {
     // Optional: the client's own average daily calories this week (feeds the adaptive TDEE).
     const reportedIntake = Number(req.body.average_daily_calories);
     const reportedIntakeKcal = Number.isFinite(reportedIntake) && reportedIntake >= 800 && reportedIntake <= 6000 ? Math.round(reportedIntake) : null;
+    // B37-4: the actual average daily steps this week — OPTIONAL. Absent
+    // stays absent and never breaks the check-in; an answered value is
+    // stored in the existing biofeedback JSON (no new column/migration)
+    // so the coach's steps-upgrade decision rests on real adherence.
+    const actualSteps = resolveActualAverageDailySteps(req.body);
+    if (actualSteps.invalid) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_AVERAGE_DAILY_STEPS",
+        error: "متوسط الخطوات اليومية لازم يكون رقم بين 0 و 100000 خطوة، أو سيبه فاضي لأنه اختياري.",
+      });
+    }
 
     // Prevent duplicate check-in submission for the same trainee and week.
     // B29-P2 (Karim's decision 2026-11-12): a still-unapproved
@@ -414,6 +427,9 @@ export async function submitCheckin(req, res) {
         ...(rawSleep10 != null ? { sleep_10: rawSleep10 } : {}),
         sleep_hours: Number(biofeedback.sleep_hours ?? biofeedback.sleepHours ?? 7),
         stress_level: Number(biofeedback.stress_level ?? biofeedback.stressLevel ?? 2),
+        // B37-4: the optional actual average daily steps, stored only
+        // when answered — absence is never fabricated into a number.
+        ...(actualSteps.value != null ? { average_daily_steps: actualSteps.value } : {}),
       },
       pain_reports: Array.isArray(pain_reports) ? pain_reports : [],
       is_consecutive_plateau: isConsecutivePlateau,
@@ -558,6 +574,26 @@ export async function submitCheckin(req, res) {
     if (mealCountNote) {
       analysisOutput.meal_count_note_ar = mealCountNote;
       analysisOutput.coach_action = `${analysisOutput.coach_action || ""} ${mealCountNote}`.trim();
+    }
+
+    // B37-4: every 4th check-in week, a steps-only client raises the
+    // «راجع ترقية الكارديو» flag for the coach (never weekly, never for
+    // a client with formal sessions, and never an automatic upgrade —
+    // the decision stays the coach's manual one). The actual steps
+    // answer, when given, rides the analysis beside the flag.
+    if (actualSteps.value != null) {
+      analysisOutput.average_daily_steps_actual = actualSteps.value;
+    }
+    const cardioStepsReview = resolveCardioStepsReview({
+      programData,
+      weekNumber: targetWeekNumber,
+    });
+    if (cardioStepsReview) {
+      const stepsNote = actualSteps.value != null
+        ? ` متوسط خطوات العميل الفعلي هذا الأسبوع ${actualSteps.value.toLocaleString("en-US")} خطوة يومياً.`
+        : "";
+      analysisOutput.cardio_steps_review = cardioStepsReview;
+      analysisOutput.coach_action = `${analysisOutput.coach_action || ""} ${cardioStepsReview.message_ar}${stepsNote}`.trim();
     }
 
     // 3. Save Checkin Submission.

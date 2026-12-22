@@ -20,6 +20,7 @@ import { evaluateCardioInterferenceDecoupling, evaluateLegDayCardioConflict, CAR
 import { getPracticalCardioPrescription, CARDIO_TYPES } from '../../../utils/cardioZonesEngine';
 import { API_BASE } from '../../../config/api';
 import CurvedSelect from '../../../components/common/CurvedSelect';
+import { isStepsOnlyCardio, nextWeeklySessions } from '../../../utils/cardioStepsDisplay.js';
 
 export function CoachCardioHabitsTab({
   program,
@@ -46,6 +47,13 @@ export function CoachCardioHabitsTab({
 
   const modality = String(program?.cardio?.modality || '');
   const zone = String(program?.cardio?.target_heart_rate_zone || '');
+  // B37-4: a steps-only client has no formal sessions and no prescribed
+  // modality. The tab says so with the decision reason, the counter
+  // accepts zero, and adding a session is the coach's manual upgrade.
+  const stepsOnly = isStepsOnlyCardio(program?.cardio);
+  const stepsReview = program?.cardio?.cardio_steps_review?.due === true
+    ? program.cardio.cardio_steps_review
+    : (program?.cardio_steps_review?.due === true ? program.cardio_steps_review : null);
   const isHiitCardio = /hiit|sprint|كثافة عالية/i.test(modality) || /hiit|zone 4/i.test(zone);
 
   const rawClientAge = program?.client?.age ?? program?.client_profile?.age ?? null;
@@ -200,6 +208,7 @@ export function CoachCardioHabitsTab({
             </div>
           </div>
 
+          {!stepsOnly && (
           <button
             type="button"
             onClick={() => setCardioSwapModal(true)}
@@ -233,6 +242,7 @@ export function CoachCardioHabitsTab({
             <ArrowRightLeft size={13} />
             <span>تبديل الجهاز / النمط</span>
           </button>
+          )}
         </div>
 
         <div style={{
@@ -257,13 +267,44 @@ export function CoachCardioHabitsTab({
                 color: '#101828',
                 boxShadow: '0 1px 2px rgba(16, 24, 40, 0.03)'
               }}>
-                {program.cardio?.modality || 'مشي على سير مائل (Incline Treadmill)'}
+                {stepsOnly
+                  ? 'خطوات فقط — لا جلسات رسمية'
+                  : (program.cardio?.modality || 'اختر وسيلة الكارديو من تبديل الجهاز / النمط')}
               </span>
             </div>
             <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>
-              بروتوكول هوائي محسوب للهدف الاستشفائي والدهون
+              {stepsOnly
+                ? 'الترقية لجلسات رسمية قرار يدوي للكوتش دايماً'
+                : 'بروتوكول هوائي محسوب للهدف الاستشفائي والدهون'}
             </span>
           </div>
+
+          {stepsOnly && (
+            <div style={{
+              background: '#FFFAEB',
+              border: '1px solid #FEDF89',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px'
+            }}>
+              <strong style={{ fontSize: '12.5px', color: '#B54708', fontWeight: 800 }}>
+                خطوات فقط — لا جلسات رسمية
+              </strong>
+              <span style={{ fontSize: '11.5px', color: '#7A2E0E', lineHeight: 1.6 }}>
+                {program.cardio?.strategy_reason_ar || 'سبب القرار: الخطة الحالية خطوات يومية من غير جلسات رسمية، والترقية لجلسات قرار يدوي للكوتش دايماً.'}
+              </span>
+              <span style={{ fontSize: '11.5px', color: '#7A2E0E', lineHeight: 1.6 }}>
+                لو قررت الترقية، زوّد عداد الجلسات أسبوعياً من هنا واحفظ — الجلسات اليدوية هتتحدث في الخطة الرسمية وملخص قائمة العملاء.
+              </span>
+              {stepsReview && (
+                <strong style={{ fontSize: '12px', color: '#B54708', fontWeight: 800 }}>
+                  راجع ترقية الكارديو — {stepsReview.message_ar || 'العميل على خطوات فقط، والترقية قرارك اليدوي.'}
+                </strong>
+              )}
+            </div>
+          )}
 
           {/* Cardio Volume Controls */}
           <div style={{
@@ -289,7 +330,7 @@ export function CoachCardioHabitsTab({
               }}>
                 <button
                   type="button"
-                  onClick={() => handleUpdateCardioParam('weekly_sessions', Math.max(1, (Number(program.cardio?.weekly_sessions) || 0) - 1))}
+                  onClick={() => handleUpdateCardioParam('weekly_sessions', nextWeeklySessions(program.cardio?.weekly_sessions, -1))}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -309,11 +350,11 @@ export function CoachCardioHabitsTab({
                   <Minus size={13} strokeWidth={2.5} />
                 </button>
                 <span style={{ flex: 1, textAlign: 'center', fontSize: '12.5px', fontWeight: 800, color: '#101828' }} dir="rtl">
-                  {program.cardio?.weekly_sessions || '—'} جلسات
+                  {Number.isFinite(Number(program.cardio?.weekly_sessions)) ? Number(program.cardio.weekly_sessions) : '—'} جلسات
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleUpdateCardioParam('weekly_sessions', (Number(program.cardio?.weekly_sessions) || 0) + 1)}
+                  onClick={() => handleUpdateCardioParam('weekly_sessions', nextWeeklySessions(program.cardio?.weekly_sessions, 1))}
                   style={{
                     width: '26px',
                     height: '26px',
@@ -335,6 +376,10 @@ export function CoachCardioHabitsTab({
               </div>
             </div>
 
+            {/* B37-4: duration/zone are session controls — hidden while
+                the client is steps-only, back the moment the coach adds
+                a manual session with the counter above. */}
+            {!stepsOnly && (<>
             {/* Control 2: Duration Stepper */}
             <div>
               <label style={{ fontSize: '11px', color: '#475467', display: 'block', marginBottom: '4px', fontWeight: 700 }}>مدة الجلسة (دقيقة)</label>
@@ -423,9 +468,12 @@ export function CoachCardioHabitsTab({
                 <option value="Zone 4 / HIIT">Zone 4 / HIIT (كثافة عالية)</option>
               </CurvedSelect>
             </div>
+            </>)}
           </div>
 
-          {/* Practical Talk-Test & AMPK-mTOR Decoupling */}
+          {/* Practical Talk-Test & AMPK-mTOR Decoupling — session protocol
+              cards, hidden for a steps-only client (B37-4). */}
+          {!stepsOnly && (<>
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
@@ -534,6 +582,7 @@ export function CoachCardioHabitsTab({
               <span>{legDayAudit.guidance_ar}</span>
             </div>
           )}
+          </>)}
         </div>
       </div>
 

@@ -24,6 +24,7 @@ import { diffPlanDrivingIntakeFields, buildCorrectionFlags } from "../../intake-
 import { applyDeloadToSession, READINESS_GUIDANCE_AR } from "../../../src/training-engine-v2/progression/index.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS, resolveSubscriptionState, subscriptionNeedsAttention, startCycleOnPublish } from "../services/trainingCycleService.js";
 import { buildNextCycle, resolvePainFlaggedExercises, evaluateAutoPublish } from "../services/nextCycleService.js";
+import { syncCoachCardioSessionsIntoProgram } from "../services/cardioStepsReview.js";
 import { isSwapFoodSafe, resolveSwapContext, PLAN_FOOD_TO_REGISTRY } from "../services/liveFoodSwapSafety.js";
 import { canonicalMacros } from "../../../src/nutrition-food-catalog/canonical-food-table.js";
 import { assessServiceScope, outsideScopeResponse } from "../services/serviceScope.js";
@@ -312,6 +313,26 @@ export const generateProgram = async (req, res) => {
  * if the two wirings ever drift, the batch9 preview test (preview
  * client_view deep-equals the reader's) catches it.
  */
+// B37-2: the eating window the client app shows as guidance, read from
+// the stored plan itself (targets.fasting_window) — never rebuilt from
+// the intake form, so what the client sees is what the plan carries,
+// including a window preserved beside a clinical framework. A plan
+// with no window serves null; nothing is invented.
+export function readPlanEatingWindow(programData) {
+  const win = programData?.nutrition_program?.targets?.fasting_window
+    || programData?.nutrition_program?.fasting_window
+    || null;
+  if (!win || typeof win !== "object") return null;
+  return {
+    protocol: win.protocol || null,
+    framework_name_ar: win.framework_name_ar || null,
+    fasting_hours: win.fasting_hours ?? null,
+    eating_window_hours: win.eating_window_hours ?? null,
+    eating_window_schedule_ar: win.eating_window_schedule_ar || null,
+    rules_ar: win.rules_ar || null,
+  };
+}
+
 function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram, now }) {
   const answers = intakePayload || {};
 
@@ -501,6 +522,9 @@ function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram,
     meals,
     cardio,
     training_session,
+    // B37-2: the plan's eating window, guidance for the client app
+    // (reader analog below; the two client_views must not drift).
+    eating_window: readPlanEatingWindow(masterProgram),
     readiness_guidance_ar: READINESS_GUIDANCE_AR,
   };
 
@@ -1777,7 +1801,9 @@ export async function resolveClientPrimaryGoal(userId) {
 
 /**
  * Food-relevant clinical constraints from the client's latest intake, for the client app's swap engine
- * (isFoodClinicallySafe): favism/G6PD, gout, celiac, lactose, diabetes, IBS/GI, bariatric surgery and the
+ * (isFoodClinicallySafe): favism/G6PD, gout, celiac, lactose, diabetes, insulin resistance
+ * (its own flag since the B38-1 pill split — the high-GI exclusion is shared, the diabetic
+ * label is not), IBS/GI, bariatric surgery and the
  * strict allergy list. Null when no intake is available.
  */
 export function deriveClinicalConstraints(answers) {
@@ -1795,6 +1821,7 @@ export function deriveClinicalConstraints(answers) {
     is_celiac: allergies.includes("gluten_celiac"),
     is_lactose_intolerant: allergies.includes("dairy_lactose"),
     is_diabetic: selected.has("diabetes") || med.diabetes?.uses_insulin === true,
+    is_insulin_resistant: selected.has("insulin_resistance"),
     is_ibs: selected.has("gi_tract"),
     is_bariatric: selected.has("bariatric_surgery") || med.bariatric?.is_operated === true,
     has_dumping_syndrome: med.bariatric?.dumping_syndrome === true,
@@ -2622,6 +2649,8 @@ export const getActiveProgramByUserId = async (req, res) => {
       meals,
       cardio,
       training_session,
+      // B37-2: the stored plan's eating window as client guidance.
+      eating_window: readPlanEatingWindow(program.program_data),
       // نص الجاهزية يأتي من المحرك حتى لا يُكتب مرة ثانية داخل التطبيق
       readiness_guidance_ar: READINESS_GUIDANCE_AR,
     };
@@ -3559,6 +3588,17 @@ export const updateCustomProgram = async (req, res) => {
           coach_override_at: new Date().toISOString(),
         };
       }
+    }
+
+    // B37-4: the coach's manual cardio session count from the editor
+    // (flat cardio.weekly_sessions, zero included) syncs into the
+    // official plan — prescription, weekly schedule and strategy — so
+    // the client app and the client-list summary agree with the editor.
+    // An untouched count leaves the engine's own schedule alone, and the
+    // step target is never touched. This is the ONLY upgrade path from
+    // steps-only to formal sessions: the coach's manual decision.
+    if (program_data && typeof program_data === "object") {
+      syncCoachCardioSessionsIntoProgram(program_data);
     }
 
     // P0-A6: snapshot the stored targets before any overwrite, for the

@@ -9,8 +9,8 @@ import { RateLimitLog } from "../models/index.js";
  * the shared cleanup never applies one limiter's window to another's record.
  *
  * Single-instance assumption (documented, not assumed silently): the
- * production deployment runs ONE process (ecosystem.config.cjs:
- * `instances: 1` under PM2), so this in-memory store is effective. If the
+ * production deployment runs ONE process (Hostinger lsnode, single
+ * instance), so this in-memory store is effective. If the
  * deployment ever scales past one process, move enforcement to shared
  * storage (DB/Redis) — per-process counters would multiply the allowance.
  */
@@ -126,6 +126,25 @@ export const authRateLimiter = createRateLimiter({
   keyPrefix: "auth",
   countAllRequests: false,
   message: (remainingMins) => `تم تجاوز الحد الأقصى لمحاولات تسجيل الدخول (5 محاولات). يرجى الانتظار لمدة ${remainingMins} دقيقة قبل المحاولة مجدداً.`
+});
+
+// 1a. Client Password Reset Rate Limiter (Batch 37 item 1).
+// The reset route used to run authRateLimiter, which is failures-only and
+// only counts when a handler explicitly records a failure — the reset
+// handler never did, so the limiter counted nothing and a stolen coach
+// session could reset every client back to back. This limiter counts
+// EVERY reset request, keyed on the authenticated coach (requireAuth and
+// requireAdmin run before it), capped at 10 resets per hour per coach.
+export const resetPasswordRateLimiter = createRateLimiter({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  maxAttempts: 10,
+  keyPrefix: "reset-client-password",
+  countAllRequests: true,
+  keyGenerator: (req, ip) => {
+    const userId = req.user?.id;
+    return userId ? `user_${userId}` : `ip_${ip}`;
+  },
+  message: (remainingMins) => `تم تجاوز الحد الأقصى لتصفير كلمات مرور العملاء (10 مرات خلال ساعة). يرجى الانتظار لمدة ${remainingMins} دقيقة قبل المحاولة مجدداً.`
 });
 
 // 1b. CSRF Token Issuance Rate Limiter (B23-25, Q5).

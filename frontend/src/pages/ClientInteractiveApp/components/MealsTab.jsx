@@ -13,6 +13,7 @@ export default function MealsTab({
   targetMacros,
   meals,
   fastingContext = null,
+  eatingWindow = null,
   handleToggleMealCompleted,
   setActivePrepItem,
   setActiveSwapItem,
@@ -170,6 +171,23 @@ export default function MealsTab({
       </div>
 
 
+
+      {/* B37-2: the plan's eating window, clear guidance for the client.
+          It comes from the stored plan (client_view.eating_window), so a
+          window preserved beside a clinical framework still shows. */}
+      {eatingWindow?.eating_window_schedule_ar && (
+        <div style={{ background: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: '14px', padding: '12px 14px' }}>
+          <strong style={{ display: 'block', fontSize: '0.84rem', color: '#075985', fontWeight: 800, marginBottom: '4px' }}>
+            نافذة الأكل{eatingWindow.protocol && eatingWindow.protocol !== 'RAMADAN' ? ` (${String(eatingWindow.protocol).replace('_', '/')})` : ''}
+          </strong>
+          <span style={{ fontSize: '0.74rem', color: '#0C4A6E', lineHeight: 1.7, display: 'block' }}>
+            {eatingWindow.eating_window_schedule_ar}
+          </span>
+          <span style={{ fontSize: '0.7rem', color: '#0369A1', lineHeight: 1.7, display: 'block', marginTop: '2px' }}>
+            دي معلومة توقيت لتنظيم مواعيد وجباتك جوّه النافذة، ولو يومك اتلخبط كلم الكوتش.
+          </span>
+        </div>
+      )}
 
       {/* Religious fasting banner (Ramadan or a Coptic fast) */}
       {fastingContext?.active && (

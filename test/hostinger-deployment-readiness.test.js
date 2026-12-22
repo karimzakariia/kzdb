@@ -28,10 +28,10 @@ test('Hostinger VPS Deployment Readiness Suite', async (suite) => {
     assert.strictEqual(distCheck.passed, true);
   });
 
-  await suite.test('3. Verifies PM2 ecosystem and Nginx reverse proxy configurations', () => {
+  await suite.test('3. Verifies Hostinger runtime (no PM2) and Nginx reverse proxy configurations', () => {
     const audit = auditDeploymentReadiness();
 
-    const pm2Check = audit.checks.find(c => c.id === 'PM2_CONFIG');
+    const pm2Check = audit.checks.find(c => c.id === 'HOSTINGER_RUNTIME');
     assert.strictEqual(pm2Check.passed, true);
 
     const nginxCheck = audit.checks.find(c => c.id === 'NGINX_CONFIG');

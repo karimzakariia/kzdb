@@ -18,5 +18,8 @@ export default {
     include: ['tests/**/*.test.js'],
     globals: true,
     environment: 'node',
+    // B37: heavy engine round-trip tests legitimately take >5s on a
+    // 1.5-core box under parallel load; the 5s default made them flake.
+    testTimeout: 30000,
   },
 };

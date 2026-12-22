@@ -2,7 +2,7 @@
  * Hostinger VPS Deployment Readiness Engine
  * Systematically audits the production readiness of Z Coaching Platform for Hostinger VPS.
  * Verifies runtime compatibility, static frontend build, server bootstrap,
- * database migration files, PM2 process management, and Nginx reverse proxy configs.
+ * database migration files, Hostinger runtime (lsnode + Git auto-deploy), and Nginx reverse proxy configs.
  * Zero Emojis enforced.
  */
 
@@ -56,7 +56,7 @@ export function auditDeploymentReadiness(options = {}) {
     passed: hasStartScript,
     severity: hasStartScript ? 'INFO' : 'CRITICAL',
     message: hasStartScript 
-      ? 'أمر التشغيل المباشر معرف وجاهز لـ PM2'
+      ? 'أمر التشغيل المباشر معرف وجاهز لأداة تشغيل Hostinger'
       : 'أمر npm start غير موجود في package.json'
   });
 
@@ -118,19 +118,20 @@ export function auditDeploymentReadiness(options = {}) {
       : 'ملف src/api/server.js غير موجود'
   });
 
-  // 5. PM2 Ecosystem Configuration
+  // 5. Hostinger runtime: lsnode + Git auto-deploy (B39 removed the
+  // stale PM2 ecosystem file; production never ran under PM2).
   const ecosystemPath = path.resolve(rootDir, 'ecosystem.config.cjs');
-  const hasEcosystem = fs.existsSync(ecosystemPath);
+  const hasStaleEcosystem = fs.existsSync(ecosystemPath);
   checks.push({
-    id: 'PM2_CONFIG',
-    title: 'ملف إدارة العمليات الإنتاجية (PM2 Ecosystem)',
-    expected: 'ecosystem.config.cjs',
-    actual: hasEcosystem ? 'مكتمل' : 'مفقود',
-    passed: hasEcosystem,
-    severity: hasEcosystem ? 'INFO' : 'HIGH',
-    message: hasEcosystem 
-      ? 'ملف إدارة العمليات التلقائية وإعادة التشغيل (PM2) مهيأ بالكامل'
-      : 'ملف ecosystem.config.cjs غير موجود'
+    id: 'HOSTINGER_RUNTIME',
+    title: 'تشغيل Hostinger الفعلي (lsnode + نشر تلقائي من GitHub)',
+    expected: 'npm start + no ecosystem.config.cjs',
+    actual: hasStaleEcosystem ? 'ملف PM2 قديم موجود' : 'من غير ملف PM2',
+    passed: hasStartScript && !hasStaleEcosystem,
+    severity: hasStartScript && !hasStaleEcosystem ? 'INFO' : 'HIGH',
+    message: hasStaleEcosystem
+      ? 'ملف ecosystem.config.cjs القديم لسه موجود ويتعارض مع تشغيل Hostinger الفعلي'
+      : 'التشغيل بأداة Hostinger والنشر التلقائي من GitHub، من غير PM2'
   });
 
   // 6. Nginx Reverse Proxy Configuration
@@ -213,7 +214,7 @@ export function formatDeploymentReadinessReport(audit) {
     lines.push('1. نسخ ملفات المشروع عبر Git أو rsync.');
     lines.push('2. تشغيل: npm install --production');
     lines.push('3. تشغيل: npm run db:sync');
-    lines.push('4. تشغيل الخادم عبر PM2: pm2 start ecosystem.config.cjs');
+    lines.push('4. النشر التلقائي من GitHub على Hostinger (lsnode يشغّل npm start).');
     lines.push('5. تفعيل ملف Nginx: sudo cp deploy/nginx/z-coaching.conf /etc/nginx/sites-available/');
     lines.push('6. ربط وإعادة تحميل Nginx: sudo systemctl reload nginx');
   } else {
