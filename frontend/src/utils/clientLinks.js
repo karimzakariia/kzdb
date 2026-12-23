@@ -33,3 +33,19 @@ export function buildClientLinks(clientCode, origin) {
     renewal_url: `${base}${withCode(CLIENT_ROUTES.renewal, clientCode)}`,
   };
 }
+
+/**
+ * Round 2, item 5: the intake form takes its identity from the URL
+ * only, so the signed-in client's own link carries their code+phone
+ * explicitly instead of the form adopting stored browser keys.
+ */
+export function buildIntakeFormPath(clientData) {
+  const code = String(clientData?.code || '').replace(/^#+/, '').trim();
+  if (!code) return CLIENT_ROUTES.intakeForm;
+  const phone = typeof sessionStorage !== 'undefined'
+    ? String(sessionStorage.getItem('z_client_phone') || localStorage.getItem('kz_client_phone') || '').trim()
+    : '';
+  const params = new URLSearchParams({ code });
+  if (phone) params.set('phone', phone);
+  return `${CLIENT_ROUTES.intakeForm}?${params.toString()}`;
+}

@@ -17,7 +17,7 @@ import {
   ClientBottomNav
 } from './ClientInteractiveApp/components';
 import { useClientInteractiveData } from './ClientInteractiveApp/hooks/useClientInteractiveData';
-
+import { buildIntakeFormPath } from '../utils/clientLinks';
 function PendingPlanNotice({ badge, badgeBg, badgeColor, title, desc, onNavigate }) {
   return (
     <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '32px 20px', textAlign: 'center', border: '1px solid #E2E8F0', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)', margin: '12px 0' }}>
@@ -183,7 +183,7 @@ export default function ClientInteractiveApp() {
                 badgeColor="#0284C7"
                 title="جاري إعداد جدول الوجبات والماكروز"
                 desc="يقوم الكوتش بمراجعة احتياجك الأيضي وتصميم توزيع الوجبات والبدائل الذكية. ستظهر وجباتك اليومية كاملة فور اعتماد الخطة ونشرها."
-                onNavigate={() => _navigate('/intake/form')}
+                onNavigate={() => _navigate(buildIntakeFormPath(clientData))}
               />
             )
           )}
@@ -225,7 +225,7 @@ export default function ClientInteractiveApp() {
                 badgeColor="#16A34A"
                 title="جاري تصميم البرنامج التدريبي الإكلينيكي"
                 desc="يتم الآن بناء الميزوسيكل التدريبي وتحديد المجموعات والأوزان المستهدفة ومحاذير الإصابات. ستظهر الجداول والتمارين فور اعتماد الخطة."
-                onNavigate={() => _navigate('/intake/form')}
+                onNavigate={() => _navigate(buildIntakeFormPath(clientData))}
               />
             )
           )}
@@ -247,7 +247,7 @@ export default function ClientInteractiveApp() {
                 badgeColor="#D97706"
                 title="جاري اعتماد المكملات والإرشادات"
                 desc="يقوم الكوتش بمراجعة المكملات المقترحة والإرشادات. ستظهر المكملات كاملة فور اعتماد الخطة ونشرها."
-                onNavigate={() => _navigate('/intake/form')}
+                onNavigate={() => _navigate(buildIntakeFormPath(clientData))}
               />
             )
           )}
@@ -271,7 +271,7 @@ export default function ClientInteractiveApp() {
                 badgeColor="#7C3AED"
                 title="جاري اعتماد ملف الخطة"
                 desc="يقوم الكوتش بمراجعة ملف الخطة قبل نشرها. ستظهر تفاصيل الخطة كاملة فور اعتمادها."
-                onNavigate={() => _navigate('/intake/form')}
+                onNavigate={() => _navigate(buildIntakeFormPath(clientData))}
               />
             )
           )}

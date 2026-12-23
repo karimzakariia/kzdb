@@ -35,7 +35,7 @@ import { recordAuditEvent } from "../services/auditLog.service.js";
 import { evaluateCulinaryPreflight, evaluateCulinaryMeal } from "../../../src/nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { evaluateHiitSave, isBetaBlockerMedication, isHiitCardio } from "../utils/hiitSaveGuard.js";
 import { buildSessionMobilityProtocol } from "../../../src/mobility-warmup-engine-v2/index.js";
-import { buildAllergenContext } from "../../../src/nutrition-meal-context-v2/build-culinary-meals.js";
+import { buildAllergenContext, retitleMealsToServedProtein } from "../../../src/nutrition-meal-context-v2/build-culinary-meals.js";
 import { annotateServedMeals, plateAllergyViolations, ALLERGY_FLAG_LABELS_AR } from "../../../src/nutrition-plate-flags/derive-plate-flags.js";
 import { annotateServedMealsLogistics } from "../../../src/nutrition-plate-flags/derive-plate-logistics.js";
 
@@ -228,7 +228,7 @@ export const generateProgram = async (req, res) => {
       programDataToSave = { ...masterProgram, correction_flags: correctionFlags };
       savedProgram = await createProgramRow(req.user.id, programDataToSave, "DRAFT");
     } else if (existingProgram?.status === "DRAFT") {
-      existingProgram.program_data = masterProgram;
+      existingProgram.program_data = reconcilePlanConsistencyOnSave(masterProgram);
       existingProgram.status = "DRAFT";
       if (typeof existingProgram.changed === "function") existingProgram.changed("program_data", true);
       await existingProgram.save();
@@ -844,12 +844,12 @@ export const generateAndSaveProgram = async (req, res) => {
       programDataToSave = { ...masterProgram, correction_flags: correctionFlags };
       program = await createProgramRow(user.id, programDataToSave, "DRAFT");
     } else if (program && program.status === "DRAFT") {
-      program.program_data = masterProgram;
+      program.program_data = reconcilePlanConsistencyOnSave(masterProgram);
       program.status = "DRAFT";
       if (typeof program.changed === "function") program.changed("program_data", true);
       await program.save();
     } else if (program) {
-      program.program_data = masterProgram;
+      program.program_data = reconcilePlanConsistencyOnSave(masterProgram);
       if (requiresMedicalReview || culinaryReviewRequired || finalPreflightReviewRequired || zonesHeldForReview) {
         program.status = "DRAFT";
       }
@@ -1968,6 +1968,9 @@ export async function archiveSupersededActivePrograms(userId, keepProgramId) {
  * (status flip + save) is not a create, so it keeps its own archive call.
  */
 export async function createProgramRow(userId, programData, status) {
+  // Round 2, item 6: every newly created row (generation, regeneration,
+  // next cycle) carries a self-consistent plate and note.
+  programData = reconcilePlanConsistencyOnSave(programData);
   // B8-1 (#16 backend variant): a new cycle must not restart its version at
   // 1. The version is monotonically increasing per client across ALL of
   // their rows (DRAFT, ACTIVE, ARCHIVED), so a version is never reused for
@@ -3143,6 +3146,115 @@ export function preserveCulinaryMealsOnSave(programData, previousData) {
  * or weeks (genuinely legacy) is left alone: there the flat view is
  * what every reader serves, so edits already persist.
  */
+/**
+ * Round 2, item 6: a stored plan must not keep contradicting itself.
+ * Generation was fixed in round 1 (titles name the served protein, the
+ * low-carb note states the meals' actual carbohydrate), but client
+ * 1018's already-stored plan still showed a chicken dinner title over
+ * fish and a 205 g note over 177 g of meals. Every save — editor edit,
+ * regeneration, master-object save — runs this reconcile on the final
+ * plate, so the old plan is repaired the first time it is saved again:
+ * culinary and flat meal titles are re-derived when they name a
+ * protein the meal does not serve, and every targeted_low_carb note
+ * is rewritten to the meals' actual carbohydrate total. A plan that
+ * is already consistent is left byte-for-byte alone.
+ */
+export function reconcilePlanConsistencyOnSave(programData) {
+  if (!programData || typeof programData !== "object") return programData;
+  // Engine output is frozen in places, so touched containers are
+  // cloned, never assigned into; callers use the returned object.
+  let out = programData;
+
+  const culinaryMeals = out.nutrition_program?.culinary_meals;
+  if (Array.isArray(culinaryMeals) && culinaryMeals.length > 0) {
+    const retitled = retitleMealsToServedProtein(culinaryMeals);
+    if (retitled.some((meal, idx) => meal !== culinaryMeals[idx])) {
+      out = { ...out, nutrition_program: { ...out.nutrition_program, culinary_meals: retitled } };
+    }
+  }
+  const flatMeals = out.nutrition?.meals;
+  if (Array.isArray(flatMeals) && flatMeals.length > 0) {
+    const retitled = retitleMealsToServedProtein(flatMeals.map((meal, idx) => ({
+      meal_number: meal?.meal_number || idx + 1,
+      meal_name_ar: meal?.meal_name_ar || "",
+      recipe_title_ar: typeof meal?.name === "string" ? meal.name : "",
+      items: (meal?.items || []).map((item) => ({
+        food_code: item?.food_code || item?.code || "",
+        name_ar: item?.name_ar || item?.name || "",
+      })),
+    })));
+    if (retitled.some((meal, idx) => meal.recipe_title_ar !== flatMeals[idx]?.name)) {
+      out = {
+        ...out,
+        nutrition: {
+          ...out.nutrition,
+          meals: flatMeals.map((meal, idx) => (
+            retitled[idx]?.recipe_title_ar && retitled[idx].recipe_title_ar !== meal?.name
+              ? { ...meal, name: retitled[idx].recipe_title_ar }
+              : meal
+          )),
+        },
+      };
+    }
+  }
+
+  const carbOf = (item) => Number(item?.carb_g ?? item?.c) || 0;
+  const servedMeals = (Array.isArray(out.nutrition_program?.culinary_meals)
+    && out.nutrition_program.culinary_meals.length > 0)
+    ? out.nutrition_program.culinary_meals
+    : (Array.isArray(out.nutrition?.meals) ? out.nutrition.meals : []);
+  if (servedMeals.length === 0) return out;
+  const servedCarbG = Math.round(servedMeals.reduce(
+    (total, meal) => total + (meal?.items || []).reduce((sum, item) => sum + carbOf(item), 0),
+    0,
+  ));
+  const note = `${servedCarbG} جم كاربوهيدرات يومياً من مصادر بطيئة الامتصاص، والجزء الأكبر منها في الوجبة قبل التمرين وبعده.`;
+  const seen = new Set();
+  const walk = (node) => {
+    if (!node || typeof node !== "object" || seen.has(node)) return node;
+    seen.add(node);
+    let next = node;
+    if (node.targeted_low_carb && typeof node.targeted_low_carb === "object"
+      && typeof node.targeted_low_carb.carb_timing_ar === "string"
+      && node.targeted_low_carb.carb_timing_ar !== note) {
+      next = { ...next, targeted_low_carb: { ...node.targeted_low_carb, carb_timing_ar: note } };
+    }
+    for (const [key, value] of Object.entries(node)) {
+      const walked = walk(value);
+      if (walked !== value) {
+        if (next === node) next = Array.isArray(node) ? [...node] : { ...node };
+        next[key] = walked;
+      }
+    }
+    return next;
+  };
+  return walk(out);
+}
+
+/**
+ * Pre-launch item 1: the coach's gram and set edits must survive a
+ * refresh. The editor loads its meals from
+ * nutrition_program.culinary_meals and its training from
+ * training_program.weeks — the canonical v2 objects, which ride through
+ * the editor untouched — but the edit handlers write only the flat
+ * editor views (nutrition.meals / training.weeks). Storing both copies
+ * as-is meant the reload re-derived the editor from the stale canonical
+ * objects and every gram/set edit vanished behind a success message.
+ * Cardio and steps never had this bug: they already sync into their
+ * canonical objects on save (syncCoachCardioSessionsIntoProgram here,
+ * mirrorEditedStepsIntoProgram in the editor). This is the same sync
+ * for meals and training, run on editor saves only — a save carrying
+ * master_program (the macro calculator posting the stored master
+ * object) never rewrites the plate from its possibly stale flat copy.
+ *
+ * The editor view is the composition truth (items/meals/exercises the
+ * coach deleted stay deleted, added ones appear); canonical metadata
+ * the editor never shows (allergy flags, logistics, muscle groups,
+ * rest days) is preserved by merging each edited row into its canonical
+ * twin, matched by food/exercise code. A plan with no canonical plate
+ * or weeks (genuinely legacy) is left alone: there the flat view is
+ * what every reader serves, so edits already persist.
+ */
 export function syncCoachEditorEditsIntoProgram(programData) {
   if (!programData || typeof programData !== "object") return programData;
   syncEditorMealsIntoCulinaryMeals(programData);
@@ -3876,6 +3988,9 @@ export const updateCustomProgram = async (req, res) => {
       if (!master_program && program_data && typeof program_data === "object") {
         syncCoachEditorEditsIntoProgram(program_data);
       }
+      if (program_data && typeof program_data === "object") {
+        program_data = reconcilePlanConsistencyOnSave(program_data);
+      }
       // Gap #7: the create goes through the shared save helper, so a
       // published first draft archives any ACTIVE program beside it.
       program = await createProgramRow(
@@ -3910,6 +4025,9 @@ export const updateCustomProgram = async (req, res) => {
         // is never rewritten from its possibly stale flat copy.
         if (!master_program && typeof program_data === "object") {
           syncCoachEditorEditsIntoProgram(program_data);
+        }
+        if (typeof program_data === "object") {
+          program_data = reconcilePlanConsistencyOnSave(program_data);
         }
         syncProgramDataNutritionTargets(program_data, program.program_data, Boolean(master_program && !rawProgramData));
         program.program_data = program_data;

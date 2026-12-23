@@ -9,6 +9,7 @@ import CurvedSelect from '../components/common/CurvedSelect';
 import { HEALTH_DATA_CONSENT_TEXT_AR, hasHealthDataConsent, buildHealthDataConsent } from '../config/healthDataConsent';
 import { MEDICAL_CONDITION_OPTIONS, DIETARY_PREFERENCE_OPTIONS } from './FullIntakeForm.constants.js';
 import { EMPTY_MASTER_INTAKE, stripLegacyTemplateDefaults } from './FullIntakeForm.template.js';
+import { resolveIntakeIdentity } from '../utils/intakeIdentity.js';
 
 // B26-A (P3): the form opens on EMPTY_MASTER_INTAKE — see FullIntakeForm.template.js.
 // The old template pre-filled answers the client never chose; it is gone, not moved.
@@ -89,44 +90,30 @@ export default function FullIntakeForm() {
   // The client identity this form is bound to ('' = blank public form).
   const [identity, setIdentity] = useState({ code: '', phone: '' });
 
-  // Read URL query params (?code=...&phone=...)
+  // Round 2, item 5: identity comes from the URL only
+  // (?code=...&phone=...). No code in the link = a clean blank form:
+  // never a previous client's (or the coach's) stored identity, and
+  // never their saved draft. The draft below is fetched only for the
+  // exact code+phone pair the link carries.
   useEffect(() => {
     try {
-      const queryParams = new URLSearchParams(location.search);
-      const qCode = queryParams.get('code');
-      const qPhone = queryParams.get('phone');
+      let { code: clientCode, phone: clientPhone } = resolveIntakeIdentity(location.search);
 
-      let clientCode = (qCode || '').trim() || sessionStorage.getItem('z_client_code') || localStorage.getItem('kz_client_code') || '';
-      let clientPhone = (qPhone || '').trim() || sessionStorage.getItem('z_client_phone') || localStorage.getItem('kz_client_phone') || '';
-
-      // Pre-launch item 5: never adopt the coach identity. If the
-      // candidate code/phone belongs to the active staff session, purge
-      // the stored keys and open a blank public form instead.
+      // Never adopt a staff identity even if a link carries it.
       const staff = readStaffIdentity();
-      if (staff) {
+      if (staff && clientCode) {
         const phoneDigits = String(clientPhone).replace(/\D/g, '');
         const codeIsStaff = Boolean(staff.code) && clientCode === staff.code;
         const phoneIsStaff = staff.phoneDigits.length >= 8 && phoneDigits.endsWith(staff.phoneDigits.slice(-8));
-        if (codeIsStaff || (phoneIsStaff && !qCode)) {
+        if (codeIsStaff || phoneIsStaff) {
           clientCode = '';
           clientPhone = '';
-          sessionStorage.removeItem('z_client_code');
-          sessionStorage.removeItem('z_client_phone');
-          localStorage.removeItem('kz_client_code');
-          localStorage.removeItem('kz_client_phone');
-        } else if (phoneIsStaff) {
-          clientPhone = '';
-          sessionStorage.removeItem('z_client_phone');
-          localStorage.removeItem('kz_client_phone');
         }
       }
 
-      if (clientCode) sessionStorage.setItem('z_client_code', clientCode);
-      if (clientPhone) sessionStorage.setItem('z_client_phone', clientPhone);
       setIdentity({ code: clientCode, phone: clientPhone });
 
       if (!clientCode || !clientPhone) {
-        // If query param is missing and no stored session, we allow direct filling without locking out
         setLoadingDraft(false);
         return;
       }
@@ -189,12 +176,16 @@ export default function FullIntakeForm() {
 
     setSaveStatus('saving');
     const timer = setTimeout(async () => {
-      const code = sessionStorage.getItem('z_client_code') || 'guest';
-      const phone = sessionStorage.getItem('z_client_phone') || '0000000000';
+      // Round 2, item 5: auto-save keys off the URL identity only. A
+      // blank public form saves no draft at all, so it can never write
+      // into (or later resurrect) a previous client's draft.
+      const code = identity.code;
+      const phone = identity.phone;
+      if (!code || !phone) { setSaveStatus(''); return; }
 
       try {
         localStorage.setItem(`z_intake_${code}_${phone}`, JSON.stringify(formData));
-        if (code !== 'guest' && consentGiven) {
+        if (consentGiven) {
           await fetch(`${API_BASE}/api/v1/intake/save-draft`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -213,7 +204,7 @@ export default function FullIntakeForm() {
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [formData, currentStep, loadingDraft, submittedSuccess, consentGiven]);
+  }, [formData, currentStep, loadingDraft, submittedSuccess, consentGiven, identity]);
 
   const toggleHealthDataConsent = () => {
     setFormData(prev => ({

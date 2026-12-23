@@ -57,7 +57,8 @@ test("the intake form puts the consent first and gates draft sync, navigation an
   // EMPTY now (no pre-filled answers) — the consent block still leads it.
   const template = fs.readFileSync(path.join(ROOT, "frontend/src/pages/FullIntakeForm.template.js"), "utf8");
   assert.match(template, /export const EMPTY_MASTER_INTAKE = \{\s*\/\/[^\n]*\n\s*health_data_consent: \{ accepted: false/);
-  assert.match(src, /if \(code !== 'guest' && consentGiven\)/);
+  assert.match(src, /if \(!code \|\| !phone\)/);
+  assert.match(src, /if \(consentGiven\)/);
   assert.match(src, /if \(step > 1 && !consentGiven\)/);
   assert.match(src, /const handleSubmit = async \(\) => \{\s*if \(!consentGiven\)/);
   assert.ok(src.indexOf("role=\"checkbox\"") > src.indexOf("{currentStep === 1 && ("), "consent is inside step 1");
