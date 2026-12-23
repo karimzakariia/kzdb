@@ -2181,6 +2181,11 @@ const TITLE_PROTEIN_SHORT_AR = Object.freeze({
   EGGS_OMELETTE: "بيض",
   CANNED_TUNA: "تونة",
   TILAPIA_FISH: "سمك بلطي مشوي",
+  SALMON_FISH: "سمك سلمون مشوي",
+  HAMOUR_FISH: "سمك هامور مشوي",
+  KANAAD_KINGFISH: "سمك كنعد مشوي",
+  BOURI_FISH: "سمك بوري مشوي",
+  SMOKED_TURKEY: "ديك رومي مدخن",
   CAMEL_MEAT_LEAN: "لحم جملي قليل الدسم",
   COTTAGE_CHEESE: "جبن قريش",
   GREEK_YOGURT: "زبادي يوناني",
@@ -2222,6 +2227,53 @@ export function titleFromServedItems(mealNum, items = []) {
   if (mealNum >= 4) return sides ? `سناك ${proteinPhrase} مع ${sides}` : `سناك ${proteinPhrase}`;
   const mealWord = mealNum === 1 ? "الإفطار" : mealNum === 2 ? "الغداء" : mealNum === 3 ? "العشاء" : `الوجبة ${mealNum}`;
   return sides ? `وجبة ${mealWord} (${proteinPhrase} مع ${sides})` : `وجبة ${mealWord} (${proteinPhrase})`;
+}
+
+// Pre-launch item 6: a title is written when the plate is assembled, but
+// later passes can still change the protein on it — the clinical-safety
+// swap (chicken out for a poultry allergy, fish in), the variety swap,
+// the protein fallback, the portion split. The variety pass re-titles
+// only titles it can prove were derived; a fixed template title naming
+// chicken survived a safety swap and the dinner served fish under a
+// chicken title. This pass is the invariant, run last wherever meals
+// are finalised: a title may only name a protein the meal actually
+// serves. A false claim re-derives the title from the served items; a
+// plate with no protein food at all falls back to the plain meal name,
+// which claims nothing. Titles whose claims all check out — including
+// the fixed template titles of Cases A–C — are left byte-for-byte.
+const TITLE_PROTEIN_CLAIMS = Object.freeze([
+  { phrase: /صدور دجاج|دجاج|فراخ/, codes: ["CHICKEN_BREAST"], itemName: /دجاج|فراخ/ },
+  { phrase: /ديك رومي/, codes: ["SMOKED_TURKEY"], itemName: /ديك رومي|تركي/ },
+  { phrase: /سمك بلطي|بلطي/, codes: ["TILAPIA_FISH"], itemName: /بلطي/ },
+  { phrase: /سمك/, codes: ["TILAPIA_FISH", "SALMON_FISH", "HAMOUR_FISH", "KANAAD_KINGFISH", "BOURI_FISH"], itemName: /سمك/ },
+  { phrase: /تونة/, codes: ["CANNED_TUNA"], itemName: /تونة/ },
+  { phrase: /لحم جملي/, codes: ["CAMEL_MEAT_LEAN"], itemName: /جملي/ },
+  { phrase: /لحم بقري/, codes: ["LEAN_BEEF"], itemName: /بقري/ },
+  { phrase: /جبن قريش/, codes: ["COTTAGE_CHEESE"], itemName: /قريش/ },
+  { phrase: /زبادي يوناني/, codes: ["GREEK_YOGURT"], itemName: /زبادي يوناني/ },
+  { phrase: /بيض/, codes: ["EGGS_OMELETTE", "EGG_WHITE_COOKED", "EGG_WHOLE_HARD_BOILED"], itemName: /بيض/ },
+  { phrase: /يخنة بقوليات|بقوليات/, codes: ["MIXED_LEGUMES_STEW"], itemName: /بقوليات/ },
+]);
+
+export function retitleMealsToServedProtein(meals = []) {
+  if (!Array.isArray(meals)) return meals;
+  return meals.map((meal) => {
+    const title = typeof meal?.recipe_title_ar === "string" ? meal.recipe_title_ar : "";
+    if (!title || !Array.isArray(meal?.items)) return meal;
+    const served = meal.items;
+    const falseClaim = TITLE_PROTEIN_CLAIMS.some((claim) =>
+      claim.phrase.test(title)
+      && !served.some((item) =>
+        claim.codes.includes(item?.food_code)
+        || claim.itemName.test(String(item?.name_ar || ""))));
+    if (!falseClaim) return meal;
+    const derived = titleFromServedItems(meal.meal_number, served);
+    if (derived) return { ...meal, recipe_title_ar: derived };
+    const mealNum = Number(meal.meal_number) || 0;
+    const plain = meal.meal_name_ar
+      || (mealNum === 1 ? "وجبة الإفطار" : mealNum === 2 ? "وجبة الغداء" : mealNum === 3 ? "وجبة العشاء" : mealNum >= 4 ? "سناك" : "وجبة");
+    return { ...meal, recipe_title_ar: plain };
+  });
 }
 
 export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {}, rawIntake = {}) {
@@ -4827,10 +4879,12 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
   // breakfast) without asking the clinical filter. One last pass holds every generated item to the
   // same rules the candidate lists already follow.
   // Disliked vegetables and olive oil stay on the plate but leave its name (applyDislikedNames).
-  return applyDislikedNames(
+  // The safety/variety swaps above can change a plate's protein after its
+  // title was written, so the title invariant runs last (item 6).
+  return retitleMealsToServedProtein(applyDislikedNames(
     keepEquivalentSwaps(diversifyDailyProteins(enforceClinicalSafety(generatedMeals, allergenContext))),
     effectiveRaw.disliked_foods,
-  );
+  ));
 }
 
 // One protein food in at most this many meals a day (chicken breast used to fill all three).
@@ -5939,7 +5993,9 @@ export function enforceClinicalSafety(meals = [], allergenContext = {}) {
   if (!Array.isArray(meals)) return meals;
   const known = (code) => Boolean(FOOD_SWAP_DATABASE[code]);
 
-  return meals.map((meal) => {
+  // A safety swap can replace the protein a title names (chicken out,
+  // fish in), so the title invariant runs on the swapped plates (item 6).
+  return retitleMealsToServedProtein(meals.map((meal) => {
     // The meal's own context: an explicit label wins; otherwise meal 1 is
     // breakfast (the generated meals carry a number, not a label). The
     // levothyroxine breakfast lock needs this — without it a dairy item
@@ -6018,5 +6074,5 @@ export function enforceClinicalSafety(meals = [], allergenContext = {}) {
         };
       }),
     };
-  });
+  }));
 }

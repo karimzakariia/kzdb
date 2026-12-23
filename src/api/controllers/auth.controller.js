@@ -10,7 +10,7 @@ import { recordAuditEvent } from "../services/auditLog.service.js";
 import { generateCsrfToken } from "../middlewares/csrfProtection.js";
 import { serializeUserUnitPreferences, parseUserUnitPreferences } from "../../../frontend/src/utils/unitConverter.js";
 import { restoreClientAccountService } from "../services/deletionLifecycle.service.js";
-import { isCoachEntryAllowed } from "../utils/coachEntry.js";
+import { isCoachEntryAllowed, COACH_ENTRY_COOKIE, coachEntryCookieOptions } from "../utils/coachEntry.js";
 
 const generateToken = (userOrId, tokenVersion = 1) => {
   const secret = process.env.JWT_SECRET;
@@ -72,6 +72,55 @@ const findClientByCodeAndPhone = async (client_code, phone_number) => {
   return isPhoneMatch ? user : null;
 };
 
+// Pre-launch item 4: the public client form must refuse a staff code
+// outright, with a neutral generic message. The old flow only recognised
+// a staff account after the phone matched, so the coach code with any
+// other phone answered the generic 401 — and the client form reads 401
+// as "existing account, ask for the password", advancing the coach code
+// to the password step. The code alone now decides: a staff code is
+// refused (403, same neutral wording as wrong credentials, nothing
+// revealed) before any phone matching, with or without the /zc gate —
+// staff sign in through the coach form, never the client form.
+const GENERIC_CLIENT_LOGIN_ERROR = "بيانات الدخول غير صحيحة. يرجى التأكد من كتابة كود المشترك ورقم الهاتف المسجل بشكل دقيق.";
+const findStaffByClientCode = async (client_code) => {
+  const cleanCode = String(client_code).trim().replace(/^#+/, '').replace(/^client[-_]?/i, '');
+  if (!cleanCode) return null;
+  const user = await User.findOne({ where: { client_code: cleanCode } }) ||
+             await User.findOne({ where: { id: isNaN(parseInt(cleanCode, 10)) ? 0 : parseInt(cleanCode, 10) } });
+  return (user && (user.role === 'ADMIN' || user.role === 'COACH')) ? user : null;
+};
+// Returns true when the request was refused as a staff code.
+const refuseStaffClientCode = async (req, res, ip, client_code, flow) => {
+  const staff = await findStaffByClientCode(client_code);
+  if (!staff) return false;
+  await recordAuthFailedAttempt(ip, client_code);
+  recordAuditEvent({
+    event: 'STAFF_CLIENT_FORM_BLOCKED',
+    req,
+    status: 'BLOCKED',
+    details: { flow, coach_entry_gate: isCoachEntryAllowed(req) },
+    userId: staff.id
+  });
+  res.status(403).json({ error: GENERIC_CLIENT_LOGIN_ERROR });
+  return true;
+};
+
+// Pre-launch item 4: coach logout clears BOTH cookies — the session
+// cookie and the /zc gate cookie. The gate cookie used to survive
+// logout for its full 12 hours, so the client login page kept showing
+// the coach form to whoever opened it next.
+const clearCoachCookies = (res) => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  res.clearCookie('coach_token', {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: 'lax',
+    path: '/'
+  });
+  const { maxAge, ...gateOptions } = coachEntryCookieOptions();
+  res.clearCookie(COACH_ENTRY_COOKIE, gateOptions);
+};
+
 // S4-2: one-time password setup for accounts created without one (coach
 // addClient / intake / program generation all create password-less users).
 // Proved by the same code + phone pair loginFast used to accept, usable only
@@ -87,6 +136,8 @@ export const setClientPassword = async (req, res) => {
       return res.status(400).json({ error: "يرجى إدخال كود المشترك ورقم الهاتف وكلمة المرور الجديدة معاً" });
     }
 
+    if (await refuseStaffClientCode(req, res, ip, client_code, 'set-password')) return;
+
     const user = await findClientByCodeAndPhone(client_code, phone_number);
 
     if (!user) {
@@ -100,7 +151,7 @@ export const setClientPassword = async (req, res) => {
     if (user.role === 'ADMIN' || user.role === 'COACH') {
       await recordAuthFailedAttempt(ip, client_code);
       return res.status(403).json({
-        error: "حسابات الكوتش والإدارة تسجل الدخول بالبريد الإلكتروني وكلمة المرور فقط."
+        error: GENERIC_CLIENT_LOGIN_ERROR
       });
     }
 
@@ -243,6 +294,8 @@ export const completeTempPasswordChange = async (req, res) => {
       return res.status(400).json({ error: "يرجى إدخال كود المشترك ورقم الهاتف وكلمة المرور المؤقتة وكلمة المرور الجديدة معاً" });
     }
 
+    if (await refuseStaffClientCode(req, res, ip, client_code, 'complete-temp-password-change')) return;
+
     const user = await findClientByCodeAndPhone(client_code, phone_number);
     if (!user) {
       await recordAuthFailedAttempt(ip, client_code);
@@ -254,7 +307,7 @@ export const completeTempPasswordChange = async (req, res) => {
     if (user.role === 'ADMIN' || user.role === 'COACH') {
       await recordAuthFailedAttempt(ip, client_code);
       return res.status(403).json({
-        error: "حسابات الكوتش والإدارة تسجل الدخول بالبريد الإلكتروني وكلمة المرور فقط."
+        error: GENERIC_CLIENT_LOGIN_ERROR
       });
     }
 
@@ -342,6 +395,8 @@ export const loginFast = async (req, res) => {
       return res.status(400).json({ error: "يرجى إدخال كود المشترك ورقم الهاتف المسجل معاً" });
     }
 
+    if (await refuseStaffClientCode(req, res, ip, client_code, 'login-fast')) return;
+
     const user = await findClientByCodeAndPhone(client_code, phone_number);
 
     if (!user) {
@@ -367,7 +422,7 @@ export const loginFast = async (req, res) => {
         details: { userId: user.id }
       });
       return res.status(403).json({
-        error: "حسابات الكوتش والإدارة تسجل الدخول بالبريد الإلكتروني وكلمة المرور فقط."
+        error: GENERIC_CLIENT_LOGIN_ERROR
       });
     }
 
@@ -632,13 +687,7 @@ export const restoreClientAccount = async (req, res) => {
  */
 export const logout = async (req, res) => {
   try {
-    const isProduction = process.env.NODE_ENV === 'production';
-    res.clearCookie('coach_token', {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/'
-    });
+    clearCoachCookies(res);
     return res.status(200).json({ success: true, message: "تم تسجيل الخروج بنجاح." });
   } catch (err) {
     console.error("logout error:", err);
@@ -745,6 +794,7 @@ export const logoutAll = async (req, res) => {
 
     const nextVersion = (user.token_version || 1) + 1;
     await user.update({ token_version: nextVersion });
+    clearCoachCookies(res);
 
     recordAuditEvent({
       event: 'LOGOUT_ALL_SESSIONS',

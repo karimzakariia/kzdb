@@ -91,6 +91,15 @@ export default function ClientLogin({ onLoginSuccess }) {
   };
 
   const completeLogin = (data, cleanCode, normalizedPhone) => {
+    // Pre-launch item 5: the client identity keys are written only here,
+    // after the server verified code+phone+password. Writing them before
+    // the probe (as the handlers used to) persisted an unverified code —
+    // including the coach code — and the intake form then adopted it as
+    // the client's identity.
+    sessionStorage.setItem('z_client_code', cleanCode);
+    sessionStorage.setItem('z_client_phone', normalizedPhone);
+    localStorage.setItem('kz_client_code', cleanCode);
+    localStorage.setItem('kz_client_phone', normalizedPhone);
     localStorage.setItem('kz_client_token', data.token);
     localStorage.setItem('token', data.token);
     if (data.user) {
@@ -125,11 +134,6 @@ export default function ClientLogin({ onLoginSuccess }) {
 
     try {
       // Save session credentials for intake & client app
-      sessionStorage.setItem('z_client_code', cleanCode);
-      sessionStorage.setItem('z_client_phone', normalizedPhone);
-      localStorage.setItem('kz_client_code', cleanCode);
-      localStorage.setItem('kz_client_phone', normalizedPhone);
-
       const response = await fetch(`${API_BASE}/api/v1/auth/login-fast`, {
         method: 'POST',
         // FIX-01: the login request carries the CSRF token explicitly
@@ -197,11 +201,6 @@ export default function ClientLogin({ onLoginSuccess }) {
     setError('');
 
     try {
-      sessionStorage.setItem('z_client_code', cleanCode);
-      sessionStorage.setItem('z_client_phone', normalizedPhone);
-      localStorage.setItem('kz_client_code', cleanCode);
-      localStorage.setItem('kz_client_phone', normalizedPhone);
-
       const response = await fetch(`${API_BASE}/api/v1/auth/login-fast`, {
         method: 'POST',
         // FIX-01: the login request carries the CSRF token explicitly
@@ -259,11 +258,6 @@ export default function ClientLogin({ onLoginSuccess }) {
     setError('');
 
     try {
-      sessionStorage.setItem('z_client_code', cleanCode);
-      sessionStorage.setItem('z_client_phone', normalizedPhone);
-      localStorage.setItem('kz_client_code', cleanCode);
-      localStorage.setItem('kz_client_phone', normalizedPhone);
-
       const response = await fetch(`${API_BASE}/api/v1/auth/set-password`, {
         method: 'POST',
         // FIX-01: the set-password request carries the CSRF token

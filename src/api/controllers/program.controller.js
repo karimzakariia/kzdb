@@ -3094,8 +3094,11 @@ export function reconcileClientBlockFromProfile(programData) {
  * "old version" banner). When the incoming save carries no culinary meals
  * of its own, carry the stored plate forward, same pattern as the
  * fasting_override / coach_notes carry-over below. The carried meals are
- * the engine's own output, with their allergy flags, logistics and swaps;
- * the editor never edits individual foods, so the plate stays valid. An
+ * the engine's own output, with their allergy flags, logistics and swaps.
+ * The editor DOES edit individual foods (grams, deletions) on its flat
+ * view — syncCoachEditorEditsIntoProgram below merges those edits into
+ * this carried plate on the same save, so carrying it never resurrects
+ * the pre-edit grams. An
  * incoming save that DOES carry culinary meals (a regeneration) is never
  * overwritten. A stored program with no culinary meals (a genuinely
  * pre-fix program) carries nothing — the legacy fallback and its banner
@@ -3114,6 +3117,261 @@ export function preserveCulinaryMealsOnSave(programData, previousData) {
     programData.nutrition_program.culinary_meals = previousMeals;
   }
   return programData;
+}
+
+/**
+ * Pre-launch item 1: the coach's gram and set edits must survive a
+ * refresh. The editor loads its meals from
+ * nutrition_program.culinary_meals and its training from
+ * training_program.weeks — the canonical v2 objects, which ride through
+ * the editor untouched — but the edit handlers write only the flat
+ * editor views (nutrition.meals / training.weeks). Storing both copies
+ * as-is meant the reload re-derived the editor from the stale canonical
+ * objects and every gram/set edit vanished behind a success message.
+ * Cardio and steps never had this bug: they already sync into their
+ * canonical objects on save (syncCoachCardioSessionsIntoProgram here,
+ * mirrorEditedStepsIntoProgram in the editor). This is the same sync
+ * for meals and training, run on editor saves only — a save carrying
+ * master_program (the macro calculator posting the stored master
+ * object) never rewrites the plate from its possibly stale flat copy.
+ *
+ * The editor view is the composition truth (items/meals/exercises the
+ * coach deleted stay deleted, added ones appear); canonical metadata
+ * the editor never shows (allergy flags, logistics, muscle groups,
+ * rest days) is preserved by merging each edited row into its canonical
+ * twin, matched by food/exercise code. A plan with no canonical plate
+ * or weeks (genuinely legacy) is left alone: there the flat view is
+ * what every reader serves, so edits already persist.
+ */
+export function syncCoachEditorEditsIntoProgram(programData) {
+  if (!programData || typeof programData !== "object") return programData;
+  syncEditorMealsIntoCulinaryMeals(programData);
+  syncEditorTrainingIntoTrainingProgram(programData);
+  return programData;
+}
+
+function finiteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function syncEditorMealsIntoCulinaryMeals(programData) {
+  const editorMeals = programData.nutrition?.meals;
+  const canonicalMeals = programData.nutrition_program?.culinary_meals;
+  if (!Array.isArray(editorMeals) || editorMeals.length === 0) return;
+  if (!Array.isArray(canonicalMeals) || canonicalMeals.length === 0) return;
+
+  const itemCode = (item) => String(item?.food_code || item?.code || "");
+  // Canonical items by code, consumed once, so an edited row merges into
+  // its own twin (keeping allergy flags/logistics) wherever it sits.
+  const canonicalItemsByCode = new Map();
+  for (const meal of canonicalMeals) {
+    for (const item of meal?.items || []) {
+      const code = itemCode(item);
+      if (!code) continue;
+      if (!canonicalItemsByCode.has(code)) canonicalItemsByCode.set(code, []);
+      canonicalItemsByCode.get(code).push(item);
+    }
+  }
+  // Canonical meals matched to editor meals by shared item codes, so a
+  // deleted meal does not shift the surviving meals' titles/targets.
+  const usedCanonicalMeals = new Set();
+  const matchCanonicalMeal = (editorMeal, editorIdx) => {
+    const editorCodes = new Set((editorMeal?.items || []).map(itemCode).filter(Boolean));
+    let best = null;
+    let bestShared = 0;
+    canonicalMeals.forEach((meal, idx) => {
+      if (usedCanonicalMeals.has(idx)) return;
+      const shared = (meal?.items || []).filter((item) => editorCodes.has(itemCode(item))).length;
+      if (shared > bestShared) { best = idx; bestShared = shared; }
+    });
+    if (best === null && !usedCanonicalMeals.has(editorIdx) && canonicalMeals[editorIdx]) best = editorIdx;
+    if (best !== null) usedCanonicalMeals.add(best);
+    return best === null ? null : canonicalMeals[best];
+  };
+
+  programData.nutrition_program.culinary_meals = editorMeals.map((editorMeal, mealIdx) => {
+    const canonicalMeal = matchCanonicalMeal(editorMeal, mealIdx);
+    const items = (editorMeal?.items || []).map((editorItem) => {
+      const code = itemCode(editorItem);
+      const twin = code ? canonicalItemsByCode.get(code)?.shift() : null;
+      const merged = { ...(twin || {}) };
+      if (code) merged.food_code = code;
+      const amount = finiteNumber(editorItem?.amount ?? editorItem?.portion_g);
+      if (amount !== null) merged.portion_g = amount;
+      const protein = finiteNumber(editorItem?.p ?? editorItem?.protein_g);
+      if (protein !== null) merged.protein_g = protein;
+      const carbs = finiteNumber(editorItem?.c ?? editorItem?.carb_g);
+      if (carbs !== null) merged.carb_g = carbs;
+      const fats = finiteNumber(editorItem?.f ?? editorItem?.fat_g);
+      if (fats !== null) merged.fat_g = fats;
+      const calories = finiteNumber(editorItem?.cal ?? editorItem?.calories_kcal);
+      if (calories !== null) merged.calories_kcal = calories;
+      if (editorItem?.name) merged.name_ar = editorItem.name;
+      if (editorItem?.category) merged.category = editorItem.category;
+      return merged;
+    });
+    const mergedMeal = { ...(canonicalMeal || {}), meal_number: mealIdx + 1, items };
+    // A rename is an editor name that matches neither canonical title;
+    // an untouched name (derived from the canonical titles on load)
+    // must not overwrite meal_name_ar with the recipe title.
+    const editorName = typeof editorMeal?.name === "string" ? editorMeal.name.trim() : "";
+    if (editorName && editorName !== canonicalMeal?.meal_name_ar && editorName !== canonicalMeal?.recipe_title_ar) {
+      mergedMeal.meal_name_ar = editorName;
+      if (!canonicalMeal) mergedMeal.recipe_title_ar = editorName;
+    }
+    const macros = editorMeal?.macros;
+    if (macros && typeof macros === "object") {
+      mergedMeal.actual_macros = {
+        protein_g: finiteNumber(macros.protein ?? macros.protein_g) ?? mergedMeal.actual_macros?.protein_g ?? 0,
+        carb_g: finiteNumber(macros.carbs ?? macros.carb_g) ?? mergedMeal.actual_macros?.carb_g ?? 0,
+        fat_g: finiteNumber(macros.fats ?? macros.fat_g) ?? mergedMeal.actual_macros?.fat_g ?? 0,
+        calories_kcal: finiteNumber(macros.calories ?? macros.calories_kcal) ?? mergedMeal.actual_macros?.calories_kcal ?? 0,
+      };
+    }
+    return mergedMeal;
+  });
+}
+
+function syncEditorTrainingIntoTrainingProgram(programData) {
+  const editorWeeks = programData.training?.weeks;
+  const canonicalWeeks = programData.training_program?.weeks;
+  if (!Array.isArray(editorWeeks) || editorWeeks.length === 0) return;
+  if (!Array.isArray(canonicalWeeks) || canonicalWeeks.length === 0) return;
+
+  const exerciseCode = (ex) => String(ex?.exercise_code || ex?.code || ex?.id || "");
+  const doseFromEditor = (editorEx) => {
+    const sets = finiteNumber(editorEx?.sets);
+    const rir = finiteNumber(editorEx?.rir);
+    const rest = finiteNumber(editorEx?.restSec ?? editorEx?.rest_seconds);
+    const repNumbers = String(editorEx?.reps ?? "").match(/\d+/g)?.map(Number) || [];
+    return {
+      sets: sets !== null && sets > 0 ? sets : null,
+      rir: rir !== null && rir >= 0 ? rir : null,
+      rest: rest !== null && rest > 0 ? rest : null,
+      repsText: typeof editorEx?.reps === "string" && editorEx.reps.trim() ? editorEx.reps.trim() : null,
+      targetMin: repNumbers.length > 0 ? repNumbers[0] : null,
+      targetMax: repNumbers.length > 1 ? repNumbers[1] : (repNumbers.length > 0 ? repNumbers[0] : null),
+    };
+  };
+  const applyDose = (exercise, dose) => {
+    const prescription = { ...(exercise.prescription && typeof exercise.prescription === "object" ? exercise.prescription : {}) };
+    if (dose.sets !== null) {
+      prescription.sets = dose.sets;
+      exercise.sets = dose.sets;
+      exercise.target_sets = dose.sets;
+    }
+    if (dose.targetMin !== null) {
+      prescription.target_min = dose.targetMin;
+      prescription.target_max = dose.targetMax;
+    }
+    if (dose.repsText) {
+      exercise.reps = dose.repsText;
+      exercise.target_reps = dose.repsText;
+    }
+    if (dose.rir !== null) {
+      prescription.target_rir = dose.rir;
+      exercise.rir = dose.rir;
+      exercise.target_rir = dose.rir;
+    }
+    if (dose.rest !== null) {
+      prescription.rest_seconds = dose.rest;
+      exercise.rest_seconds = dose.rest;
+      exercise.restSec = dose.rest;
+    }
+    if (Object.keys(prescription).length > 0) exercise.prescription = prescription;
+    return exercise;
+  };
+  // A swapped/added exercise is built from the editor row alone: the
+  // canonical twin at that slot describes a different exercise, so its
+  // muscle/video metadata must not ride onto the coach's pick.
+  const freshExercise = (editorEx) => {
+    const code = exerciseCode(editorEx);
+    const exercise = {
+      exercise_code: code,
+      code,
+      name_ar: editorEx?.name_ar || editorEx?.name || code,
+      name_en: editorEx?.name_en || editorEx?.name || code,
+    };
+    if (editorEx?.equipment) exercise.equipment = editorEx.equipment;
+    if (editorEx?.safetyNote || editorEx?.cues_ar) exercise.cues_ar = editorEx.safetyNote || editorEx.cues_ar;
+    if (editorEx?.video_url) exercise.video_url = editorEx.video_url;
+    return applyDose(exercise, doseFromEditor(editorEx));
+  };
+  const mergeSession = (editorSession, canonicalSession) => {
+    const canonicalExercises = canonicalSession?.exercises || [];
+    const twinsByCode = new Map();
+    canonicalExercises.forEach((ex, idx) => {
+      const code = exerciseCode(ex);
+      if (!code) return;
+      if (!twinsByCode.has(code)) twinsByCode.set(code, []);
+      twinsByCode.get(code).push(idx);
+    });
+    const exercises = (editorSession?.exercises || []).map((editorEx) => {
+      const code = exerciseCode(editorEx);
+      const twinIdx = code ? twinsByCode.get(code)?.shift() : undefined;
+      if (twinIdx === undefined) return freshExercise(editorEx);
+      const merged = { ...canonicalExercises[twinIdx] };
+      if (editorEx?.name_ar) merged.name_ar = editorEx.name_ar;
+      if (editorEx?.name_en) merged.name_en = editorEx.name_en;
+      if (editorEx?.safetyNote || editorEx?.cues_ar) merged.cues_ar = editorEx.safetyNote || editorEx.cues_ar;
+      return applyDose(merged, doseFromEditor(editorEx));
+    });
+    const mergedSession = { ...(canonicalSession || {}), exercises };
+    const editorName = typeof editorSession?.name === "string" ? editorSession.name.trim() : "";
+    if (editorName && editorName !== canonicalSession?.session_name_ar
+      && editorName !== canonicalSession?.session_name && editorName !== canonicalSession?.name) {
+      mergedSession.session_name_ar = editorName;
+    }
+    if (editorSession?.target_muscles) mergedSession.target_muscles = editorSession.target_muscles;
+    if (Array.isArray(editorSession?.pre_workout_mobility)) mergedSession.pre_workout_mobility = editorSession.pre_workout_mobility;
+    if (Array.isArray(editorSession?.post_workout_stretches)) mergedSession.post_workout_stretches = editorSession.post_workout_stretches;
+    return mergedSession;
+  };
+
+  const usedCanonicalWeeks = new Set();
+  const syncedWeeks = editorWeeks.map((editorWeek, weekIdx) => {
+    let canonicalIdx = canonicalWeeks.findIndex(
+      (week, idx) => !usedCanonicalWeeks.has(idx)
+        && editorWeek?.week_number !== undefined
+        && Number(week?.week_number) === Number(editorWeek.week_number)
+    );
+    if (canonicalIdx === -1 && !usedCanonicalWeeks.has(weekIdx) && canonicalWeeks[weekIdx]) canonicalIdx = weekIdx;
+    if (canonicalIdx !== -1) usedCanonicalWeeks.add(canonicalIdx);
+    const canonicalWeek = canonicalIdx === -1 ? null : canonicalWeeks[canonicalIdx];
+
+    const canonicalSessions = canonicalWeek?.sessions || [];
+    const usedCanonicalSessions = new Set();
+    const sessions = (editorWeek?.sessions || []).map((editorSession, sessionIdx) => {
+      const editorCodes = new Set((editorSession?.exercises || []).map(exerciseCode).filter(Boolean));
+      let best = null;
+      let bestShared = 0;
+      canonicalSessions.forEach((session, idx) => {
+        if (usedCanonicalSessions.has(idx)) return;
+        const shared = (session?.exercises || []).filter((ex) => editorCodes.has(exerciseCode(ex))).length;
+        if (shared > bestShared) { best = idx; bestShared = shared; }
+      });
+      if (best === null && !usedCanonicalSessions.has(sessionIdx) && canonicalSessions[sessionIdx]) best = sessionIdx;
+      if (best !== null) usedCanonicalSessions.add(best);
+      return mergeSession(editorSession, best === null ? null : canonicalSessions[best]);
+    });
+
+    const mergedWeek = { ...(canonicalWeek || {}), sessions };
+    if (editorWeek?.week_number !== undefined) mergedWeek.week_number = editorWeek.week_number;
+    if (editorWeek?.phase) mergedWeek.phase = editorWeek.phase;
+    if (editorWeek?.focus_note) mergedWeek.focus_note = editorWeek.focus_note;
+    const weekRir = finiteNumber(editorWeek?.target_rir);
+    if (weekRir !== null) mergedWeek.target_rir = weekRir;
+    return mergedWeek;
+  });
+
+  programData.training_program.weeks = syncedWeeks;
+  // Some saves carry a flat sessions mirror on the canonical object;
+  // keep it on the synced first week instead of the stale copy.
+  if (Array.isArray(programData.training_program.sessions)) {
+    programData.training_program.sessions = syncedWeeks[0]?.sessions || [];
+  }
 }
 
 export const updateCustomProgram = async (req, res) => {
@@ -3611,6 +3869,13 @@ export const updateCustomProgram = async (req, res) => {
     });
 
     if (!program) {
+      // Pre-launch item 1: an editor save's gram/set edits live on the
+      // flat views; sync them into the canonical objects the reload
+      // reads (see syncCoachEditorEditsIntoProgram). A master-object
+      // save (macro calculator) is never rewritten from its flat copy.
+      if (!master_program && program_data && typeof program_data === "object") {
+        syncCoachEditorEditsIntoProgram(program_data);
+      }
       // Gap #7: the create goes through the shared save helper, so a
       // published first draft archives any ACTIVE program beside it.
       program = await createProgramRow(
@@ -3636,6 +3901,15 @@ export const updateCustomProgram = async (req, res) => {
         // editor's save has none (see preserveCulinaryMealsOnSave).
         if (typeof program_data === "object") {
           preserveCulinaryMealsOnSave(program_data, program.program_data);
+        }
+        // Pre-launch item 1: sync the editor's gram/set edits (flat
+        // views only) into the canonical culinary meals / training
+        // weeks the reload reads, or they vanish behind the success
+        // message. Runs after the carry-forward so edits land on the
+        // carried plate too. A master-object save (macro calculator)
+        // is never rewritten from its possibly stale flat copy.
+        if (!master_program && typeof program_data === "object") {
+          syncCoachEditorEditsIntoProgram(program_data);
         }
         syncProgramDataNutritionTargets(program_data, program.program_data, Boolean(master_program && !rawProgramData));
         program.program_data = program_data;

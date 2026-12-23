@@ -183,7 +183,7 @@ test("B2-3: POOR_ADHERENCE with a zero delta stays GREEN — the lock, not the f
   assert.equal(triage.tier, "GREEN");
 });
 
-test("B2-3: submit with null adherence -> 201, stored null, triage YELLOW", async (t) => {
+test("pre-launch item 3: submit with null adherence -> clear Arabic 400, nothing stored (engine still reads legacy null as unknown)", async () => {
   const user = await User.create({
     client_code: CODE,
     phone_number: PHONE,
@@ -193,7 +193,11 @@ test("B2-3: submit with null adherence -> 201, stored null, triage YELLOW", asyn
   });
   try {
     // Bare mock (no headers): the schedule guard is skipped, exactly as
-    // the unit-test path of submitCheckin intends.
+    // the unit-test path of submitCheckin intends. Adherence used to be
+    // accepted as null here (201, stored null, triage YELLOW); the
+    // pre-launch contract makes it required, so the same submission is
+    // now refused before any write. The engine-level unknown-adherence
+    // behaviour above stays for legacy rows that already carry null.
     const r = mockRes();
     await submitCheckin({
       user: { id: user.id, role: "CLIENT" },
@@ -206,17 +210,10 @@ test("B2-3: submit with null adherence -> 201, stored null, triage YELLOW", asyn
         biofeedback: { hunger_level: 3, energy_level: 3, sleep_quality: 3, sleep_hours: 7, stress_level: 2 },
       },
     }, r.res);
-    assert.equal(r.out.status, 201, JSON.stringify(r.out.body));
-    assert.equal(r.out.body.analysis.adherence_without_level, true);
-    assert.equal(r.out.body.analysis.requires_coach_review, true);
-    assert.equal(r.out.body.analysis.suggested_calorie_delta, 0);
-    assert.equal(r.out.body.analysis.triage.tier, "YELLOW");
-    assert.ok(codes(r.out.body.analysis.triage).includes("ADHERENCE_WITHOUT_LEVEL"));
-
-    const stored = await CheckinSubmission.findOne({ where: { user_id: user.id } });
-    assert.ok(stored, "check-in row must exist");
-    assert.equal(stored.nutrition_adherence_percent, null);
-    assert.equal(stored.analysis_output.adherence_without_level, true);
+    assert.equal(r.out.status, 400, JSON.stringify(r.out.body));
+    assert.equal(r.out.body.code, "ADHERENCE_REQUIRED");
+    assert.match(r.out.body.error, /الالتزام/);
+    assert.equal(await CheckinSubmission.count({ where: { user_id: user.id } }), 0);
   } finally {
     await CheckinSubmission.destroy({ where: { user_id: user.id } }).catch(() => {});
     await user.destroy().catch(() => {});

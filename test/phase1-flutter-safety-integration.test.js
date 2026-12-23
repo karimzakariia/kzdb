@@ -143,7 +143,7 @@ test('FL2. Coach Clearance restores clinical_lockout.active=false and training_s
   const checkinRes = mockRes();
   await submitCheckin({
     user: { id: client.id, role: 'CLIENT' },
-    body: { user_id: USER_CODE, week_number: 1, weight_kg: 80, exertional_chest_pain: true }
+    body: { user_id: USER_CODE, week_number: 1, weight_kg: 80, nutrition_adherence_percent: 90, exertional_chest_pain: true }
   }, checkinRes.res);
 
   const checkinId = checkinRes.out.body.checkin?.id;
@@ -191,7 +191,7 @@ test('FL3. Client-Scoped Lock Isolation: Lockout of Client A DOES NOT affect Cli
   // User A gets cardiac flag
   await submitCheckin({
     user: { id: userA.id, role: 'CLIENT' },
-    body: { user_id: CLIENT_A, week_number: 1, weight_kg: 90, syncope: true }
+    body: { user_id: CLIENT_A, week_number: 1, weight_kg: 90, nutrition_adherence_percent: 90, syncope: true }
   }, mockRes().res);
 
   // Check lock status for both

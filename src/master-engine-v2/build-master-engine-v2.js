@@ -166,14 +166,14 @@ import { buildMobilityEngine } from "../mobility-engine/index.js";
 import { buildSessionMobilityProtocol } from "../mobility-warmup-engine-v2/index.js";
 import { buildNutritionEngine } from "../nutrition-engine/index.js";
 import { rebalanceMacrosToTarget } from "../nutrition-engine/build-nutrition-engine.js";
-import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, capBreakfastProteinAndRedistribute, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile } from "../nutrition-meal-context-v2/index.js";
+import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, capBreakfastProteinAndRedistribute, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile, retitleMealsToServedProtein } from "../nutrition-meal-context-v2/index.js";
 import { evaluateCulinaryPreflight } from "../nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { reconcileGenerationDayMacros } from "../api/utils/macroResidualSolver.js";
 import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
 import { applyDislikedNames } from "../intake-decision-engine/adapters/disliked-foods.js";
 import { MASTER_ENGINE_V2_VERSION } from "./domain/enums.js";
-import { readFastingProtocol, buildFastingWindowConfig } from "./fasting-window.js";
+import { readFastingProtocol, buildFastingWindowConfig, mealTimesForFastingWindow } from "./fasting-window.js";
 import { resolveDailySteps, resolveTdeeActivityFactor } from "../steps-source/resolve-daily-steps.js";
 import { readAdaptationState, resolveStoredFatigueScore } from "../adaptation-engine/diet-break-state.js";
 import { normalizeGoal, resolveBodyFat, resolvePrimaryGoal, isMaintenanceGoal } from "../goal-resolution/resolve-primary-goal.js";
@@ -1164,11 +1164,50 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     // already routes it to the relaxed path, so the energy is preserved
     // instead of a deficit wearing a maintenance label (P1-B2/Q17).
     targetCalories = proteinG * 4 + carbG * 4 + fatG * 9;
+    // Pre-launch item 6: the framework configs above were built from the
+    // pre-guardrail macros, so every number they carry — the note text
+    // included — is regenerated from the final macros here. The old sync
+    // updated net_carbs_target_g but left carb_timing_ar stating the
+    // pre-cap grams (the plan note said 205 g while the meals, built on
+    // the capped target, totalled 177 g).
     if (dietFramework === "TARGETED_LOW_CARB" && lowCarbConfig) {
       lowCarbConfig = Object.freeze({
         ...lowCarbConfig,
         net_carbs_target_g: carbG,
         fat_ratio_percent: Math.round((fatG * 9 / targetCalories) * 100),
+        carb_timing_ar: `${carbG} جم كاربوهيدرات يومياً من مصادر بطيئة الامتصاص، والجزء الأكبر منها في الوجبة قبل التمرين وبعده.`,
+      });
+    }
+    if (carbCyclingConfig) {
+      const highCarbG = carbG + carbCyclingConfig.high_carb_increase_g;
+      const highFatG = fatG - carbCyclingConfig.high_fat_decrease_g;
+      const lowCarbG = carbG - carbCyclingConfig.low_carb_decrease_g;
+      const lowFatG = fatG + carbCyclingConfig.low_fat_increase_g;
+      carbCyclingConfig = Object.freeze({
+        ...carbCyclingConfig,
+        high_carb_targets: Object.freeze({
+          calories_kcal: proteinG * 4 + highCarbG * 4 + highFatG * 9,
+          protein_g: proteinG,
+          carbohydrate_g: highCarbG,
+          fat_g: highFatG,
+        }),
+        low_carb_targets: Object.freeze({
+          calories_kcal: proteinG * 4 + lowCarbG * 4 + lowFatG * 9,
+          protein_g: proteinG,
+          carbohydrate_g: lowCarbG,
+          fat_g: lowFatG,
+        }),
+      });
+    }
+    if (flexible8020Config) {
+      const cleanKcal = Math.round(targetCalories * 0.80);
+      const flexibleKcal = targetCalories - cleanKcal;
+      flexible8020Config = Object.freeze({
+        ...flexible8020Config,
+        clean_calories_kcal: cleanKcal,
+        flexible_calories_kcal: flexibleKcal,
+        flexible_carbs_g: Math.round((flexibleKcal * 0.60) / 4),
+        flexible_fat_g: Math.round((flexibleKcal * 0.40) / 9),
       });
     }
   }
@@ -2282,10 +2321,25 @@ export function buildMasterEngineV2(inputs) {
       ),
     ),
   );
-  const culinaryPreflight = evaluateCulinaryPreflight(reconciledCulinaryMeals, {
+  // Pre-launch items 2 + 6, final plate: (2) a fasting client's meal
+  // times are stamped from the plan's own eating window, distributed
+  // inside it — never left for a surface to invent from the non-fasting
+  // default table (08:30–21:00 against a 12:00–20:00 window was the
+  // plan contradicting itself). Ramadan carries no clock window, so
+  // its meals stay untimed for the coach. (6) The title invariant runs
+  // on the final plate, after every pass that can change a protein.
+  const fastingMealTimes = mealTimesForFastingWindow(
+    universalTargets.fasting_window,
+    reconciledCulinaryMeals.length,
+  );
+  const finalCulinaryMeals = retitleMealsToServedProtein(reconciledCulinaryMeals)
+    .map((meal, index) => (fastingMealTimes[index]
+      ? { ...meal, timing: fastingMealTimes[index] }
+      : meal));
+  const culinaryPreflight = evaluateCulinaryPreflight(finalCulinaryMeals, {
     isSafe: (code) => isFoodClinicallySafe(code, culinaryAllergenContext),
   });
-  const culinaryRecipeMeals = reconciledCulinaryMeals.map((meal) => {
+  const culinaryRecipeMeals = finalCulinaryMeals.map((meal) => {
     const result = culinaryPreflight.meals.find((m) => m.meal_number === meal.meal_number) || {};
     return {
       ...meal,
@@ -2309,6 +2363,22 @@ export function buildMasterEngineV2(inputs) {
     universalTargets.plate_capacity_note_ar = servedGap < 0
       ? `الأكل اللي في الأطباق ${Math.round(servedCalories)} سعرة مقابل هدف ${universalTargets.target_calories} سعرة: الأصناف المتاحة للعميل (حدود سريرية، حساسية، أو سعة معدة بعد عملية) مش قادرة تشيل اليوم كله. راجع عدد الوجبات أو الهدف مع العميل.`
       : `الأكل اللي في الأطباق ${Math.round(servedCalories)} سعرة مقابل هدف ${universalTargets.target_calories} سعرة: الأطباق زيادة عن الهدف، راجع الكميات.`;
+  }
+
+  // Pre-launch item 6: the low-carb note states the carbohydrate the
+  // meals actually carry, summed from the final plates — not a target
+  // computed before the guardrails and the serving passes ran. The
+  // prescription itself stays in net_carbs_target_g / carb_g; when the
+  // plates cannot hold it, the capacity note above says so.
+  if (universalTargets.targeted_low_carb) {
+    const servedCarbG = Math.round(culinaryRecipeMeals.reduce(
+      (total, meal) => total + (meal.items || []).reduce((sum, item) => sum + (Number(item.carb_g) || 0), 0),
+      0,
+    ));
+    universalTargets.targeted_low_carb = Object.freeze({
+      ...universalTargets.targeted_low_carb,
+      carb_timing_ar: `${servedCarbG} جم كاربوهيدرات يومياً من مصادر بطيئة الامتصاص، والجزء الأكبر منها في الوجبة قبل التمرين وبعده.`,
+    });
   }
 
   // The canonical targets go INTO the pipeline so its own stages (and the
@@ -2346,6 +2416,8 @@ export function buildMasterEngineV2(inputs) {
       meal_number: crm.meal_number,
       meal_name_ar: crm.meal_name_ar,
       recipe_title_ar: crm.recipe_title_ar,
+      // Item 2: the fasting-window timing rides every copy of the meals.
+      ...(crm.timing ? { timing: crm.timing } : {}),
       recipe_description_ar: crm.recipe_description_ar,
       target_macros: crm.target_macros,
       actual_macros: crm.actual_macros,

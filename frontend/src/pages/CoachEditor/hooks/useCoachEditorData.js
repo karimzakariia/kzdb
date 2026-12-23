@@ -1,5 +1,5 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
-import { defaultMealTimeByIndex } from '../../../utils/mealTimes.js';
+import { mealTimeForPlan } from '../../../utils/mealTimes.js';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel.js';
 import { resolvePlanStepsTarget, mirrorEditedStepsIntoProgram } from '../../../utils/planStepsTarget.js';
 import { resolveCardioStrategyReasonAr, isCardioStepsReviewDue } from '../../../utils/cardioStepsDisplay.js';
@@ -418,19 +418,28 @@ export function useCoachEditorData() {
       mappedMeals = master.nutrition_program.culinary_meals.map((cm, cmIdx) => ({
         id: `m${cm.meal_number || cmIdx + 1}`,
         name: cm.recipe_title_ar || cm.meal_name_ar || `الوجبة ${cm.meal_number || cmIdx + 1}`,
-        time: defaultMealTimeByIndex(cmIdx),
+        // Item 2: the meal's stamped timing wins; a stored fasting plan
+        // without one distributes inside its eating window, never the
+        // non-fasting default table.
+        time: cm.timing || mealTimeForPlan(cmIdx, master.nutrition_program.culinary_meals.length, rawNutrition?.targets?.fasting_window),
         // The meal's real totals: the sum of its items (the stored meal macros use other names).
         macros: mealTotalsFromItems(cm.items),
         items: (cm.items || []).map((it, itIdx) => ({
           id: `it_${cmIdx}_${itIdx}`,
-          code: it.food_code,
-          name: it.name_ar || it.name_en,
-          amount: it.portion_g || 100,
+          code: it.food_code || it.code,
+          name: it.name_ar || it.name || it.name_en,
+          // Pre-launch item 1: some stored plates carry the editor's
+          // flat item shape (amount/p/c/f/cal) inside culinary_meals —
+          // the add/duplicate/template handlers wrote it there. Reading
+          // portion_g only showed every such item as 100 g on reload.
+          // The server now syncs editor edits into the canonical shape
+          // on save; this fallback recovers plates stored before that.
+          amount: it.portion_g ?? it.amount ?? 100,
           unit: 'جم',
-          p: Number((it.protein_g || 0).toFixed(1)),
-          c: Number((it.carb_g || 0).toFixed(1)),
-          f: Number((it.fat_g || 0).toFixed(1)),
-          cal: Math.round(it.calories_kcal || 0),
+          p: Number((it.protein_g ?? it.p ?? 0).toFixed(1)),
+          c: Number((it.carb_g ?? it.c ?? 0).toFixed(1)),
+          f: Number((it.fat_g ?? it.f ?? 0).toFixed(1)),
+          cal: Math.round(it.calories_kcal ?? it.cal ?? 0),
           category: it.category || 'MAIN'
         }))
       }));

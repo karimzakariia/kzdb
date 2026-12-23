@@ -41,6 +41,29 @@ export { getActiveClinicalLockout };
 const triState = (v) => (v == null || v === '' ? null : Boolean(v));
 const nullableNumber = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
+// Pre-launch item 3: no raw database (or other internal) error may ever
+// reach the client from the check-in path. Handlers log the real error
+// server-side and answer this generic Arabic message instead. The only
+// messages passed through are the known coach-facing domain refusals
+// below, whose texts are Arabic and written for the reader.
+const CHECKIN_GENERIC_ERROR_AR = "حدث خطأ أثناء معالجة المتابعة. حاول مرة أخرى، ولو استمرت المشكلة تواصل مع الكوتش.";
+const CHECKIN_DOMAIN_ERROR_CODES = new Set([
+  "CUSTOM_MACROS_OUT_OF_RANGE",
+  "PROGRAM_WITHHELD",
+  "BASE_TARGETS_UNREADABLE",
+]);
+function safeCheckinErrorMessage(error, fallback = CHECKIN_GENERIC_ERROR_AR) {
+  const message = typeof error?.message === "string" ? error.message : "";
+  if (
+    CHECKIN_DOMAIN_ERROR_CODES.has(error?.code)
+    && /[\u0600-\u06FF]/.test(message)
+    && !/Sequelize|ER_[A-Z_]+|\bSELECT\b|\bINSERT\b|\bUPDATE\b/i.test(message)
+  ) {
+    return message;
+  }
+  return fallback;
+}
+
 /**
  * Submit weekly check-in
  */
@@ -203,6 +226,23 @@ export async function submitCheckin(req, res) {
       return res.status(400).json({ success: false, error: "يجب إدخال وزن حقيقي وصالح (> 20 كجم) لإرسال المتابعة" });
     }
 
+    // Pre-launch item 3: adherence is REQUIRED. An empty field used to
+    // flow through as null and surface a raw database error to the
+    // client; now empty/invalid values get a clear Arabic 400 before any
+    // database write. A numeric string is accepted (mobile clients), a
+    // boolean/fraction/out-of-range value is not.
+    const adherenceRaw = nutrition_adherence_percent;
+    const parsedAdherence = (typeof adherenceRaw === "number" || (typeof adherenceRaw === "string" && adherenceRaw.trim() !== ""))
+      ? Number(adherenceRaw)
+      : NaN;
+    if (!Number.isInteger(parsedAdherence) || parsedAdherence < 0 || parsedAdherence > 100) {
+      return res.status(400).json({
+        success: false,
+        code: "ADHERENCE_REQUIRED",
+        error: "يرجى إدخال نسبة الالتزام بالدايت (رقم من 0 إلى 100) قبل إرسال المتابعة الأسبوعية",
+      });
+    }
+
     // -------------------------------------------------------------
     // Tier 0 / Tier 1 Authoritative Server-Side Schedule Guard
     // -------------------------------------------------------------
@@ -326,7 +366,7 @@ export async function submitCheckin(req, res) {
     const isConsecutivePlateau = previousCheckin && previousCheckin.analysis_status === "PLATEAU_DETECTED";
 
     // Calculate consecutive high compliance weeks (>= 85%)
-    let consecutiveHighComplianceWeeks = Number(nutrition_adherence_percent) >= 85 ? 1 : 0;
+    let consecutiveHighComplianceWeeks = parsedAdherence >= 85 ? 1 : 0;
     if (consecutiveHighComplianceWeeks === 1) {
       for (const c of pastCheckins) {
         if (Number(c.nutrition_adherence_percent) >= 85) {
@@ -413,7 +453,7 @@ export async function submitCheckin(req, res) {
       hip_circumference_cm: hip_circumference_cm ? Number(hip_circumference_cm) : null,
       // B2-3: null passes through — Number(null) is 0, which would
       // fabricate 0% adherence. The engine reads null as "not chosen".
-      nutrition_adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
+      nutrition_adherence_percent: parsedAdherence,
       workouts_completed: Number(workouts_completed),
       workouts_scheduled: effectiveWorkoutsScheduled,
       biofeedback: {
@@ -488,7 +528,7 @@ export async function submitCheckin(req, res) {
           average_weight_kg: weeklyWeight,
           // B2-3: null passes through (see evalInput) — a 0 here would
           // mark the week low-adherence instead of unknown.
-          adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
+          adherence_percent: parsedAdherence,
           planned_target_kcal: planTargetKcal,
           reported_intake_kcal: reportedIntakeKcal,
         },
@@ -609,7 +649,7 @@ export async function submitCheckin(req, res) {
       waist_circumference_cm: waist_circumference_cm ? Number(waist_circumference_cm) : null,
       // B2-3: null passes through and is stored as NULL (model allows it
       // now) — omitting the key would store the fabricated default 100.
-      nutrition_adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
+      nutrition_adherence_percent: parsedAdherence,
       workouts_completed: Number(workouts_completed),
       workouts_scheduled: effectiveWorkoutsScheduled,
       biofeedback: evalInput.biofeedback,
@@ -697,7 +737,7 @@ export async function submitCheckin(req, res) {
         analysis: analysisOutput,
         // B2-3: null passes through — a 0 in the triage echo would
         // fabricate 0% adherence.
-        adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
+        adherence_percent: parsedAdherence,
         weight_change_percent: analysisOutput.weight_change_percent,
         max_pain_level: maxPainLevel,
         flagged_pains: evalInput.pain_reports,
@@ -837,7 +877,7 @@ export async function submitCheckin(req, res) {
             analysis_status: analysisOutput.analysis_status,
             analysis: analysisOutput,
             // B2-3: null passes through (see shadow triage above).
-            adherence_percent: nutrition_adherence_percent == null ? null : Number(nutrition_adherence_percent),
+            adherence_percent: parsedAdherence,
             weight_change_percent: analysisOutput.weight_change_percent,
             max_pain_level: maxPainLevel,
             flagged_pains: evalInput.pain_reports,
@@ -944,7 +984,7 @@ export async function submitCheckin(req, res) {
       });
     }
     console.error("Error evaluating check-in:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -977,7 +1017,7 @@ export async function decideDeload(req, res) {
     return res.status(200).json({ success: true, deload_decision: decision, progression: await loadProgressionState(checkin.user_id) });
   } catch (error) {
     console.error("Error deciding deload:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -1023,7 +1063,7 @@ export async function getClientCheckins(req, res) {
       photos
     });
   } catch (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -1330,7 +1370,7 @@ export async function updateCheckinMeasurements(req, res) {
     });
   } catch (error) {
     console.error("Error updating checkin measurements:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -1684,10 +1724,10 @@ export async function approveCheckin(req, res) {
         );
       } catch (err) {
         if (err?.code === "CUSTOM_MACROS_OUT_OF_RANGE") {
-          return res.status(400).json({ success: false, error: err.message, code: err.code });
+          return res.status(400).json({ success: false, error: safeCheckinErrorMessage(err), code: err.code });
         }
         if (err?.code === "PROGRAM_WITHHELD") {
-          return res.status(409).json({ success: false, error: err.message, code: err.code });
+          return res.status(409).json({ success: false, error: safeCheckinErrorMessage(err), code: err.code });
         }
         throw err;
       }
@@ -1890,7 +1930,7 @@ export async function approveCheckin(req, res) {
     });
   } catch (error) {
     console.error("Error approving check-in:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -1942,7 +1982,7 @@ export async function openLateWindow(req, res) {
         reason: req.body.reason,
       });
     } catch (overrideError) {
-      return res.status(400).json({ success: false, error: overrideError.message });
+      return res.status(400).json({ success: false, error: safeCheckinErrorMessage(overrideError, "بيانات النافذة المتأخرة غير صالحة. راجع رقم الدورة وعدد الساعات وحاول مرة أخرى.") });
     }
 
     const progData = typeof program.program_data === "string"
@@ -1978,7 +2018,7 @@ export async function openLateWindow(req, res) {
     });
   } catch (error) {
     console.error("Error opening late window:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2063,7 +2103,7 @@ export async function previewAdaptation(req, res) {
       });
     } catch (e) {
       if (e?.code === "BASE_TARGETS_UNREADABLE") {
-        return res.status(409).json({ success: false, error: e.message, code: "BASE_TARGETS_UNREADABLE" });
+        return res.status(409).json({ success: false, error: safeCheckinErrorMessage(e), code: "BASE_TARGETS_UNREADABLE" });
       }
       return res.status(500).json({ success: false, error: "فشل حساب التكييف للمعاينة", code: "ADAPTATION_ENGINE_FAILED" });
     }
@@ -2087,7 +2127,7 @@ export async function previewAdaptation(req, res) {
     });
   } catch (error) {
     console.error("Error previewing adaptation:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2157,7 +2197,7 @@ export async function getCoachDigest(req, res) {
     return res.status(200).json({ success: true, digest });
   } catch (error) {
     console.error("Error building coach digest:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2237,7 +2277,7 @@ export async function bulkApproveCheckins(req, res) {
     return res.status(200).json({ success: true, approved, skipped });
   } catch (error) {
     console.error("Error bulk-approving check-ins:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2324,7 +2364,7 @@ export async function logWorkout(req, res) {
     });
   } catch (error) {
     console.error("Error logging workout:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2399,7 +2439,7 @@ export async function logMeal(req, res) {
     return res.status(201).json({ success: true, log });
   } catch (error) {
     console.error("Error logging meal:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2447,7 +2487,7 @@ export async function getCompletedWorkoutDays(req, res) {
       completed_count: completedDayNumbers.length,
     });
   } catch (error) {
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
 
@@ -2546,6 +2586,6 @@ export async function unlockClinicalSafety(req, res) {
     });
   } catch (error) {
     console.error("Error in unlockClinicalSafety:", error);
-    return res.status(500).json({ success: false, error: error.message });
+    return res.status(500).json({ success: false, error: safeCheckinErrorMessage(error) });
   }
 }
