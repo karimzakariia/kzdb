@@ -152,9 +152,10 @@ export default function WeeklyCheckinForm() {
     waist_circumference_cm: '',
     // B2-3 (Batch 4, gap #19 pattern): no default level. A slider
     // sitting at 100 reported adherence the client never chose, and the
-    // server read it as a real perfect week. null means "not chosen":
-    // the report goes out with null and the server maps it to coach
-    // review, never GREEN.
+    // server read it as a real perfect week. null means "not chosen".
+    // Pre-launch item 3: the field is REQUIRED — an unchosen adherence
+    // blocks the submit here and is refused by the server with a clear
+    // Arabic 400; it never goes out empty.
     nutrition_adherence_percent: null,
     // B26-A (P3): null = not chosen. The old default 4 reported four
     // sessions the client never did.
@@ -332,11 +333,17 @@ export default function WeeklyCheckinForm() {
         return;
       }
 
-      // Nutrition adherence validation — skipped when null: B2-3, null
-      // means "not chosen", and Number(null) is 0, which would pass
-      // today but must not validate a null as 0%.
-      const parsedAdherence = formData.nutrition_adherence_percent == null ? null : Number(formData.nutrition_adherence_percent);
-      if (parsedAdherence !== null && (isNaN(parsedAdherence) || parsedAdherence < 0 || parsedAdherence > 100)) {
+      // Pre-launch item 3: adherence is REQUIRED. null/empty means "not
+      // chosen" and must block the submit with a clear message — it used
+      // to go out empty and come back as a raw database error. (Also
+      // Number(null) is 0, which must never validate as a real 0%.)
+      if (formData.nutrition_adherence_percent == null || formData.nutrition_adherence_percent === '') {
+        setError('يرجى إدخال نسبة الالتزام بالدايت هذا الأسبوع قبل إرسال التقييم');
+        setIsSubmitting(false);
+        return;
+      }
+      const parsedAdherence = Number(formData.nutrition_adherence_percent);
+      if (isNaN(parsedAdherence) || parsedAdherence < 0 || parsedAdherence > 100) {
         setError('نسبة الالتزام بالدايت يجب أن تكون بين 0% و 100%');
         setIsSubmitting(false);
         return;
@@ -731,7 +738,7 @@ export default function WeeklyCheckinForm() {
               {/* Diet Adherence */}
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: 700 }}>
-                  <span style={{ color: '#0F172A' }}>نسبة الالتزام بالدايت والماكروز</span>
+                  <span style={{ color: '#0F172A' }}>نسبة الالتزام بالدايت والماكروز: <span style={{ color: '#DC2626' }}>* مطلوب</span></span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     {formData.nutrition_adherence_percent === null ? <span style={{ color: '#64748B', fontSize: '11px' }}>غير محدد — اكتب الرقم أو حرّك المؤشر</span> : null}
                     <SliderNumberInput value={formData.nutrition_adherence_percent} min={0} max={100} step={5} unit="%" onCommit={(v) => setFormData({ ...formData, nutrition_adherence_percent: v })} ariaLabel="اكتب نسبة الالتزام" color="#16A34A" />

@@ -49,6 +49,28 @@ const TRAINING_AGE_LEVEL = {
   '1_2_years': 'intermediate', '2_4_years': 'intermediate', over_4_years: 'advanced',
 };
 
+// Pre-launch item 5: the public form must never be filled from, or bound
+// to, a staff identity. With a coach session active and no client code
+// given, stored browser keys used to hand the form the coach code/phone.
+// This reads the active staff identity (if any) so the form can refuse
+// to adopt it; a real client's stored identity is untouched.
+function readStaffIdentity() {
+  try {
+    for (const key of ['z_coach_user', 'user']) {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (parsed && (parsed.role === 'ADMIN' || parsed.role === 'COACH')) {
+        return {
+          code: String(parsed.client_code || '').trim(),
+          phoneDigits: String(parsed.phone_number || '').replace(/\D/g, ''),
+        };
+      }
+    }
+  } catch {}
+  return null;
+}
+
 export default function FullIntakeForm() {
   const _navigate = useNavigate();
   const location = useLocation();
@@ -64,6 +86,8 @@ export default function FullIntakeForm() {
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(null);
   const [_renderError, _setRenderError] = useState(null);
+  // The client identity this form is bound to ('' = blank public form).
+  const [identity, setIdentity] = useState({ code: '', phone: '' });
 
   // Read URL query params (?code=...&phone=...)
   useEffect(() => {
@@ -72,14 +96,34 @@ export default function FullIntakeForm() {
       const qCode = queryParams.get('code');
       const qPhone = queryParams.get('phone');
 
-      if (qCode) sessionStorage.setItem('z_client_code', qCode.trim());
-      if (qPhone) sessionStorage.setItem('z_client_phone', qPhone.trim());
+      let clientCode = (qCode || '').trim() || sessionStorage.getItem('z_client_code') || localStorage.getItem('kz_client_code') || '';
+      let clientPhone = (qPhone || '').trim() || sessionStorage.getItem('z_client_phone') || localStorage.getItem('kz_client_phone') || '';
 
-      const clientCode = sessionStorage.getItem('z_client_code') || localStorage.getItem('kz_client_code') || '';
-      const clientPhone = sessionStorage.getItem('z_client_phone') || localStorage.getItem('kz_client_phone') || '';
+      // Pre-launch item 5: never adopt the coach identity. If the
+      // candidate code/phone belongs to the active staff session, purge
+      // the stored keys and open a blank public form instead.
+      const staff = readStaffIdentity();
+      if (staff) {
+        const phoneDigits = String(clientPhone).replace(/\D/g, '');
+        const codeIsStaff = Boolean(staff.code) && clientCode === staff.code;
+        const phoneIsStaff = staff.phoneDigits.length >= 8 && phoneDigits.endsWith(staff.phoneDigits.slice(-8));
+        if (codeIsStaff || (phoneIsStaff && !qCode)) {
+          clientCode = '';
+          clientPhone = '';
+          sessionStorage.removeItem('z_client_code');
+          sessionStorage.removeItem('z_client_phone');
+          localStorage.removeItem('kz_client_code');
+          localStorage.removeItem('kz_client_phone');
+        } else if (phoneIsStaff) {
+          clientPhone = '';
+          sessionStorage.removeItem('z_client_phone');
+          localStorage.removeItem('kz_client_phone');
+        }
+      }
 
       if (clientCode) sessionStorage.setItem('z_client_code', clientCode);
       if (clientPhone) sessionStorage.setItem('z_client_phone', clientPhone);
+      setIdentity({ code: clientCode, phone: clientPhone });
 
       if (!clientCode || !clientPhone) {
         // If query param is missing and no stored session, we allow direct filling without locking out
@@ -409,9 +453,12 @@ export default function FullIntakeForm() {
 
     try {
       setSubmitting(true);
-      const rawCode = sessionStorage.getItem('z_client_code') || localStorage.getItem('kz_client_code') || '1';
-      const code = String(rawCode).replace(/^#+/, '').trim();
-      const phone = sessionStorage.getItem('z_client_phone') || localStorage.getItem('kz_client_phone') || '01000000000';
+      // Pre-launch item 5: submit binds only to the resolved client
+      // identity. A blank public form sends no code/phone (the server
+      // creates the new client); it never invents code '1' and never
+      // borrows the coach identity from stored keys.
+      const code = String(identity.code || '').replace(/^#+/, '').trim();
+      const phone = identity.phone || '';
 
       const res = await fetch(`${API_BASE}/api/v1/intake/submit`, {
         method: 'POST',
@@ -461,7 +508,7 @@ export default function FullIntakeForm() {
           </div>
 
           <span style={{ display: 'inline-block', background: '#F1F5F9', color: '#0F172A', border: '1px solid #CBD5E1', padding: '3px 12px', borderRadius: '6px', fontSize: '11px', fontWeight: 800, marginBottom: '12px' }}>
-            كود المشترك: #{String(sessionStorage.getItem('z_client_code') || localStorage.getItem('kz_client_code') || '1').replace(/^#+/, '')}
+            كود المشترك: {submittedSuccess.client_code || identity.code ? `#${String(submittedSuccess.client_code || identity.code).replace(/^#+/, '')}` : 'غير محدد'}
           </span>
 
           <h3 style={{ fontWeight: 900, color: '#0F172A', fontSize: '20px', margin: '0 0 10px 0' }}>
@@ -544,7 +591,7 @@ export default function FullIntakeForm() {
                 استمارة التقييم الصحي والرياضي الماستر
               </h5>
               <div style={{ fontSize: '12px', color: '#64748B', marginTop: '2px' }}>
-                كود المشترك: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, monospace' }}>#{sessionStorage.getItem('z_client_code') || '1'}</strong> | هاتف: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, monospace' }}>{sessionStorage.getItem('z_client_phone') || 'غير محدد'}</strong>
+                كود المشترك: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, monospace' }}>{identity.code ? `#${identity.code}` : 'غير محدد'}</strong> | هاتف: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, monospace' }}>{identity.phone || 'غير محدد'}</strong>
               </div>
             </div>
           </div>

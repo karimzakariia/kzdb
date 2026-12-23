@@ -218,6 +218,7 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
       user_id: 9991,
       week_number: 1,
       weight_kg: 82.5,
+      nutrition_adherence_percent: 95,
     });
     await submitCheckin(call1.req, call1.res);
     assert.equal(call1.getStatus(), 201);
@@ -227,6 +228,7 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
       user_id: 9991,
       week_number: 2,
       weight_kg: 82.0,
+      nutrition_adherence_percent: 95,
     });
     await submitCheckin(call2.req, call2.res);
 
@@ -250,6 +252,7 @@ test('Red Team Item 6: Unique Check-in Submission per Week & 409 Conflict Guard'
       user_id: 9991,
       week_number: 1,
       weight_kg: 82.5,
+      nutrition_adherence_percent: 95,
     });
 
     await submitCheckin(req, res);

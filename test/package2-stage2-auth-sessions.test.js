@@ -45,6 +45,7 @@ function createMockRes() {
     clearCookie(name, opts) {
       delete out.cookies[name];
       out.clearedCookie = { name, opts };
+      (out.clearedCookies ||= []).push({ name, opts });
       return this;
     }
   };
@@ -141,11 +142,15 @@ test("Stage 2 - S4-8: Coach/admin httpOnly cookies authenticate without Bearer h
     await requireAdmin(reqWithCookie, authMock.res, () => { adminNextCalled = true; });
     assert.equal(adminNextCalled, true, "requireAdmin must succeed for authenticated coach");
 
-    // 4. logout clears coach_token cookie
+    // 4. logout clears the coach_token cookie AND the /zc gate cookie
+    // (pre-launch item 4: the gate must not survive logout).
     const logoutMock = createMockRes();
     await logout(reqWithCookie, logoutMock.res);
     assert.equal(logoutMock.statusCode, 200);
-    assert.equal(logoutMock.clearedCookie?.name, "coach_token");
+    assert.deepEqual(
+      (logoutMock.clearedCookies || []).map((c) => c.name).sort(),
+      ["coach_entry", "coach_token"],
+    );
   } finally {
     await coachUser.destroy().catch(() => {});
   }

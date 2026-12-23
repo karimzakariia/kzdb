@@ -13,6 +13,7 @@ export {
   capBreakfastProteinAndRedistribute,
   diversifyDailyProteins,
   titleFromServedItems,
+  retitleMealsToServedProtein,
   diversifyFatSources,
   buildAllergenContext,
   carbPortionLimit,

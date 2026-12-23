@@ -326,15 +326,22 @@ test('Security Tier 2: CSRF Defense & Session Revocation Suite', async (t) => {
 
     let statusLogout = null;
     let bodyLogout = null;
+    // Pre-launch item 4 (intended behavior change): logoutAll now also
+    // clears the session and /zc gate cookies, so the mock must carry
+    // Express's clearCookie like a real response does.
+    const clearedCookies = [];
     const reqLogout = { user: { id: testUser.id } };
     const resLogout = {
       status: (c) => { statusLogout = c; return resLogout; },
-      json: (d) => { bodyLogout = d; return resLogout; }
+      json: (d) => { bodyLogout = d; return resLogout; },
+      clearCookie: (name) => { clearedCookies.push(name); return resLogout; }
     };
 
     await logoutAll(reqLogout, resLogout);
     assert.equal(statusLogout, 200);
     assert.equal(bodyLogout?.success, true);
+    assert.ok(clearedCookies.includes('coach_token'), 'logout-all must clear the session cookie');
+    assert.ok(clearedCookies.includes('coach_entry'), 'logout-all must clear the /zc gate cookie');
 
     await testUser.reload();
     assert.equal(testUser.token_version, versionBefore + 1, 'token_version must increment upon logout-all');

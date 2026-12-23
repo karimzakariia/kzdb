@@ -214,6 +214,35 @@ const CLIENT_PHONE_MISMATCH = Object.freeze({
  * Whether a client found by code may have their intake written with this phone: the phone on file
  * (same digits, or the same last 8 digits either way), or a draft still on a TEMP_ phone (none to check).
  */
+// Pre-launch item 5: the public intake form must never be filled from,
+// or bound to, a staff identity. Opening it without a client code while
+// a coach session was active used to adopt the coach code/phone (stored
+// browser keys) and the public endpoints then tried to create a CLIENT
+// row carrying the coach phone (raw unique-constraint 500) — or link the
+// submission to that identity. A staff code or a staff phone is now
+// refused cleanly and neutrally before any user resolution or write.
+const STAFF_INTAKE_IDENTITY_REFUSED = Object.freeze({
+  code: "INTAKE_IDENTITY_NOT_ALLOWED",
+  error: "بيانات الاستمارة غير صالحة. تأكد من كود المشترك ورقم الموبايل وحاول مرة أخرى.",
+});
+async function isStaffIntakeIdentity(cleanClientCode, rawPhone) {
+  if (cleanClientCode) {
+    const byCode = await User.findOne({ where: { client_code: cleanClientCode } }) ||
+      await User.findOne({ where: { id: isNaN(parseInt(cleanClientCode, 10)) ? 0 : parseInt(cleanClientCode, 10) } });
+    if (byCode && byCode.role !== 'CLIENT') return true;
+  }
+  const givenDigits = String(rawPhone || "").replace(/\D/g, "");
+  if (givenDigits.length >= 8) {
+    const staff = await User.findAll({
+      where: { role: ['ADMIN', 'COACH'] },
+      attributes: ['phone_number'],
+    });
+    const givenTail = givenDigits.slice(-8);
+    if (staff.some((u) => String(u.phone_number || "").replace(/\D/g, "").endsWith(givenTail))) return true;
+  }
+  return false;
+}
+
 function mayWriteIntake(user, rawPhone) {
   const onFileRaw = String(user?.phone_number || "");
   if (onFileRaw.startsWith("TEMP_")) return true;
@@ -303,6 +332,10 @@ export const saveDraftIntake = async (req, res) => {
     // nameless client is stored with no name (null), and every display
     // falls back to a code-derived label instead.
     const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
+
+    if (await isStaffIntakeIdentity(cleanClientCode, rawPhone)) {
+      return res.status(403).json(STAFF_INTAKE_IDENTITY_REFUSED);
+    }
 
     let user = null;
     if (cleanClientCode) {
@@ -411,6 +444,10 @@ export const submitPublicIntake = async (req, res) => {
     // nameless client is stored with no name (null), and every display
     // falls back to a code-derived label instead.
     const suppliedName = full_name || `${intakePayload.personal?.firstName || ""} ${intakePayload.personal?.lastName || ""}`.trim();
+
+    if (await isStaffIntakeIdentity(cleanClientCode, rawPhone)) {
+      return res.status(403).json(STAFF_INTAKE_IDENTITY_REFUSED);
+    }
 
     let user = null;
     if (cleanClientCode) {

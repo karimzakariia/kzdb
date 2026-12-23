@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Settings, Users, LogOut, ChevronDown } from 'lucide-react';
 import { getStoredCoachConfig } from '../../utils/themeAndCoachConfig';
+import { API_BASE } from '../../config/api';
 
 export default function CoachAccountDropdown() {
   const [isOpen, setIsOpen] = useState(false);
@@ -38,11 +39,25 @@ export default function CoachAccountDropdown() {
     };
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('z_auth_token');
-    localStorage.removeItem('z_coach_user');
-    setIsOpen(false);
-    navigate('/login');
+  const handleLogout = async () => {
+    // Pre-launch item 4: logout must reach the server so it clears the
+    // session cookie AND the /zc gate cookie. Clearing localStorage
+    // alone left the gate cookie alive for 12 hours, so the client
+    // login page kept showing the coach form after logout. Await the
+    // call before navigating; leave anyway if the network fails.
+    try {
+      await fetch(`${API_BASE}/api/v1/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch {
+      // Offline: local session is still dropped below.
+    } finally {
+      localStorage.removeItem('z_auth_token');
+      localStorage.removeItem('z_coach_user');
+      setIsOpen(false);
+      navigate('/login');
+    }
   };
 
   return (

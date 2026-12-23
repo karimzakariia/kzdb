@@ -1,5 +1,5 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
-import { defaultMealTimeByIndex } from '../../../utils/mealTimes.js';
+import { mealTimeForPlan, mealTimesForFastingWindow } from '../../../utils/mealTimes.js';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator.js';
 import { isCompoundExercise } from '../../../utils/trainingCouplingUtils.js';
 
@@ -57,16 +57,24 @@ export function cleanItemName(rawName) {
 export function adaptProgramToInteractiveMeals(masterProgram) {
   if (!masterProgram) return [];
   const rawNutrition = masterProgram.nutrition || masterProgram.nutrition_program;
-  
+  // Item 2: a stored fasting plan whose meals carry no timing gets its
+  // times distributed inside its own eating window, never the
+  // non-fasting default table (08:30–21:00 against a 16/8 window).
+  const fastingWindow = masterProgram.nutrition_program?.targets?.fasting_window
+    || masterProgram.nutrition_program?.fasting_window
+    || rawNutrition?.targets?.fasting_window
+    || null;
+
   if (masterProgram.nutrition_program && Array.isArray(masterProgram.nutrition_program.culinary_meals) && masterProgram.nutrition_program.culinary_meals.length > 0) {
-    return masterProgram.nutrition_program.culinary_meals.map((cm, cmIdx) => {
+    const culinaryMeals = masterProgram.nutrition_program.culinary_meals;
+    return culinaryMeals.map((cm, cmIdx) => {
       const mealNum = cm.meal_number || cmIdx + 1;
       const rawTitle = cm.recipe_title_ar || cm.meal_name_ar || cm.title || cm.name || `الوجبة ${mealNum}`;
       return {
         id: cm.id || `m${mealNum}`,
         title: cleanMealTitle(rawTitle, mealNum),
         workout_timing: cm.timing_relation || cm.workout_timing || 'NONE',
-        time: cm.timing || defaultMealTimeByIndex(cmIdx),
+        time: cm.timing || mealTimeForPlan(cmIdx, culinaryMeals.length, fastingWindow),
         completed: false,
         // The meal's real totals: the sum of its items (the stored meal macros use other names).
         macros: mealTotalsFromItems(cm.items),
@@ -104,11 +112,13 @@ export function adaptProgramToInteractiveMeals(masterProgram) {
   // live re-test found it on the approved trial plan) and is gone. The
   // branch itself stays: pre-fix programs must still display their meals.
   if (rawNutrition?.meals && Array.isArray(rawNutrition.meals) && rawNutrition.meals.length > 0) {
+    const fastingTimes = mealTimesForFastingWindow(fastingWindow, rawNutrition.meals.length);
     return rawNutrition.meals.map((m, mIdx) => {
       const mealNum = mIdx + 1;
       const rawTitle = m.title || m.name || `الوجبة ${mealNum}`;
       return {
         ...m,
+        ...(fastingTimes && !m.time ? { time: fastingTimes[mIdx] } : {}),
         id: m.id || `m${mealNum}`,
         title: cleanMealTitle(rawTitle, mealNum),
         completed: !!m.completed,
