@@ -67,7 +67,7 @@ test("B38-1: the form offers diabetes and insulin resistance as separate pills",
   const byKey = new Map(MEDICAL_CONDITION_OPTIONS.map((o) => [o.key, o.label]));
   assert.equal(byKey.get("diabetes"), "سكري", "the diabetes pill no longer claims insulin resistance");
   assert.equal(byKey.get("insulin_resistance"), "مقاومة أنسولين", "insulin resistance is its own pill");
-  assert.equal(MEDICAL_CONDITION_OPTIONS.length, 17, "17 condition pills after the split");
+  assert.equal(MEDICAL_CONDITION_OPTIONS.length, 7, "Step 2: the short pill list");
 
   const question = SETTINGS.find((item) => item.id === "medical_conditions");
   const settingsByValue = new Map((question.options || []).map((o) => [o.value, o.label]));

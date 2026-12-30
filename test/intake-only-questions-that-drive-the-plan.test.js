@@ -30,10 +30,10 @@ test("the questions that do drive the plan are still asked", () => {
   }
 });
 
-// The sugar-in-drinks question survives because the coach card reads it: the engine carries the
-// answer into the plan, and the coach editor maps it into the nutrition block the card renders.
-test("the sugar-in-drinks answer reaches the coach card", () => {
-  assert.ok(FORM.includes("beverage_sugar_intake"), "the question is still asked");
+// Step 2: the form no longer asks about sugar in drinks. An answer stored by an older intake is
+// still carried into the plan and shown on the coach card.
+test("a stored sugar-in-drinks answer still reaches the coach card", () => {
+  assert.ok(!FORM.includes("beverage_sugar_intake"), "the question is no longer asked");
   const engine = fs.readFileSync(path.join(ROOT, "src/master-engine-v2/build-master-engine-v2.js"), "utf8");
   assert.match(engine, /beverage_sugar_intake: effectiveIntake\?\.beverage_sugar_intake \|\| null/);
   const coachHook = fs.readFileSync(path.join(ROOT, "frontend/src/pages/CoachEditor/hooks/useCoachEditorData.js"), "utf8");

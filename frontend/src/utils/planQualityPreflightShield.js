@@ -7,6 +7,7 @@
  */
 
 import { evaluateClinicalSupplementSafety, findRetiredSupplement } from './clinicalSupplementSafetyEngine.js';
+import { isKneeRuleForbidden } from './jointSafety.js';
 
 export const AUDIT_STATUS = {
   READY: 'READY_FOR_DEPLOYMENT',
@@ -227,12 +228,17 @@ export function auditPlanPreflightQuality({
     const isKneeInjury = injuryStr.includes('knee') || injuryStr.includes('ركب') || injuryStr.includes('غضروف');
     const isBackInjury = injuryStr.includes('back') || injuryStr.includes('ظهر') || injuryStr.includes('فقر') || injuryStr.includes('ديسك');
     const isShoulderInjury = injuryStr.includes('shoulder') || injuryStr.includes('كتف');
+    const kneePain = trainee.knee_pain_level ?? trainee.injuries_map?.pain_level ?? null;
 
     workoutDays.forEach(day => {
       const exercises = Array.isArray(day.exercises) ? day.exercises : [];
       exercises.forEach(ex => {
         const name = String(ex.name_ar || ex.name || '').toLowerCase();
-        if (isKneeInjury && (name.includes('سكوات حر') || name.includes('barbell squat') || name.includes('leg extension'))) {
+        const code = String(ex.exercise_code || ex.code || '').toUpperCase();
+        const kneeRuled = isKneeRuleForbidden(code, kneePain) ||
+          ((name.includes('leg press') || name.includes('ضغط الأرجل')) && isKneeRuleForbidden('LEG_PRESS', kneePain)) ||
+          ((name.includes('leg extension') || name.includes('فرد الأرجل')) && isKneeRuleForbidden('LEG_EXTENSION', kneePain));
+        if (isKneeInjury && (kneeRuled || name.includes('سكوات حر') || name.includes('barbell squat'))) {
           injuryConflicts.push(`تمرين (${ex.name_ar || ex.name}) قد يضاعف إجهاد مفصل الركبة المصاب.`);
         }
         if (isBackInjury && (name.includes('ديدليفت') || name.includes('deadlift') || name.includes('barbell row'))) {

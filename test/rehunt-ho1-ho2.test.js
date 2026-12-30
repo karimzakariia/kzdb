@@ -135,8 +135,8 @@ test("R1 HO-1: a held slot is never silent — the decision flags it and is not 
   // B10-1: C06 and C15 hold no slot anymore, so they carry no equipment
   // flag — C06 is READY and C15 is withheld only by its short-sleep flag.
   // The guard itself is unchanged and is exercised here with a client who
-  // still holds slots: an elbow-injured no-equipment home client holds 10
-  // arm slots (ELBOW_INJURY_HELD). His decision must flag the injury that
+  // still holds slots: an elbow-injured no-equipment home client holds 35
+  // push and pull slots (ELBOW_INJURY_HELD). His decision must flag the injury that
   // holds them and must never be READY while slots are held, and his
   // training preflight must withhold the plan.
   const c06 = build("C06");
@@ -166,7 +166,11 @@ test("R1 HO-1: a held slot is never silent — the decision flags it and is not 
   });
   const elbowHeld = elbow.training_program.weeks.flatMap((w) => w.sessions.flatMap((s) => s.exercises))
     .filter((e) => String(e.exercise_code || "").startsWith("HELD_SLOT"));
-  assert.equal(elbowHeld.length, 10, `the elbow-injured home client must hold 10 arm slots, got ${elbowHeld.length}`);
+  // Step 2: push-ups and every rowing / pulling move load the elbow, and a bodyweight-only client
+  // has no grip-free substitute for them. Per week: push + pull (day A), push + pull (day B),
+  // vertical press + push + pull (day C) = 7, over 5 weeks = 35. Arm slots are filled with no-grip work.
+  assert.equal(elbowHeld.length, 35, `the elbow-injured home client must hold 35 push/pull slots, got ${elbowHeld.length}`);
+  assert.ok(elbowHeld.every((e) => /_(PUSH|PULL)$/.test(e.slot_code)), "only push and pull slots stay held");
   assert.ok(elbowHeld.every((e) => e.held_reason === "ELBOW_INJURY_HELD"), "the held reason must be the elbow injury");
   assert.ok(decisionFlagCodes(elbow).includes("ACTIVE_INJURY_REQUIRES_COACH_REVIEW"),
     `the decision must flag the injury holding the slots, got: ${JSON.stringify(decisionFlagCodes(elbow))}`);

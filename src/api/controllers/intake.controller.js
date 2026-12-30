@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { evaluateIntake } from "z-coaching-intake-decision-engine";
 import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engine/adapters/intake-adapter.js";
+import { toEngineInput, unwrapAnswers } from "../../intake-decision-engine/adapters/engine-input.js";
 import { resolveDailySteps, stepsActivityFactor } from "../../steps-source/resolve-daily-steps.js";
 import { IntakeValidationError } from "../../intake-decision-engine/validation/intake-validation-error.js";
 import { buildMasterEngineV2 } from "../../../src/master-engine-v2/index.js";
@@ -18,6 +19,7 @@ import { recordAuditEvent } from "../services/auditLog.service.js";
 import { notifyProgramPublished } from "../services/notification.service.js";
 import { evaluateResourceOwnership } from "../../execution-engines/staff-role-governance-engine.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
+import { isPurged } from "../services/deletionLifecycle.service.js";
 
 const HEALTH_DATA_CONSENT_REQUIRED = Object.freeze({
   error: "يجب الموافقة على معالجة البيانات الصحية قبل حفظ أو إرسال الاستمارة",
@@ -56,9 +58,7 @@ function formatSubmissionWithDecryptedAnswers(submissionInstance) {
 
 // Helper: Build Explainable AI Safety & Rationale Audit
 function generateAiRationaleAudit(intakePayload, masterProgram) {
-  const base = (intakePayload?.answers && typeof intakePayload.answers === 'object')
-    ? { ...intakePayload.answers, ...intakePayload }
-    : (intakePayload || {});
+  const base = unwrapAnswers(intakePayload);
   const personal = base.personal || base.client || {};
   const training = base.training || {};
   const medical = base.medical || {};
@@ -211,6 +211,13 @@ const CLIENT_PHONE_MISMATCH = Object.freeze({
   error: "كود العميل ورقم الموبايل مش متطابقين. ادخل بنفس الرقم المسجل عند الكوتش.",
 });
 
+// A submission the coach has already taken into payment or drafting: a stale
+// open tab must not overwrite it or send it back to the review queue.
+const INTAKE_ALREADY_IN_PROCESS = Object.freeze({
+  code: "INTAKE_ALREADY_IN_PROCESS",
+  error: "استمارتك مستلمة بالفعل والكوتش بيجهز خطتك، ولذلك لا يمكن إرسالها مرة أخرى. لو محتاج تعدل أي بيانات تواصل مع الكوتش.",
+});
+
 /**
  * Whether a client found by code may have their intake written with this phone: the phone on file
  * (same digits, or the same last 8 digits either way), or a draft still on a TEMP_ phone (none to check).
@@ -317,7 +324,7 @@ export const getClientIntakeDraft = async (req, res) => {
       order: [["id", "DESC"]]
     });
 
-    const isSubmitted = submission && ["PENDING_COACH_REVIEW", "DRAFT_GENERATED", "APPROVED"].includes(submission.status);
+    const isSubmitted = submission && ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED", "APPROVED"].includes(submission.status);
     const isApproved = submission && submission.status === "APPROVED";
 
     return res.status(200).json({
@@ -402,7 +409,7 @@ export const saveDraftIntake = async (req, res) => {
       order: [["id", "DESC"]]
     });
 
-    if (submission && ["PENDING_COACH_REVIEW", "DRAFT_GENERATED", "APPROVED"].includes(submission.status)) {
+    if (submission && ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED", "APPROVED"].includes(submission.status)) {
       // If already submitted or approved, do NOT overwrite answers via background auto-save
       return res.status(200).json({
         message: "الاستمارة معتمدة بالفعل ومحفوظة",
@@ -491,6 +498,18 @@ export const submitPublicIntake = async (req, res) => {
       // Already counted once at submit entry (recordIntakeSubmit above).
       if (user && !(await mayAttachByPhone(req, user))) {
         return res.status(403).json(INTAKE_LINK_REQUIRED);
+      }
+    }
+
+    // Refuse before anything is written, the user row included.
+    if (user) {
+      const latest = await IntakeSubmission.findOne({
+        where: { user_id: user.id },
+        order: [["id", "DESC"]],
+        attributes: ["status"],
+      });
+      if (["PAYMENT_CONFIRMED", "DRAFT_GENERATED"].includes(latest?.status)) {
+        return res.status(409).json(INTAKE_ALREADY_IN_PROCESS);
       }
     }
 
@@ -616,6 +635,9 @@ export const verifyIntakePayment = async (req, res) => {
     endDate.setMonth(endDate.getMonth() + (Number(duration_months) || 3));
 
     const user = submission.user;
+    if (isPurged(user)) {
+      return res.status(410).json({ error: "تم مسح هذا الحساب نهائياً ولا يمكن تعديله." });
+    }
     if (user) {
       user.payment_status = "PAID";
       user.payment_method = payment_method || "INSTAPAY";
@@ -674,7 +696,7 @@ async function buildDraftMasterProgram({ intakePayload, phoneNumber, medicalRevi
   // document every later step mutates (cycle stamps, target syncs), so
   // the build is cloned into a plain object here, once.
   const rawProgram = JSON.parse(JSON.stringify(buildMasterEngineV2({
-    intake: { ...canonicalIntake, client_country: resolveCountryFromPhone(phoneNumber) },
+    intake: toEngineInput(canonicalIntake, intakePayload, resolveCountryFromPhone(phoneNumber)),
     evaluationContext,
     nutritionFoodCatalog: catalog,
     options: {}

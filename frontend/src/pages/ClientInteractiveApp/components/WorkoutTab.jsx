@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { getPrehabRoutine } from '../../../utils/posturalPrehabEngine';
 import { READINESS_GUIDANCE_AR } from '../../../utils/progressionEngine';
+import { findProgressionEntry } from '../../../utils/jointSafety.js';
 import ExerciseLogCard from './ExerciseLogCard';
+import { hasExerciseVideo } from '../../../utils/youtubeUrl.js';
 
 export default function WorkoutTab({
   trainingWeeks = [],
@@ -572,7 +574,7 @@ export default function WorkoutTab({
             {typeof updateLogDraft === 'function' && (
               <ExerciseLogCard
                 exercise={ex}
-                progressionEntry={progression?.exercises?.[ex.code || ex.id]}
+                progressionEntry={findProgressionEntry(progression?.exercises, ex.code || ex.id)}
                 draft={sessionLogDraft[ex.code || ex.id]}
                 onChange={updateLogDraft}
                 onRepeatLast={repeatLastLog}
@@ -627,37 +629,39 @@ export default function WorkoutTab({
             {/* Technique & Video Trigger Buttons */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               {/* Watch Video / Short */}
-              <button
-                type="button"
-                onClick={() => setActiveVideoExercise(ex)}
-                style={{
-                  flex: 1,
-                  height: '28px',
-                  borderRadius: '6px',
-                  background: '#F8FBFF',
-                  color: '#284C7C',
-                  border: '1px solid #D9E7F5',
-                  fontSize: '0.7rem',
-                  fontWeight: 600,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#EBF4FE';
-                  e.currentTarget.style.borderColor = '#C5DBF0';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = '#F8FBFF';
-                  e.currentTarget.style.borderColor = '#D9E7F5';
-                }}
-              >
-                <Play style={{ width: '13px', height: '13px', fill: '#284C7C' }} />
-                <span>مشاهدة التكنيك بالفيديو</span>
-              </button>
+              {hasExerciseVideo(ex) && (
+                <button
+                  type="button"
+                  onClick={() => setActiveVideoExercise(ex)}
+                  style={{
+                    flex: 1,
+                    height: '28px',
+                    borderRadius: '6px',
+                    background: '#F8FBFF',
+                    color: '#284C7C',
+                    border: '1px solid #D9E7F5',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.background = '#EBF4FE';
+                    e.currentTarget.style.borderColor = '#C5DBF0';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.background = '#F8FBFF';
+                    e.currentTarget.style.borderColor = '#D9E7F5';
+                  }}
+                >
+                  <Play style={{ width: '13px', height: '13px', fill: '#284C7C' }} />
+                  <span>مشاهدة التكنيك بالفيديو</span>
+                </button>
+              )}
 
               {/* Expand Cues & Safety */}
               <button

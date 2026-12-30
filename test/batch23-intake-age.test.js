@@ -13,7 +13,7 @@ import { evaluateIntake } from "../src/intake-decision-engine/index.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
 import { assessServiceScope, MIN_TRAINEE_AGE } from "../src/api/services/serviceScope.js";
 import { resolveHiitAtRisk, evaluateHiitSave } from "../src/api/utils/hiitSaveGuard.js";
-import { MEDICAL_CONDITION_OPTIONS, DIETARY_PREFERENCE_OPTIONS } from "../frontend/src/pages/FullIntakeForm.constants.js";
+import { MEDICAL_CONDITION_OPTIONS, LEGACY_CONDITION_LABELS, DIETARY_PREFERENCE_OPTIONS } from "../frontend/src/pages/FullIntakeForm.constants.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -105,14 +105,12 @@ test("B23-18: a milk-allergic client gets no dairy on the served plate", () => {
 
 // ---------- B23-21: intake form package ----------
 
-test("B23-21: condition pills are the 17-option list — arthritis and celiac in, renal out, insulin resistance split from diabetes (B38-1)", () => {
+test("B23-21 / Step 2: condition pills are the short list — every other illness goes to the free text", () => {
   const keys = MEDICAL_CONDITION_OPTIONS.map((c) => c.key);
-  assert.equal(keys.length, 17, "17 condition pills");
-  assert.ok(keys.includes("arthritis"), "arthritis pill present");
-  assert.ok(keys.includes("celiac"), "celiac pill present");
+  assert.deepEqual(keys.sort(), ["bariatric_surgery", "diabetes", "gi_tract", "heart_condition", "hypertension", "insulin_resistance", "thyroid"]);
   assert.ok(!keys.includes("renal"), "renal pill removed — kidney is out of scope as an offered choice");
-  assert.equal(MEDICAL_CONDITION_OPTIONS.find((c) => c.key === "arthritis").label, "التهاب مفاصل");
-  assert.equal(MEDICAL_CONDITION_OPTIONS.find((c) => c.key === "celiac").label, "سيلياك / حساسية القمح");
+  assert.equal(LEGACY_CONDITION_LABELS.arthritis, "التهاب مفاصل", "an old draft's arthritis still has its label");
+  assert.equal(LEGACY_CONDITION_LABELS.celiac, "سيلياك / حساسية القمح", "an old draft's celiac still has its label");
 });
 
 test("B23-21: no vegan option, no drug-allergy question", () => {
@@ -282,10 +280,10 @@ test("B23-23: a 75-year-old through the engine directly is unaffected by the gat
 
 // ---------- B23-24: smoking handling ----------
 
-test("B23-24: the form asks about smoking and the fatigue baseline near sleep", () => {
+test("B23-24 / Step 2: the form asks about smoking; cigarette count and fatigue baseline are no longer asked", () => {
   assert.ok(FORM.includes("smoking_status"), "smoking question exists in the deep form");
-  assert.ok(FORM.includes("cigarettes_per_day"), "cigarettes-per-day field exists in the deep form");
-  assert.ok(FORM.includes("قيّم مستوى تعبك وتعافيك اليوم من ٠ لـ ١٠"), "fatigue question uses the exact agreed text");
+  assert.ok(!FORM.includes("cigarettes_per_day"), "cigarettes-per-day question removed");
+  assert.ok(!FORM.includes("intake_fatigue_baseline"), "fatigue baseline question removed");
   const smokingQ = SETTINGS.find((item) => item.id === "smoking_status");
   assert.ok(smokingQ, "smoking question exists in the settings JSON");
   assert.deepEqual((smokingQ.options || []).map((o) => o.value), ["no", "ex-smoker", "current"]);

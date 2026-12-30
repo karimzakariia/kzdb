@@ -5,7 +5,7 @@ import {
   weekOneDuration,
 } from "../src/cardio-progression/build-cardio-progression.js";
 
-test("P1-B8: progression ramps to the ceiling by week 3 and deloads week 4", () => {
+test("P1-B8: progression ramps to the ceiling by week 3 and deloads week 5 with the strength deload", () => {
   const weeks = buildCardioProgression({
     baseDurationMinutes: 20,
     intensity: "LOW",
@@ -14,9 +14,10 @@ test("P1-B8: progression ramps to the ceiling by week 3 and deloads week 4", () 
   assert.equal(weeks.length, 5);
   assert.deepEqual(
     weeks.map((w) => w.duration_minutes),
-    [16, 18, 20, 15, 16],
+    [16, 18, 20, 20, 15],
   );
-  assert.equal(weeks[3].is_deload, true);
+  assert.equal(weeks[3].is_deload, false);
+  assert.equal(weeks[4].is_deload, true);
   assert.equal(weeks[0].is_deload, false);
   assert.equal(weeks[0].sessions_per_week, 2);
   assert.equal(weeks[0].intensity, "LOW");

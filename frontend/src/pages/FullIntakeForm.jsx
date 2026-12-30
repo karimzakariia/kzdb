@@ -7,7 +7,8 @@ import { optimizeImageFile, optimizeMultipleFiles } from '../utils/imageOptimize
 import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
 import CurvedSelect from '../components/common/CurvedSelect';
 import { HEALTH_DATA_CONSENT_TEXT_AR, hasHealthDataConsent, buildHealthDataConsent } from '../config/healthDataConsent';
-import { MEDICAL_CONDITION_OPTIONS, DIETARY_PREFERENCE_OPTIONS } from './FullIntakeForm.constants.js';
+import { MEDICAL_CONDITION_OPTIONS, LEGACY_CONDITION_LABELS, DIETARY_PREFERENCE_OPTIONS } from './FullIntakeForm.constants.js';
+import { INTAKE_FORM_VERSION, isPreNoPreselectDraft, unwrapIntakeAnswers, intakeScopeWarnings } from '../utils/intakeDraft.js';
 import { EMPTY_MASTER_INTAKE, stripLegacyTemplateDefaults } from './FullIntakeForm.template.js';
 import { resolveIntakeIdentity } from '../utils/intakeIdentity.js';
 
@@ -42,6 +43,45 @@ function cleanArabicNumStr(val) {
     .replace(/[۰۱۲۳۴۵۶۷۸۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
     .replace(/,/g, '.')
     .replace(/[^\d.]/g, '');
+}
+
+// Old drafts from the pre-filled form get their template values cleared, level by level.
+const prepareDraftLayer = (layer) => (isPreNoPreselectDraft(layer)
+  ? stripLegacyTemplateDefaults(deepMerge(EMPTY_MASTER_INTAKE, layer))
+  : layer);
+
+function restoreDraft(stored) {
+  const { form_version: _version, ...answers } = unwrapIntakeAnswers(stored, prepareDraftLayer);
+  return deepMerge(EMPTY_MASTER_INTAKE, answers);
+}
+
+// The lock screen's wording for each server status.
+const SUBMITTED_STATUS_AR = {
+  PENDING_COACH_REVIEW: 'قيد مراجعة الكوتش',
+  PAYMENT_CONFIRMED: 'تم تأكيد الدفع — جاري تجهيز خطتك',
+  DRAFT_GENERATED: 'خطتك قيد الإعداد والمراجعة',
+  APPROVED: 'تم اعتماد خطتك',
+};
+
+/** The inline message under the field that stopped the submit. */
+function FieldError({ name, error }) {
+  if (error?.field !== name) return null;
+  return (
+    <div role="alert" style={{ marginTop: '6px', fontSize: '11.5px', fontWeight: 800, color: '#DC2626', lineHeight: 1.6 }}>
+      {error.message}
+    </div>
+  );
+}
+
+function ScopeWarnings({ warnings }) {
+  if (warnings.length === 0) return null;
+  return (
+    <div role="alert" data-testid="scope-warnings" style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '10px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {warnings.map((w) => (
+        <span key={w.code} style={{ fontSize: '12px', fontWeight: 800, color: '#991B1B', lineHeight: 1.7 }}>{w.message}</span>
+      ))}
+    </div>
+  );
 }
 
 // The general level each training-age answer implies (older consumers read experience_level).
@@ -87,6 +127,9 @@ export default function FullIntakeForm() {
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(null);
   const [_renderError, _setRenderError] = useState(null);
+  // The one validation problem on screen: { field, message } or null.
+  const [fieldError, setFieldError] = useState(null);
+  const [submitError, setSubmitError] = useState('');
   // The client identity this form is bound to ('' = blank public form).
   const [identity, setIdentity] = useState({ code: '', phone: '' });
 
@@ -132,7 +175,7 @@ export default function FullIntakeForm() {
       const data = await res.json();
 
       if (data && data.submission) {
-        if (['SUBMITTED', 'REVIEWED', 'LOCKED'].includes(data.submission.status)) {
+        if (data.isSubmitted) {
           setSubmittedSuccess(data.submission);
           return;
         }
@@ -141,7 +184,7 @@ export default function FullIntakeForm() {
           // shows only when the restored answers actually contain something
           // the client typed — an empty (auto-saved blank) draft restores a
           // blank form and needs no label.
-          const merged = stripLegacyTemplateDefaults(deepMerge(EMPTY_MASTER_INTAKE, data.submission.answers));
+          const merged = restoreDraft(data.submission.answers);
           setFormData(_prev => merged);
           if (JSON.stringify(merged) !== JSON.stringify(EMPTY_MASTER_INTAKE)) {
             setDraftRestored({ source: 'server', savedAt: data.submission.updatedAt || data.submission.updated_at || null });
@@ -153,7 +196,7 @@ export default function FullIntakeForm() {
         if (localDraft) {
           try {
             const parsed = JSON.parse(localDraft);
-            const merged = stripLegacyTemplateDefaults(deepMerge(EMPTY_MASTER_INTAKE, parsed));
+            const merged = restoreDraft(parsed);
             setFormData(_prev => merged);
             if (JSON.stringify(merged) !== JSON.stringify(EMPTY_MASTER_INTAKE)) {
               setDraftRestored({ source: 'local', savedAt: null });
@@ -183,28 +226,57 @@ export default function FullIntakeForm() {
       const phone = identity.phone;
       if (!code || !phone) { setSaveStatus(''); return; }
 
+      const draft = { ...formData, form_version: INTAKE_FORM_VERSION };
+      let localSaved = false;
       try {
-        localStorage.setItem(`z_intake_${code}_${phone}`, JSON.stringify(formData));
-        if (consentGiven) {
-          await fetch(`${API_BASE}/api/v1/intake/save-draft`, {
+        localStorage.setItem(`z_intake_${code}_${phone}`, JSON.stringify(draft));
+        localSaved = true;
+      } catch {
+        // Full storage (large photos) must not stop the server save.
+      }
+      if (consentGiven) {
+        try {
+          const res = await fetch(`${API_BASE}/api/v1/intake/save-draft`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               client_code: code,
               phone_number: phone,
-              answers: formData,
+              answers: draft,
               progress_percent: Math.round((currentStep / 4) * 100)
             })
           });
+          setSaveStatus(res.ok ? 'saved' : 'error');
+        } catch {
+          setSaveStatus('error');
         }
-        setSaveStatus('saved');
-      } catch {
-        setSaveStatus('saved');
+      } else {
+        setSaveStatus(localSaved ? 'saved' : 'error');
       }
     }, 1200);
 
     return () => clearTimeout(timer);
   }, [formData, currentStep, loadingDraft, submittedSuccess, consentGiven, identity]);
+
+  // Any edit clears the message; the next submit checks again.
+  useEffect(() => { setFieldError(null); setSubmitError(''); }, [formData]);
+
+  // Outline the offending field, bring it on screen and focus it (its step is already open).
+  useEffect(() => {
+    if (!fieldError) return undefined;
+    const el = document.querySelector(`[data-field="${fieldError.field}"]`);
+    if (!el) return undefined;
+    el.style.outline = '2px solid #DC2626';
+    el.style.outlineOffset = '4px';
+    el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    (el.querySelector('input:not([type="file"]), select, button, [tabindex]') || el).focus?.({ preventScroll: true });
+    return () => { el.style.outline = ''; el.style.outlineOffset = ''; };
+  }, [fieldError, currentStep]);
+
+  const failField = (step, field, message) => {
+    setCurrentStep(step);
+    setFieldError({ field, message });
+  };
 
   const toggleHealthDataConsent = () => {
     setFormData(prev => ({
@@ -345,105 +417,95 @@ export default function FullIntakeForm() {
 
   const handleSubmit = async () => {
     if (!consentGiven) {
-      alert('يجب الموافقة على معالجة البيانات الصحية في بداية الاستمارة قبل الإرسال.');
-      setCurrentStep(1);
+      failField(1, 'health_data_consent', 'يجب الموافقة على معالجة البيانات الصحية في بداية الاستمارة قبل الإرسال.');
       return;
     }
-    if (!formData.height_cm || !formData.weight_kg || !formData.age) {
-      alert('يرجى التأكد من ملء الطول، الوزن، والسن في الخطوة الأولى.');
-      setCurrentStep(1);
-      return;
-    }
-    if (!formData.circumferences?.waist_cm) {
-      alert('يرجى إدخال محيط الخصر (الوسط) للتمكن من حساب نسبة الدهون والمتابعة بدقة.');
-      setCurrentStep(1);
+    const missingBody = ['age', 'height_cm', 'weight_kg'].find((key) => !formData[key]);
+    if (missingBody) {
+      failField(1, missingBody, 'يرجى التأكد من ملء الطول، الوزن، والسن في الخطوة الأولى.');
       return;
     }
     if (formData.gender === 'female' && formData.medical_conditions?.female_cases?.answered !== true) {
-      alert('من فضلك جاوبي على سؤال الحالات الخاصة بالسيدات (ولادة حديثة، تكيس) في خطوة السجل الطبي.');
-      setCurrentStep(2);
+      failField(2, 'female_cases', 'من فضلك جاوبي على سؤال الحالات الخاصة بالسيدات (ولادة حديثة، تكيس) في خطوة السجل الطبي.');
       return;
     }
     if (Number(formData.age) > 0 && Number(formData.age) < 18
       && !(formData.guardian?.consent === true && String(formData.guardian?.name || '').trim() && String(formData.guardian?.phone || '').trim())) {
-      alert('المتدرب تحت 18 سنة: اكتب اسم ولي الأمر ورقم موبايله ووافق على الإقرار في الخطوة الأولى.');
-      setCurrentStep(1);
+      failField(1, 'guardian', 'المتدرب تحت 18 سنة: اكتب اسم ولي الأمر ورقم موبايله ووافق على الإقرار في الخطوة الأولى.');
       return;
     }
     if (!formData.training_logistics?.training_age) {
-      alert('يرجى اختيار بقالك قد إيه بتتمرن حديد (في خطوة التدريب) علشان نحدد حجم التمرين المناسب ليك.');
-      setCurrentStep(4);
+      failField(4, 'training_age', 'يرجى اختيار بقالك قد إيه بتتمرن حديد (في خطوة التدريب) علشان نحدد حجم التمرين المناسب ليك.');
       return;
     }
     // B26-A (P3): the form opens empty now, so the answers the old
     // template used to invent must be answered for real. Anything the
     // client never taps stays unanswered — never a silent default.
     if (!formData.gender) {
-      alert('يرجى اختيار النوع (ذكر / أنثى) في الخطوة الأولى.');
-      setCurrentStep(1);
+      failField(1, 'gender', 'يرجى اختيار النوع (ذكر / أنثى) في الخطوة الأولى.');
       return;
     }
     if (!formData.primary_goal) {
-      alert('يرجى اختيار هدفك الأساسي في الخطوة الأولى.');
-      setCurrentStep(1);
+      failField(1, 'primary_goal', 'يرجى اختيار هدفك الأساسي في الخطوة الأولى.');
+      return;
+    }
+    // Without these the engine would assume an answer (moderate movement, a full gym, active training).
+    if (!formData.neat_level) {
+      failField(1, 'neat_level', 'يرجى اختيار حركتك اليومية برا الجيم في الخطوة الأولى.');
       return;
     }
     if (!Array.isArray(formData.dangerous_symptoms) || formData.dangerous_symptoms.length === 0) {
-      alert('يرجى الإجابة على سؤال الأعراض الخطيرة في خطوة السجل الطبي (اختر "لا يوجد" لو مفيش أي عرض).');
-      setCurrentStep(2);
+      failField(2, 'dangerous_symptoms', 'يرجى الإجابة على سؤال الأعراض الخطيرة في خطوة السجل الطبي (اختر "لا يوجد" لو مفيش أي عرض).');
       return;
     }
     const med = formData.medical_conditions || {};
     if (med.has_conditions == null) {
-      alert('يرجى الإجابة على سؤال الحالات الطبية في خطوة السجل الطبي (نعم / لا).');
-      setCurrentStep(2);
+      failField(2, 'medical_conditions', 'يرجى الإجابة على سؤال الحالات الطبية في خطوة السجل الطبي (نعم / لا).');
       return;
     }
     const medPicked = (med.selected || []).filter((k) => k && k !== 'none');
     if (med.has_conditions === false && medPicked.length > 0) {
-      alert('اخترت "لا يوجد حالات طبية" وفي نفس الوقت اخترت حالات من القائمة — راجع إجابتك في خطوة السجل الطبي.');
-      setCurrentStep(2);
+      failField(2, 'medical_conditions', 'اخترت "لا يوجد حالات طبية" وفي نفس الوقت اخترت حالات من القائمة — راجع إجابتك في خطوة السجل الطبي.');
       return;
     }
-    if (med.has_conditions === true && medPicked.length === 0) {
-      alert('اخترت "يوجد حالات طبية" من غير ما تحدد أي حالة — اختر الحالة أو الحالات من القائمة في خطوة السجل الطبي.');
-      setCurrentStep(2);
+    if (med.has_conditions === true && medPicked.length === 0 && !String(med.other_condition_text || '').trim()) {
+      failField(2, 'medical_conditions', 'اخترت "يوجد حالات طبية" من غير ما تحدد أي حالة — اختر من القائمة أو اكتب الحالة في خانة "حالة أخرى".');
       return;
     }
     const inj = formData.injuries_map || {};
     if (inj.has_injuries == null) {
-      alert('يرجى الإجابة على سؤال الإصابات في خطوة السجل الطبي (نعم / لا).');
-      setCurrentStep(2);
+      failField(2, 'injuries', 'يرجى الإجابة على سؤال الإصابات في خطوة السجل الطبي (نعم / لا).');
       return;
     }
     const injPicked = (inj.selected_areas || []).filter((k) => k && k !== 'none');
     if (inj.has_injuries === false && injPicked.length > 0) {
-      alert('اخترت "لا يوجد إصابات" وفي نفس الوقت اخترت مناطق إصابة — راجع إجابتك في خطوة السجل الطبي.');
-      setCurrentStep(2);
+      failField(2, 'injuries', 'اخترت "لا يوجد إصابات" وفي نفس الوقت اخترت مناطق إصابة — راجع إجابتك في خطوة السجل الطبي.');
       return;
     }
     if (inj.has_injuries === true && injPicked.length === 0) {
-      alert('اخترت "يوجد إصابات" من غير ما تحدد أي منطقة — اختر منطقة الإصابة أو المناطق في خطوة السجل الطبي.');
-      setCurrentStep(2);
-      return;
-    }
-    if (inj.has_injuries === true && !inj.injury_nature) {
-      alert('يرجى تحديد طبيعة الإصابة (إجهاد تراكمي أو حادث مفاجئ) في خطوة السجل الطبي.');
-      setCurrentStep(2);
+      failField(2, 'injuries', 'اخترت "يوجد إصابات" من غير ما تحدد أي منطقة — اختر منطقة الإصابة أو المناطق في خطوة السجل الطبي.');
       return;
     }
     // Batch 35 (Karim, 2026-11-22): religion defaults to the regular option
     // (OTHER = no religious fasting) and never blocks submission; an empty
     // value (e.g. a restored old draft) falls back to it silently.
     const effectiveFormData = formData.religion ? formData : { ...formData, religion: 'OTHER' };
+    if (!formData.training_environment) {
+      failField(4, 'training_environment', 'يرجى اختيار مكان التمرين والأدوات المتاحة في خطوة التدريب.');
+      return;
+    }
     if (!formData.training_logistics?.days_per_week) {
-      alert('يرجى اختيار عدد أيام التدريب في الأسبوع في خطوة التدريب.');
-      setCurrentStep(4);
+      failField(4, 'days_per_week', 'يرجى اختيار عدد أيام التدريب في الأسبوع في خطوة التدريب.');
+      return;
+    }
+    if (!formData.recent_training) {
+      failField(4, 'recent_training', 'يرجى اختيار آخر عهد لك بالتمرين المنتظم في خطوة التدريب.');
       return;
     }
 
     try {
       setSubmitting(true);
+      setSubmitError('');
       // Pre-launch item 5: submit binds only to the resolved client
       // identity. A blank public form sends no code/phone (the server
       // creates the new client); it never invents code '1' and never
@@ -467,12 +529,17 @@ export default function FullIntakeForm() {
 
       const data = await res.json();
       if (!res.ok) {
+        // A rejected body measurement is shown on its own field.
+        if (['age', 'height_cm', 'weight_kg', 'waist_cm'].includes(data.field)) {
+          failField(1, data.field, data.error);
+          return;
+        }
         throw new Error(data.error || 'حدث خطأ أثناء إرسال الاستمارة.');
       }
 
-      setSubmittedSuccess(data.submission || { status: 'SUBMITTED' });
+      setSubmittedSuccess(data.submission || { status: 'PENDING_COACH_REVIEW' });
     } catch (e) {
-      alert(e.message);
+      setSubmitError(e.message);
     } finally {
       setSubmitting(false);
     }
@@ -513,7 +580,7 @@ export default function FullIntakeForm() {
           <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '12px 16px', fontSize: '12.5px', textAlign: 'right', marginBottom: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
               <span style={{ color: '#64748B' }}>حالة الملف:</span>
-              <strong style={{ color: '#16A34A', fontWeight: 800 }}>قيد المراجعة والاعتماد (SUBMITTED)</strong>
+              <strong style={{ color: '#16A34A', fontWeight: 800 }}>{SUBMITTED_STATUS_AR[submittedSuccess.status] || 'قيد المراجعة والاعتماد'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
               <span style={{ color: '#64748B' }}>توقيت الإرسال:</span>
@@ -566,6 +633,15 @@ export default function FullIntakeForm() {
   const trainingEnv = formData.training_environment || '';
   const trainingLogistics = formData.training_logistics || {};
   const focusMuscles = Array.isArray(formData.focus_muscles) ? formData.focus_muscles : [];
+  const scopeWarnings = intakeScopeWarnings(formData);
+  // While the age is still being typed, one digit is not an age yet.
+  const stepOneWarnings = scopeWarnings.filter((w) => w.code !== 'TOO_YOUNG' || String(formData.age).length >= 2);
+  const conditionPills = [
+    ...MEDICAL_CONDITION_OPTIONS,
+    ...medSelected
+      .filter((key) => key !== 'none' && !MEDICAL_CONDITION_OPTIONS.some((o) => o.key === key))
+      .map((key) => ({ key, label: LEGACY_CONDITION_LABELS[key] || key })),
+  ];
 
   return (
     <div dir="rtl" style={{ minHeight: '100vh', background: '#F8FAFC', padding: '24px 14px', fontFamily: 'Cairo, Tajawal, sans-serif' }}>
@@ -593,11 +669,13 @@ export default function FullIntakeForm() {
               <span style={{ color: '#0284C7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <RotateCw size={13} className="animate-spin" /> جاري الحفظ التلقائي...
               </span>
-            ) : (
+            ) : saveStatus === 'error' ? (
+              <span role="alert" style={{ color: '#DC2626' }}>تعذر حفظ المسودة — راجع اتصالك بالإنترنت</span>
+            ) : saveStatus === 'saved' ? (
               <span style={{ color: '#16A34A', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <Check size={14} strokeWidth={3} /> مسودتك محفوظة
               </span>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -709,7 +787,7 @@ export default function FullIntakeForm() {
               </div>
 
               {/* Mandatory health-data processing consent (PDPL) */}
-              <div style={{ background: consentGiven ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${consentGiven ? '#BBF7D0' : '#FDE68A'}`, borderRadius: '12px', padding: '14px' }}>
+              <div data-field="health_data_consent" style={{ background: consentGiven ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${consentGiven ? '#BBF7D0' : '#FDE68A'}`, borderRadius: '12px', padding: '14px' }}>
                 <div
                   role="checkbox"
                   aria-checked={consentGiven}
@@ -734,10 +812,11 @@ export default function FullIntakeForm() {
                     لن يتم حفظ أو إرسال أي بيانات، ولن تنتقل للخطوة التالية، قبل الموافقة.
                   </p>
                 )}
+                <FieldError name="health_data_consent" error={fieldError} />
               </div>
 
               {/* Gender Switcher */}
-              <div>
+              <div data-field="gender">
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
                   الجنس (Biological Sex) *
                 </label>
@@ -779,11 +858,12 @@ export default function FullIntakeForm() {
                     أنثى (Female)
                   </button>
                 </div>
+                <FieldError name="gender" error={fieldError} />
               </div>
 
               {/* Age / Height / Weight (3-Col Grid) */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-                <div>
+                <div data-field="age">
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '5px' }}>
                     السن (بالسنوات) *
                   </label>
@@ -808,7 +888,7 @@ export default function FullIntakeForm() {
                   />
                 </div>
 
-                <div>
+                <div data-field="height_cm">
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '5px' }}>
                     الطول (سم) *
                   </label>
@@ -833,7 +913,7 @@ export default function FullIntakeForm() {
                   />
                 </div>
 
-                <div>
+                <div data-field="weight_kg">
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '5px' }}>
                     الوزن الحالي (كجم) *
                   </label>
@@ -859,12 +939,15 @@ export default function FullIntakeForm() {
                 </div>
               </div>
 
+              {['age', 'height_cm', 'weight_kg'].includes(fieldError?.field) && <FieldError name={fieldError.field} error={fieldError} />}
+              <ScopeWarnings warnings={stepOneWarnings} />
+
               {/* Under 18: the guardian's name, phone and explicit consent (the engine blocks the plan without it). */}
               {Number(formData.age) > 0 && Number(formData.age) < 18 && (() => {
                 const guardian = formData.guardian || {};
                 const setGuardian = (patch) => setFormData(p => ({ ...p, guardian: { ...(p.guardian || {}), ...patch } }));
                 return (
-                  <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', padding: '14px 16px', marginBottom: '16px' }}>
+                  <div data-field="guardian" style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '10px', padding: '14px 16px', marginBottom: '16px' }}>
                     <strong style={{ display: 'block', fontSize: '12.5px', color: '#1E3A8A', marginBottom: '4px', fontWeight: 800 }}>
                       المتدرب تحت 18 سنة: بيانات ولي الأمر
                     </strong>
@@ -921,6 +1004,7 @@ export default function FullIntakeForm() {
                       {guardian.consent === true ? <CheckCircle2 size={15} /> : <Lock size={15} />}
                       <span>أنا ولي أمر المتدرب، وموافق على اشتراكه ومتابعته، وهيتمرن تحت إشرافي.</span>
                     </button>
+                    <FieldError name="guardian" error={fieldError} />
                   </div>
                 );
               })()}
@@ -930,7 +1014,7 @@ export default function FullIntakeForm() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
                   <Ruler size={16} color="#0F172A" />
                   <strong style={{ fontSize: '12.5px', color: '#0F172A', fontWeight: 800 }}>
-                    القياسات بالمتر الشريطي (إلزامية لدقة حساب نسبة الدهون):
+                    القياسات بالمتر الشريطي (اختيارية — بتخلي حساب نسبة الدهون أدق):
                   </strong>
                 </div>
 
@@ -963,10 +1047,13 @@ export default function FullIntakeForm() {
                     />
                   </div>
 
-                  <div>
-                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
-                      محيط الخصر (إلزامي) *
-                    </label>
+                  <div data-field="waist_cm">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', margin: 0 }}>
+                        محيط الخصر (سم)
+                      </label>
+                      <span style={{ fontSize: '10.5px', color: '#94A3B8', fontWeight: 600 }}>(اختياري)</span>
+                    </div>
                     <input 
                       type="text" 
                       inputMode="decimal"
@@ -985,8 +1072,8 @@ export default function FullIntakeForm() {
                         fontFamily: 'JetBrains Mono, Cairo',
                         boxSizing: 'border-box'
                       }}
-                      required 
                     />
+                    <FieldError name="waist_cm" error={fieldError} />
                   </div>
 
                   <div>
@@ -1018,12 +1105,12 @@ export default function FullIntakeForm() {
                   </div>
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#64748B', marginTop: '6px', fontWeight: 600 }}>
-                  قياسهما يجعل حساب نسبة الدهون والسعرات أدق
+                  القياسات دي بتخلي حساب نسبة الدهون والسعرات أدق
                 </div>
               </div>
 
               {/* Primary Physiological Goal (2x2 Cards Grid) */}
-              <div>
+              <div data-field="primary_goal" tabIndex={-1}>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
                   هدفك الأساسي *
                 </label>
@@ -1066,10 +1153,12 @@ export default function FullIntakeForm() {
                 <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: '#334155', fontWeight: 700, lineHeight: '1.5' }}>
                   مهما كان اختيارك، هنوصلك لأفضل فورمة ممكنة.
                 </p>
+                <FieldError name="primary_goal" error={fieldError} />
               </div>
 
               {/* NEAT Activity Level (3 Cards Grid) */}
-              <div>
+              <div data-field="neat_level" tabIndex={-1}>
+                <FieldError name="neat_level" error={fieldError} />
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
                   حركتك اليومية برا الجيم *
                 </label>
@@ -1190,7 +1279,7 @@ export default function FullIntakeForm() {
               {/* Occupation Type (نوع وظيفتك أو عملك الأساسي لضبط النشاط المهني) */}
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
-                  طبيعة شغلك *
+                  طبيعة شغلك
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
                   {[
@@ -1249,17 +1338,20 @@ export default function FullIntakeForm() {
                 </p>
               </div>
 
+              <ScopeWarnings warnings={scopeWarnings} />
+
               {/* Dangerous Cardiovascular / Exertional Symptoms */}
-              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '14px 16px' }}>
+              <div data-field="dangerous_symptoms" style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '14px 16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
                   <ShieldAlert size={16} color="#DC2626" />
                   <strong style={{ fontSize: '12.5px', color: '#991B1B', fontWeight: 800 }}>
-                    فحص الأمان القلبي والوعائي أثناء المجهود البدني:
+                    فحص الأمان القلبي والوعائي أثناء المجهود البدني: *
                   </strong>
                 </div>
                 <p style={{ fontSize: '11px', color: '#7F1D1D', margin: '0 0 10px 0', lineHeight: 1.4 }}>
                   هل تعاني من أي من هذه الأعراض أثناء ممارسة الرياضة أو بذل مجهود؟ (اختر ما ينطبق)
                 </p>
+                <FieldError name="dangerous_symptoms" error={fieldError} />
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   {[
                     { key: 'NONE', label: 'لا توجد أي أعراض مقلقة (طبيعي)' },
@@ -1305,16 +1397,17 @@ export default function FullIntakeForm() {
               </div>
 
               {/* Medical Conditions Multi-Select */}
-              <div>
+              <div data-field="medical_conditions" tabIndex={-1}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 800, color: '#0F172A', marginBottom: '10px' }}>
-                  هل تعاني من أي حالة طبية مشخصة؟
+                  هل تعاني من أي حالة طبية مشخصة؟ *
                 </label>
+                <FieldError name="medical_conditions" error={fieldError} />
                 <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
                   <button type="button" onClick={() => {
                     setFormData(p => ({ ...p, medical_conditions: { ...(p.medical_conditions || {}), has_conditions: true, selected: p.medical_conditions?.selected?.filter(s => s !== 'none') || [] } }));
                   }} style={{ flex: 1, padding: '10px', borderRadius: '10px', border: medConditions.has_conditions === true ? '2px solid #2563EB' : '1px solid #CBD5E1', background: medConditions.has_conditions === true ? '#EFF6FF' : '#FFF', color: medConditions.has_conditions === true ? '#1E3A8A' : '#475569', fontWeight: 800, transition: 'all 0.15s ease' }}>نعم</button>
                   <button type="button" onClick={() => {
-                    setFormData(p => ({ ...p, medical_conditions: { ...(p.medical_conditions || {}), has_conditions: false, selected: ['none'] } }));
+                    setFormData(p => ({ ...p, medical_conditions: { ...(p.medical_conditions || {}), has_conditions: false, selected: ['none'], other_condition_text: '' } }));
                   }} style={{ flex: 1, padding: '10px', borderRadius: '10px', border: medConditions.has_conditions === false ? '2px solid #2563EB' : '1px solid #CBD5E1', background: medConditions.has_conditions === false ? '#EFF6FF' : '#FFF', color: medConditions.has_conditions === false ? '#1E3A8A' : '#475569', fontWeight: 800, transition: 'all 0.15s ease' }}>لا</button>
                 </div>
 
@@ -1324,7 +1417,7 @@ export default function FullIntakeForm() {
                       اختر الحالات الطبية أو العمليات التي تنطبق عليك:
                     </label>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-                      {MEDICAL_CONDITION_OPTIONS.map((c) => {
+                      {conditionPills.map((c) => {
                         const isChecked = medSelected.includes(c.key);
                         return (
                           <button 
@@ -1354,11 +1447,14 @@ export default function FullIntakeForm() {
                     it is never interpreted, it holds the plan for coach review. */}
                 <div style={{ marginBottom: '12px' }}>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
-                    حالة أخرى مش موجودة في القايمة (اكتبها هنا):
+                    أي مرض أو حالة تانية مش في القايمة (اكتبها هنا):
                   </label>
+                  <p style={{ margin: '0 0 6px 0', fontSize: '11px', color: '#B45309', fontWeight: 700, lineHeight: 1.6 }}>
+                    اكتب أي مرض تاني عندك، زي: أمراض الكلى أو الكبد، أنيميا الفول (G6PD)، النقرس، السيلياك، الصرع، هشاشة العظام، الربو، الكوليسترول المرتفع. الكوتش هيراجعها قبل ما يبعتلك الخطة.
+                  </p>
                   <input
                     type="text"
-                    placeholder="مثال: حالة جلدية، حالة مناعية... (اختياري)"
+                    placeholder="مثال: ربو، أنيميا الفول، كوليسترول مرتفع..."
                     value={medConditions.other_condition_text || ''}
                     onChange={(e) => setFormData(p => ({ ...p, medical_conditions: { ...(p.medical_conditions || {}), other_condition_text: e.target.value } }))}
                     style={{ width: '100%', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '11.5px', boxSizing: 'border-box' }}
@@ -1505,10 +1601,11 @@ export default function FullIntakeForm() {
                 };
                 const noneOn = cases.answered === true && !Object.values(isOn).some(Boolean);
                 return (
-                  <div>
+                  <div data-field="female_cases" tabIndex={-1}>
                     <label style={{ display: 'block', fontSize: '13px', fontWeight: 800, color: '#0F172A', marginBottom: '10px' }}>
-                      حالات خاصة بالسيدات (اختاري كل اللي ينطبق عليكي):
+                      حالات خاصة بالسيدات (اختاري كل اللي ينطبق عليكي): *
                     </label>
+                    <FieldError name="female_cases" error={fieldError} />
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {[
                         { key: 'none', label: 'ولا حاجة من دول', on: noneOn },
@@ -1540,10 +1637,11 @@ export default function FullIntakeForm() {
               })()}
 
               {/* Injuries Matrix */}
-              <div>
+              <div data-field="injuries" tabIndex={-1}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 800, color: '#0F172A', marginBottom: '10px' }}>
-                  هل لديك إصابة أو ألم حالي بالمفاصل؟
+                  هل لديك إصابة أو ألم حالي بالمفاصل؟ *
                 </label>
+                <FieldError name="injuries" error={fieldError} />
                 <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
                   <button type="button" onClick={() => {
                     setFormData(p => ({ ...p, injuries_map: { ...(p.injuries_map || {}), has_injuries: true, selected_areas: p.injuries_map?.selected_areas?.filter(s => s !== 'none') || [] } }));
@@ -1603,21 +1701,9 @@ export default function FullIntakeForm() {
                     {/* Sub-injury logic */}
                     <div style={{ background: '#FFF1F2', border: '1px solid #FECDD3', borderRadius: '8px', padding: '12px 14px', marginBottom: '12px' }}>
                       <strong style={{ display: 'block', fontSize: '12px', color: '#BE123C', marginBottom: '8px', fontWeight: 800 }}>
-                        تحديد طبيعة الإصابة لضبط محرك البدائل الحركية الآمنة:
+                        تفاصيل الألم لضبط محرك البدائل الحركية الآمنة:
                       </strong>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '11px', color: '#0F172A', marginBottom: '4px', fontWeight: 700 }}>طبيعة الإصابة</label>
-                          <CurvedSelect 
-                            value={injuriesMap.injury_nature || ''}
-                            onChange={(e) => updateNested('injuries_map', 'injury_nature', e.target.value)}
-                            style={{ width: '100%', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 8px', fontSize: '12px' }}
-                          >
-                            <option value="" disabled>اختر طبيعة الإصابة</option>
-                            <option value="chronic">إجهاد تراكمي وتدريجي (Chronic)</option>
-                            <option value="acute">حادث أو صدمة مفاجئة (Acute)</option>
-                          </CurvedSelect>
-                        </div>
+                      <div>
                         <div>
                           <label style={{ display: 'block', fontSize: '11px', color: '#0F172A', marginBottom: '4px', fontWeight: 700 }}>هل يهدأ الألم عند الراحة؟</label>
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '6px' }}>
@@ -1697,9 +1783,9 @@ export default function FullIntakeForm() {
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
                     المكملات الغذائية أو الأدوية التي تتناولها حالياً (اختر كل ما ينطبق):
                   </label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-                    {[
-                      { key: 'none', label: 'لا أتناول أي مكملات أو أدوية' },
+                  {[
+                    { title: '', items: [{ key: 'none', label: 'لا أتناول أي مكملات أو أدوية' }] },
+                    { title: 'المكملات الغذائية:', items: [
                       { key: 'creatine', label: 'كرياتين مونوهيدرات' },
                       { key: 'whey_protein', label: 'واي بروتين / مكمل بروتين' },
                       { key: 'omega3', label: 'أوميجا 3 (زيت سمك)' },
@@ -1707,46 +1793,57 @@ export default function FullIntakeForm() {
                       { key: 'multivitamin', label: 'مالتي فيتامين ومعادن' },
                       { key: 'magnesium', label: 'مغنيسيوم جلايسينات' },
                       { key: 'pre_workout', label: 'مشروب طاقة / كافيين بري وورك آوت' },
+                    ] },
+                    { title: 'الأدوية العلاجية:', items: [
                       { key: 'hypertension_meds', label: 'أدوية ضغط الدم' },
                       { key: 'beta_blocker', label: 'حاصرات بيتا (مثل بيسوبرولول / كونكور)' },
                       { key: 'diabetes_meds', label: 'أدوية السكر أو الأنسولين' },
-                      { key: 'thyroid_meds', label: 'علاج الغدة الدرقية' }
-                    ].map((item) => {
-                      const currentList = Array.isArray(formData.current_meds_supplements_list) ? formData.current_meds_supplements_list : [];
-                      const isChecked = currentList.includes(item.key);
-                      return (
-                        <button
-                          key={item.key}
-                          type="button"
-                          onClick={() => {
-                            if (item.key === 'none') {
-                              setFormData(p => ({ ...p, current_meds_supplements_list: ['none'] }));
-                            } else {
-                              setFormData(p => {
-                                const list = Array.isArray(p.current_meds_supplements_list) ? p.current_meds_supplements_list.filter(x => x !== 'none') : [];
-                                const next = list.includes(item.key) ? list.filter(x => x !== item.key) : [...list, item.key];
-                                return { ...p, current_meds_supplements_list: next };
-                              });
-                            }
-                          }}
-                          style={{
-                            padding: '7px 14px',
-                            borderRadius: '8px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            border: isChecked ? '1px solid #0F172A' : '1px solid #CBD5E1',
-                            background: isChecked ? '#0F172A' : '#FFFFFF',
-                            color: isChecked ? '#FFFFFF' : '#475569',
-                            transition: 'all 0.15s ease'
-                          }}
-                        >
-                          {isChecked && '• '}
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                      { key: 'thyroid_meds', label: 'علاج الغدة الدرقية' },
+                    ] },
+                  ].map((group) => (
+                    <div key={group.items[0].key} style={{ marginBottom: '8px' }}>
+                      {group.title && (
+                        <span style={{ display: 'block', fontSize: '11px', fontWeight: 800, color: '#475569', marginBottom: '4px' }}>{group.title}</span>
+                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                        {group.items.map((item) => {
+                          const currentList = Array.isArray(formData.current_meds_supplements_list) ? formData.current_meds_supplements_list : [];
+                          const isChecked = currentList.includes(item.key);
+                          return (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => {
+                                if (item.key === 'none') {
+                                  setFormData(p => ({ ...p, current_meds_supplements_list: ['none'] }));
+                                } else {
+                                  setFormData(p => {
+                                    const list = Array.isArray(p.current_meds_supplements_list) ? p.current_meds_supplements_list.filter(x => x !== 'none') : [];
+                                    const next = list.includes(item.key) ? list.filter(x => x !== item.key) : [...list, item.key];
+                                    return { ...p, current_meds_supplements_list: next };
+                                  });
+                                }
+                              }}
+                              style={{
+                                padding: '7px 14px',
+                                borderRadius: '8px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                border: isChecked ? '1px solid #0F172A' : '1px solid #CBD5E1',
+                                background: isChecked ? '#0F172A' : '#FFFFFF',
+                                color: isChecked ? '#FFFFFF' : '#475569',
+                                transition: 'all 0.15s ease'
+                              }}
+                            >
+                              {isChecked && '• '}
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
                   <input 
                     type="text" 
                     placeholder="ملاحظات تفصيلية إضافية عن أسماء الأدوية أو الجرعات للكوتش (اختياري)..."
@@ -1917,7 +2014,7 @@ export default function FullIntakeForm() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
-                    الميزانية الأسبوعية لتسوق الأكل الصحي *
+                    الميزانية الأسبوعية لتسوق الأكل الصحي
                   </label>
                   <CurvedSelect 
                     value={formData.food_budget || ''}
@@ -1933,7 +2030,7 @@ export default function FullIntakeForm() {
 
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
-                    قدرتك على تحضير وتجهيز الوجبات *
+                    قدرتك على تحضير وتجهيز الوجبات
                   </label>
                   <CurvedSelect 
                     value={formData.food_prep_ability || ''}
@@ -1989,47 +2086,6 @@ export default function FullIntakeForm() {
                 </div>
               </div>
 
-              {/* Beverage Sugar Allowance (Tea / Coffee / Drinks) */}
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
-                  استهلاك السكر اليومي في الشاي والقهوة والمشروبات (لتضمينه بدقة في السعرات):
-                </label>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
-                  {[
-                    { id: 'zero_or_sweetener', title: 'بدون سكر / بدائل دايت', desc: 'أشرب بدون سكر أو أستخدم محليات صفرية (ستيفيا / سكرالوز)' },
-                    { id: '1_tsp', title: 'ملعقة صغيرة واحدة (5 جم)', desc: 'تخصيص 20 سعرة (5 جم كارب) للشاي أو القهوة يومياً' },
-                    { id: '2_tsp', title: 'ملعقتين صغيرتين (10 جم)', desc: 'تخصيص 40 سعرة (10 جم كارب) للشاي أو القهوة يومياً' },
-                    { id: '3_plus_tsp', title: '3 ملاعق أو أكثر', desc: 'تخصيص 60+ سعرة كارب مع توجيه للتحويل للبدائل تدريجياً' }
-                  ].map((sug) => {
-                    const isSelected = (formData.beverage_sugar_intake || '') === sug.id;
-                    return (
-                      <div
-                        key={sug.id}
-                        onClick={() => setFormData(p => ({ ...p, beverage_sugar_intake: sug.id }))}
-                        style={{
-                          padding: '11px 13px',
-                          borderRadius: '8px',
-                          border: isSelected ? '2px solid #0F172A' : '1px solid #E2E8F0',
-                          background: isSelected ? '#F1F5F9' : '#FFFFFF',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '3px',
-                          boxShadow: isSelected ? '0 2px 6px rgba(15, 23, 42, 0.08)' : 'none'
-                        }}
-                      >
-                        <strong style={{ fontSize: '12px', color: '#0F172A', fontWeight: 800 }}>
-                          {sug.title}
-                        </strong>
-                        <span style={{ fontSize: '10.5px', color: '#64748B', lineHeight: '1.4' }}>
-                          {sug.desc}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
 
               {/* Dietary Preference (S1 item 9): a dedicated vegetarian field */}
               <div style={{ marginBottom: '12px' }}>
@@ -2329,57 +2385,7 @@ export default function FullIntakeForm() {
                     );
                   })}
                 </div>
-                {formData.smoking_status === 'current' && (
-                  <div style={{ marginTop: '10px' }}>
-                    <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
-                      كام سيجارة في اليوم تقريباً؟
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="مثال: 10"
-                      value={formData.cigarettes_per_day || ''}
-                      onChange={(e) => setFormData(p => ({ ...p, cigarettes_per_day: e.target.value }))}
-                      style={{ width: '160px', height: '36px', borderRadius: '6px', border: '1px solid #CBD5E1', padding: '0 10px', fontSize: '12px', boxSizing: 'border-box' }}
-                    />
-                  </div>
-                )}
               </div>
-
-              {/* B23-21: intake recovery baseline (0-10) — coach-visible only, never feeds the adaptation fatigue score. */}
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
-                  قيّم مستوى تعبك وتعافيك اليوم من ٠ لـ ١٠
-                </label>
-                <p style={{ fontSize: '11px', color: '#64748B', margin: '0 0 8px 0' }}>٠ = تعب شديد، ١٠ = تعافي كامل</p>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => {
-                    const isSelected = formData.intake_fatigue_baseline === n;
-                    return (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => setFormData(p => ({ ...p, intake_fatigue_baseline: n, intake_fatigue_measured_at: new Date().toISOString().slice(0, 10) }))}
-                        style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: '8px',
-                          fontSize: '13px',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          border: isSelected ? '1px solid #0F172A' : '1px solid #CBD5E1',
-                          background: isSelected ? '#0F172A' : '#FFFFFF',
-                          color: isSelected ? '#FFFFFF' : '#475569',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        {n}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
 
             </div>
           )}
@@ -2400,10 +2406,11 @@ export default function FullIntakeForm() {
               </div>
 
               {/* Training Environment (2x2 Grid) */}
-              <div>
+              <div data-field="training_environment" tabIndex={-1}>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
                   مكان التمرين والأدوات المتاحة *
                 </label>
+                <FieldError name="training_environment" error={fieldError} />
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                   {[
                     { id: 'commercial_gym', title: 'جيم تجاري متكامل', desc: 'أجهزة، كابلات، وأوزان حرة كاملة' },
@@ -2443,10 +2450,11 @@ export default function FullIntakeForm() {
 
               {/* Training Days, Level & Recent Background */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-                <div>
+                <div data-field="days_per_week">
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
-                    أيام التمرين المتاحة أسبوعياً
+                    أيام التمرين المتاحة أسبوعياً *
                   </label>
+                  <FieldError name="days_per_week" error={fieldError} />
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
                     {[2, 3, 4, 5, 6].map((days) => (
                       <button 
@@ -2471,10 +2479,11 @@ export default function FullIntakeForm() {
                   </div>
                 </div>
 
-                <div>
+                <div data-field="training_age">
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
                     بقالك قد إيه بتتمرن حديد بانتظام؟ *
                   </label>
+                  <FieldError name="training_age" error={fieldError} />
                   {/* Training age decides the weekly volume; the general level follows from it. */}
                   <CurvedSelect
                     value={trainingLogistics.training_age || ''}
@@ -2498,10 +2507,11 @@ export default function FullIntakeForm() {
                   </CurvedSelect>
                 </div>
 
-                <div>
+                <div data-field="recent_training">
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
                     آخر عهد لك بالتمرين المنتظم *
                   </label>
+                  <FieldError name="recent_training" error={fieldError} />
                   <CurvedSelect 
                     value={formData.recent_training || ''}
                     onChange={(e) => setFormData(p => ({ ...p, recent_training: e.target.value }))}
@@ -2560,10 +2570,11 @@ export default function FullIntakeForm() {
               </div>
 
               {/* Focus Muscles */}
-              <div>
+              <div data-field="focus_muscles">
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '6px' }}>
                   عضلات التركيز والأولوية (اختر بحد أقصى عضلتين):
                 </label>
+                <FieldError name="focus_muscles" error={fieldError} />
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   {[
                     { key: 'upper_chest', label: 'الصدر العلوي (Upper Chest)' },
@@ -2583,7 +2594,7 @@ export default function FullIntakeForm() {
                           } else if (focusMuscles.length < 2) {
                             toggleArrayItem('focus_muscles', m.key);
                           } else {
-                            alert('يمكنك اختيار عضلتين فقط كأولوية قصوى لضمان عدم الإجهاد العضلي.');
+                            setFieldError({ field: 'focus_muscles', message: 'يمكنك اختيار عضلتين فقط كأولوية قصوى لضمان عدم الإجهاد العضلي.' });
                           }
                         }}
                         style={{
@@ -2750,6 +2761,12 @@ export default function FullIntakeForm() {
                   </div>
                 </div>
               </div>
+
+              {submitError && (
+                <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '8px', padding: '10px 12px', fontSize: '12px', fontWeight: 800, color: '#991B1B' }}>
+                  {submitError}
+                </div>
+              )}
 
               {/* Submit Button */}
               <button 

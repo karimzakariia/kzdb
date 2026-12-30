@@ -13,6 +13,42 @@
  * ~40-50% volume at maintained or slightly reduced load (Bell et al. 2023 deload consensus).
  */
 
+import { loadsPainfulJoint, painJoints, findProgressionEntry } from './jointSafety.js';
+
+export const SEVERE_PAIN_LEVEL = 7;
+
+/**
+ * The joints a client reports at 7/10 or more in their latest pain report (check-ins newest first).
+ * A report with no level counts as severe: unknown pain is not treated as mild.
+ */
+export function severePainJoints(checkins = []) {
+  for (const checkin of checkins || []) {
+    let reports = checkin?.pain_reports;
+    if (typeof reports === 'string') {
+      try { reports = JSON.parse(reports); } catch { reports = []; }
+    }
+    if (!Array.isArray(reports) || reports.length === 0) continue;
+    const severe = reports.filter((r) => {
+      const level = r?.pain_level ?? r?.score ?? r?.severity;
+      return level === undefined || level === null || level === '' || Number(level) >= SEVERE_PAIN_LEVEL;
+    });
+    return [...new Set(severe.flatMap((r) => [...painJoints(r.area), ...painJoints(r.body_part)]))];
+  }
+  return [];
+}
+
+/**
+ * Plan exercises the coach must review before the next cycle goes out: those loading a painful
+ * joint, and those whose latest logged session reported joint pain. Nothing is swapped here.
+ */
+export function painReviewExercises({ codes = [], joints = [], exercises = {} } = {}) {
+  return [...new Set(codes.map((code) => String(code || '').toUpperCase()).filter(Boolean))].filter((code) => {
+    if (joints.some((joint) => loadsPainfulJoint(code, joint))) return true;
+    const history = findProgressionEntry(exercises, code)?.history || [];
+    return history[history.length - 1]?.joint_pain_reported === true;
+  });
+}
+
 export const EFFORT_LEVELS = Object.freeze({ EASY: 'EASY', OK: 'OK', HARD: 'HARD' });
 export const EFFORT_RIR = Object.freeze({ EASY: 3, OK: 1.5, HARD: 0 });
 export const EFFORT_LABELS_AR = Object.freeze({

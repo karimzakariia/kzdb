@@ -280,7 +280,9 @@ test("H8 H2/H7 still hold: no dairy at breakfast for Euthyrox, no dairy anywhere
     assert.equal(bfDairy.length, 0, `${id}: dairy at breakfast despite Euthyrox: ${JSON.stringify(bfDairy.map((i) => i.food_code))}`);
   }
   const x08 = build("X08");
-  const allDairy = culinaryMeals(x08).flatMap((m) => (m.items || []).filter((i) => DAIRY.has(i.food_code)));
+  // Lactose intolerance alone (owner-approved): only the genuinely low-lactose dairy is allowed.
+  const LOW_LACTOSE_DAIRY = new Set(["GREEK_YOGURT", "COTTAGE_CHEESE", "WHEY_PROTEIN", "LACTOSE_FREE_MILK"]);
+  const allDairy = culinaryMeals(x08).flatMap((m) => (m.items || []).filter((i) => DAIRY.has(i.food_code) && !LOW_LACTOSE_DAIRY.has(i.food_code)));
   assert.equal(allDairy.length, 0, `X08: dairy served despite lactose intolerance: ${JSON.stringify(allDairy.map((i) => i.food_code))}`);
 });
 

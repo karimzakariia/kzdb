@@ -4,12 +4,16 @@ import { LogIn, AlertCircle, Smartphone, KeyRound, Loader2, Lock, LayoutDashboar
 import { API_BASE } from '../config/api';
 import { csrfHeaders } from '../utils/csrfToken.js';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
+import { resolveIntakeIdentity } from '../utils/intakeIdentity.js';
 
 export default function ClientLogin({ onLoginSuccess }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
+  // RequireAuth remembers where it sent us from. Only the intake form is honoured
+  // as a return target, and its link already carries the client's code and phone.
+  const returnTo = location.state?.from?.pathname === '/intake/form' ? location.state.from : null;
+  const [phone, setPhone] = useState(() => resolveIntakeIdentity(returnTo?.search).phone);
+  const [code, setCode] = useState(() => resolveIntakeIdentity(returnTo?.search).code);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   // Batch 37 item 1: the temporary password from a coach reset, held only
@@ -105,7 +109,9 @@ export default function ClientLogin({ onLoginSuccess }) {
       localStorage.setItem('kz_client_name', data.user.full_name || 'المشترك');
     }
     setIsLoading(false);
-    if (onLoginSuccess) {
+    if (returnTo) {
+      navigate({ pathname: '/intake/form', search: returnTo.search || '' }, { replace: true });
+    } else if (onLoginSuccess) {
       onLoginSuccess();
     } else {
       // If accessing /intake, route to intake form, otherwise to client dashboard

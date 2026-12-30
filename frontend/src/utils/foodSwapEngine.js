@@ -925,7 +925,7 @@ export const FOOD_DATABASE = {
     is_gluten_free: true,
     is_legume: false,
     is_dairy: true,
-    is_low_lactose: true
+    is_low_lactose: false
   },
   HALLOUMI_LIGHT: {
     code: 'HALLOUMI_LIGHT',
@@ -943,7 +943,7 @@ export const FOOD_DATABASE = {
     is_gluten_free: true,
     is_legume: false,
     is_dairy: true,
-    is_low_lactose: true
+    is_low_lactose: false
   },
   FETA_CHEESE_LIGHT: {
     code: 'FETA_CHEESE_LIGHT',
@@ -961,7 +961,7 @@ export const FOOD_DATABASE = {
     is_gluten_free: true,
     is_legume: false,
     is_dairy: true,
-    is_low_lactose: true
+    is_low_lactose: false
   },
   AIRFRYER_FALAFEL: {
     code: 'AIRFRYER_FALAFEL',
@@ -1015,7 +1015,7 @@ export const FOOD_DATABASE = {
     is_gluten_free: true,
     is_legume: false,
     is_dairy: true,
-    is_low_lactose: true
+    is_low_lactose: false
   },
   SKIM_MILK: {
     code: 'SKIM_MILK',
@@ -1277,7 +1277,7 @@ export const FOOD_DATABASE = {
     is_gluten_free: true,
     is_legume: false,
     is_dairy: true,
-    is_low_lactose: true
+    is_low_lactose: false
   },
   LIQUID_EGG_WHITES: {
     code: 'LIQUID_EGG_WHITES',
@@ -1875,7 +1875,7 @@ export const FOOD_DATABASE = {
     purine_level: 'LOW',
     is_gluten_free: true,
     is_dairy: true,
-    is_low_lactose: true,
+    is_low_lactose: false,
     is_legume: false
   }
 };
@@ -2296,7 +2296,7 @@ export function isFoodClinicallySafe(foodItem, clinicalProfile = {}) {
         return false;
       }
       // Dairy
-      if ((a.includes('DAIRY') || a.includes('لبن') || a.includes('حليب') || a.includes('ألبان') || a.includes('جبن')) && foodItem.is_dairy) {
+      if ((a.includes('DAIRY') || a.includes('MILK') || a.includes('لبن') || a.includes('حليب') || a.includes('ألبان') || a.includes('جبن')) && (foodItem.is_dairy || foodItem.allergens?.includes('DAIRY'))) {
         return false;
       }
       // Wheat / Gluten

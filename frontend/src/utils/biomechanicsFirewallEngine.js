@@ -5,6 +5,8 @@
  * Zero External Dependencies
  */
 
+import { isAbdominalWallArea } from './jointSafety.js';
+
 // 1. استراتيجيات جسر قفزات الأوزان في الدنابل (The Dumbbell Jump Paradox & Micro-Progression Bridge)
 export const MICRO_PROGRESSION_STRATEGIES = {
   REP_EXTENSION: 'REP_EXTENSION',       // توسيع مدى التكرارات (14-15 تكرار قبل نقل الوزن)
@@ -283,7 +285,21 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
  * B23-27 Q3: never fall back to a band/bodyweight variant, the catalog's equivalence is
  * specific). Without an owned set the behaviour is unchanged.
  */
-export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null) {
+// Equivalents that load an injured area the busy machine did not: never offered to that client.
+const RUSH_SWAP_CONFLICTS = Object.freeze({
+  db_walking_lunges: ['KNEE'],
+  bulgarian_split_squat: ['KNEE'],
+  db_romanian_deadlift: ['LOWER_BACK', 'ABDOMINAL_WALL'],
+});
+const rushInjuryAreas = (injuries) => (injuries || []).flatMap((injury) => {
+  const text = String(injury?.area || injury?.code || injury || '');
+  if (isAbdominalWallArea(text)) return ['ABDOMINAL_WALL'];
+  if (/knee|ركب/i.test(text)) return ['KNEE'];
+  if (/back|spine|disc|lumbar|ظهر|فقر|ديسك/i.test(text)) return ['LOWER_BACK'];
+  return [];
+});
+
+export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null, injuries = []) {
   const normalizedKey = String(equipmentKey).toUpperCase();
   let swap = GYM_RUSH_EQUIVALENCE_CATALOG[normalizedKey];
 
@@ -298,6 +314,14 @@ export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null) {
     return {
       found: false,
       message_ar: 'الجهاز غير مسجل في مصفوفة الزحمة؛ استخدم البديل الحر بالدمبل بنفس زاوية السحب أو الدفع.'
+    };
+  }
+
+  const areas = rushInjuryAreas(injuries);
+  if ((RUSH_SWAP_CONFLICTS[swap.swap_id] || []).some((area) => areas.includes(area))) {
+    return {
+      found: false,
+      message_ar: 'بديل الزحمة المسجل للجهاز ده بيحمّل مفصل مصاب عند العميل؛ استنى الجهاز أو اطلب من الكوتش بديل آمن.'
     };
   }
 
@@ -323,7 +347,7 @@ export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null) {
   };
 }
 
-export function applyGymRushSwapToProgram(programData, { weekNumber = 1, sessionIndex = 0, exerciseIndex = 0, equipmentKey = null, ownedEquipment = null } = {}) {
+export function applyGymRushSwapToProgram(programData, { weekNumber = 1, sessionIndex = 0, exerciseIndex = 0, equipmentKey = null, ownedEquipment = null, injuries = null } = {}) {
   if (!programData || !programData.training_program) {
     throw new TypeError("programData or training_program is missing");
   }
@@ -349,7 +373,7 @@ export function applyGymRushSwapToProgram(programData, { weekNumber = 1, session
   }
 
   const keyToLookup = equipmentKey || targetExercise.code || targetExercise.exercise_code || targetExercise.id;
-  const swapResult = getGymRushEquivalentSwap(keyToLookup, ownedEquipment);
+  const swapResult = getGymRushEquivalentSwap(keyToLookup, ownedEquipment, injuries || programData.client_profile?.injuries || []);
 
   if (!swapResult.found) {
     return {

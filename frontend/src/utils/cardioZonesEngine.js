@@ -40,7 +40,7 @@ export const ASTHMA_CARDIO_SAFETY_GUIDANCE_AR = "توجيه سريري لمرض�
 const RESPIRATORY_PATTERN = /ASTHMA|RESPIRATORY|ربو|تنفسي/i;
 const CARDIOVASCULAR_PATTERN = /HEART|CARDIAC|CARDIOVASCULAR|HYPERTENSION|HIGH_BLOOD_PRESSURE|ARRHYTHM|قلب|ضغط الدم|ضغط دم/i;
 const PREGNANCY_PATTERN = /PREGNAN|حامل/i;
-const LOWER_LIMB_OR_SPINE_PATTERN = /KNEE|ANKLE|ACHILLES|HIP|LOWER_BACK|LUMBAR|DISC|SPINE|MENISC|ACL|PATELL|ركبة|كاحل|حوض|ظهر|غضروف/i;
+const LOWER_LIMB_OR_SPINE_PATTERN = /KNEE|ANKLE|ACHILLES|HIP|LOWER_BACK|ABDOMINAL_WALL|LUMBAR|DISC|SPINE|MENISC|ACL|PATELL|ركبة|كاحل|حوض|ظهر|غضروف/i;
 
 export const HIIT_CLINICAL_GUIDANCE_AR = Object.freeze({
   CARDIOVASCULAR: "توجيه سريري لمرضى الضغط والقلب: تم استبدال الـ HIIT بكارديو معتدل مستقر (Zone 2)؛ الفترات عالية الشدة تحتاج تصريحاً من الطبيب المعالج واختبار جهد قبل إدراجها.",

@@ -8,7 +8,9 @@ export const INSULIN_DRUG_KEYS = [
 
 export const PHARMACOLOGICAL_RULES = {
   LEVOTHYROXINE: {
-    identifiers: ['ELTROXIN', 'EUTHYROX', 'LEVOTHYROXINE', 'THYROXINE', 'غدة'],
+    // THYROID_MEDS is the form's generic thyroid-medication tick: the breakfast lock applies until
+    // the coach confirms the drug.
+    identifiers: ['ELTROXIN', 'EUTHYROX', 'LEVOTHYROXINE', 'THYROXINE', 'غدة', 'THYROID_MEDS'],
     isolation_hours: 4,
     prohibited_during_window: ['ألبان', 'أجبان', 'مكملات كالسيوم', 'مكملات حديد', 'صويا', 'ألياف عالية'],
     rule_directive_ar: 'قفل زمني صارم 4 ساعات: تناول حبة الغدة على معدة فارغة تماماً مع الماء والانتظار 4 ساعات كاملة قبل تناول الألبان، الأجبان، مكملات الكالسيوم، الحديد، أو الصويا.'

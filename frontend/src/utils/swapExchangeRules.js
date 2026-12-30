@@ -59,7 +59,8 @@ export const SWAP_FAMILIES = Object.freeze({
   // passes the equivalence filter (isEquivalentSwap needs a shared family).
   EGG_WHITE_COOKED: [SAVORY_PROTEIN],
   SHAKSHOUKA_EGGS: [SAVORY_PROTEIN],
-  COTTAGE_CHEESE: [SAVORY_PROTEIN], CHEESE_COTTAGE_LOW_FAT: [SAVORY_PROTEIN],
+  // Quraish is also eaten as a sweet snack, the one close swap strained yogurt and laban have.
+  COTTAGE_CHEESE: [SAVORY_PROTEIN, SWEET_DAIRY], CHEESE_COTTAGE_LOW_FAT: [SAVORY_PROTEIN, SWEET_DAIRY],
   LABNEH_LIGHT: [SAVORY_PROTEIN], HALLOUMI_LIGHT: [SAVORY_PROTEIN], LOW_FAT_MOZZARELLA: [SAVORY_PROTEIN],
   SMOKED_TURKEY: [SAVORY_PROTEIN],
   FOUL_MUDAMMAS: [SAVORY_PROTEIN], MIXED_LEGUMES_STEW: [SAVORY_PROTEIN],
@@ -90,7 +91,8 @@ export const SWAP_FAMILIES = Object.freeze({
   STRAWBERRY_FRESH: [SWEET_CARB], WATERMELON_FRESH: [SWEET_CARB], ORANGE_FRESH: [SWEET_CARB],
   FRESH_GUAVA: [SWEET_CARB], DATES_KHALAS: [SWEET_CARB],
 
-  AIR_POPPED_POPCORN: [CRUNCH_SNACK],
+  // A snack that can trade with rice cakes, or with fruit (the choice left to a diabetic client).
+  AIR_POPPED_POPCORN: [CRUNCH_SNACK, SWEET_CARB],
 
   // P1-B7: veggie sides (previously no family, so never offered as a swap at all).
   MEDITERRANEAN_SALAD: [VOLUME_VEG],

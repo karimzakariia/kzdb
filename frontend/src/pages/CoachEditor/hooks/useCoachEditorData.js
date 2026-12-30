@@ -36,7 +36,7 @@ import {
 } from '../../../utils/planCloningEngine.js';
 
 // Intake injury keys as the coach reads them.
-const INJURY_LABELS_AR = { knee: 'الركبة', spine_back: 'أسفل الظهر', shoulder: 'الكتف', core: 'منطقة البطن (الكور)', elbow_wrist: 'الكوع والرسغ' };
+const INJURY_LABELS_AR = { knee: 'الركبة', spine_back: 'أسفل الظهر', shoulder: 'الكتف', core: 'منطقة البطن (الكور)', elbow_wrist: 'الكوع والرسغ', elbow: 'الكوع', wrist: 'الرسغ', neck: 'الرقبة', hip: 'الحوض', ankle: 'الكاحل', other_joints: 'مفاصل أخرى' };
 
 // B26-A (P1): a measurement is real or null — never an invented constant.
 // The old client block fell back to 26 years / 180 cm / 80 kg whenever the

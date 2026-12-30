@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import ReactDOM from 'react-dom';
-import { X, MessageCircle, ExternalLink, Zap, ZoomIn, AlertTriangle } from 'lucide-react';
+import { X, MessageCircle, ExternalLink, Zap, Eye, Download, AlertTriangle } from 'lucide-react';
+import { unwrapIntakeAnswers } from '../../utils/intakeDraft.js';
+import { parseClientFile, viewClientFile, downloadClientFile } from '../../utils/clientFiles.js';
 import { auditIntakeClinicalAndBiomechanicalSafety } from '../../utils/intakePreflightEngine';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
 import { API_BASE } from '../../config/api';
@@ -74,7 +75,8 @@ const MEALS_MAP = {
 const IF_MAP = {
   none: 'بدون صيام متقطع',
   '16_8': 'صيام 16/8',
-  '14_10': 'صيام 14/10'
+  '14_10': 'صيام 14/10',
+  ramadan: 'صيام شهر رمضان'
 };
 
 const BUDGET_MAP = {
@@ -104,6 +106,8 @@ const SLEEP_MAP = {
 };
 
 const SLEEP_HOURS_MAP = {
+  less_6: 'أقل من 6 ساعات (نوم قليل)',
+  more_8: 'أكثر من 8 ساعات',
   less_than_6: 'أقل من 6 ساعات (نوم قليل)',
   '6_7': 'من 6 إلى 7 ساعات',
   '7_8': 'من 7 إلى 8 ساعات (مثالي)',
@@ -125,6 +129,8 @@ const EXCLUDED_FOODS_LABELS = {
   none: 'لا توجد أي حساسية غذائية',
   eggs: 'حساسية بيض',
   dairy_lactose: 'حساسية لاكتوز وألبان',
+  milk_allergy: 'حساسية لبن / ألبان',
+  lactose_intolerance: 'عدم تحمل لاكتوز',
   gluten_celiac: 'حساسية قمح وجلوتين / سيلياك',
   peanuts_tree_nuts: 'حساسية مكسرات وفول سوداني',
   fish_shellfish: 'حساسية أسماك ومأكولات بحرية',
@@ -147,7 +153,22 @@ const CONDITIONS_LABELS = {
   hypertension: 'ضغط دم مرتفع',
   gout: 'نقرس / يوريك أسيد مرتفع',
   asthma: 'ربو / حساسية صدر',
-  heart_condition: 'مرض في القلب (مشخص)'
+  heart_condition: 'مرض في القلب (مشخص)',
+  high_cholesterol: 'كوليسترول مرتفع',
+  osteoporosis: 'هشاشة عظام',
+  epilepsy: 'صرع',
+  depression_anxiety: 'اكتئاب / قلق',
+  arthritis: 'التهاب مفاصل',
+  celiac: 'سيلياك / حساسية القمح',
+  pcos: 'تكيس مبايض',
+  anemia: 'أنيميا',
+  kidney_condition: 'أمراض الكلى',
+  liver_condition: 'أمراض الكبد',
+  thyroid_condition: 'اضطرابات الغدة الدرقية',
+  asthma_or_respiratory_condition: 'ربو أو مرض تنفسي',
+  diagnosed_digestive_condition: 'مرض بالجهاز الهضمي',
+  celiac_disease: 'سيلياك / حساسية القمح',
+  none: 'لا يوجد'
 };
 
 const DIABETES_MAP = {
@@ -172,7 +193,11 @@ const INJURIES_LABELS = {
   spine_back: 'العمود الفقري (انزلاق غضروفي قطني / عنقي)',
   shoulder: 'الكتف (اختناق أوتار / كفة مدورة)',
   core: 'الجدار البطني (انفصال عضلي / فتق)',
-  elbow_wrist: 'الكوع أو المعصم'
+  elbow_wrist: 'الكوع أو المعصم',
+  elbow: 'الكوع',
+  wrist: 'المعصم',
+  ankle: 'الكاحل',
+  other_joints: 'مفاصل أخرى'
 };
 
 const FOCUS_MUSCLES_MAP = {
@@ -193,9 +218,73 @@ const MEDS_SUPPLEMENTS_MAP = {
   magnesium: 'مغنيسيوم جلايسينات',
   pre_workout: 'مشروب طاقة / كافيين بري وورك آوت',
   hypertension_meds: 'أدوية ضغط الدم',
+  beta_blocker: 'حاصرات بيتا (مثل بيسوبرولول / كونكور)',
   diabetes_meds: 'أدوية السكر أو الأنسولين',
   thyroid_meds: 'علاج الغدة الدرقية'
 };
+
+const GENDER_MAP = { male: 'ذكر', female: 'أنثى' };
+
+const DANGEROUS_SYMPTOMS_MAP = {
+  none: 'لا توجد أعراض مقلقة',
+  chest_pain: 'ألم أو ضغط في الصدر',
+  fainting: 'دوخة شديدة أو إغماء',
+  shortness_of_breath: 'ضيق تنفس غير طبيعي',
+  palpitations: 'خفقان قلب غير منتظم'
+};
+
+const SPORTS_MAP = {
+  none: 'لا يمارس رياضات أخرى',
+  football_padel: 'كرة قدم / بادل',
+  swimming: 'سباحة',
+  running_cardio: 'جري وماراثون',
+  martial_arts: 'فنون قتالية وملاكمة',
+  crossfit: 'كروس فيت وتمارين وظيفية'
+};
+
+const SMOKING_MAP = { no: 'لا يدخن', 'ex-smoker': 'كان يدخن وبطل', current: 'يدخن حالياً' };
+const DIETARY_MAP = { none: 'عادي (يأكل كل شيء)', vegetarian: 'نباتي (بدون لحوم أو أسماك)' };
+const WALKING_MAP = { easy: 'يمشي 10 دقايق بسهولة', limited: 'يمشي بصعوبة', unknown: 'غير معروف' };
+const CLEARANCE_MAP = { yes: 'معه تصريح مكتوب', no: 'لا يوجد تصريح' };
+const HEART_EVENTS_MAP = {
+  none: 'لا يوجد',
+  heart_attack: 'جلطة في القلب',
+  stent_catheter: 'قسطرة أو دعامة',
+  open_heart_surgery: 'عملية قلب مفتوح',
+  heart_failure: 'هبوط أو ضعف في عضلة القلب',
+  arrhythmia_pacemaker: 'عدم انتظام ضربات أو بطارية',
+  chest_pain_on_effort: 'ألم في الصدر مع المجهود'
+};
+
+/** A stored code in Arabic (any letter case); a code we do not know is shown as it is. */
+const labelFor = (dictionary, value) => (dictionary
+  ? dictionary[value] ?? dictionary[String(value).toLowerCase()] ?? String(value)
+  : String(value));
+
+const fileButtonStyle = { border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', borderRadius: '6px', padding: '3px 6px', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10px', fontWeight: 700 };
+
+/** One attachment the client uploaded: shown and downloaded only if it is an allowed file type. */
+function ClientFile({ title, src, fileName }) {
+  const file = parseClientFile(src);
+  return (
+    <div style={{ background: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '6px', textAlign: 'center', minHeight: '100px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+      <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>{title}</span>
+      {!src && <span style={{ color: '#94A3B8', fontSize: '10px' }}>لم يُجب</span>}
+      {src && !file && <span style={{ color: '#B42318', fontSize: '10px', fontWeight: 700 }}>صيغة ملف غير مسموح بعرضها</span>}
+      {file && (
+        <>
+          {file.isImage
+            ? <img src={src} alt={title} style={{ width: '100%', height: '60px', objectFit: 'cover', borderRadius: '8px' }} />
+            : <span style={{ fontSize: '11px', fontWeight: 800, color: '#0F172A' }}>PDF</span>}
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <button type="button" style={fileButtonStyle} onClick={() => viewClientFile(src)}><Eye size={11} /> عرض</button>
+            <button type="button" style={fileButtonStyle} onClick={() => downloadClientFile(src, fileName)}><Download size={11} /> تنزيل</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function IntakeAuditDetailModal({
   submission,
@@ -203,7 +292,6 @@ export default function IntakeAuditDetailModal({
   onGenerateDraft,
   generatingId
 }) {
-  const [previewImage, setPreviewImage] = useState(null);
   // B34-B: the displayed targets come from the SERVER's universal targets
   // for THIS submission (the same calculation the draft is generated
   // with) — never from the local preflight estimate, whose formulas
@@ -217,21 +305,14 @@ export default function IntakeAuditDetailModal({
       if (e.key === 'Escape' || e.keyCode === 27) {
         e.preventDefault();
         e.stopPropagation();
-        if (previewImage) {
-          setPreviewImage(null);
-        } else if (onClose) {
-          onClose();
-        }
+        onClose?.();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [submission, previewImage, onClose]);
+  }, [submission, onClose]);
 
-  const storedAnswers = submission?.answers || {};
-  const answers = storedAnswers.answers && typeof storedAnswers.answers === 'object' && !Array.isArray(storedAnswers.answers)
-    ? { ...storedAnswers, ...storedAnswers.answers }
-    : storedAnswers;
+  const answers = useMemo(() => unwrapIntakeAnswers(submission?.answers), [submission]);
 
   const preflight = useMemo(() => {
     if (!submission) return null;
@@ -310,9 +391,9 @@ export default function IntakeAuditDetailModal({
     } else if (typeof value === 'boolean') {
       displayValue = value ? 'نعم' : 'لا';
     } else if (Array.isArray(value)) {
-      displayValue = value.length > 0 ? value.map(v => dictionary ? (dictionary[v] ?? v) : v).join('، ') : <span style={{ color: '#94A3B8' }}>لم يُجب</span>;
+      displayValue = value.length > 0 ? value.map(v => labelFor(dictionary, v)).join('، ') : <span style={{ color: '#94A3B8' }}>لم يُجب</span>;
     } else {
-      displayValue = dictionary ? (dictionary[value] ?? String(value)) : String(value);
+      displayValue = labelFor(dictionary, value);
     }
     
     return (
@@ -583,7 +664,14 @@ export default function IntakeAuditDetailModal({
           
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <Section title="1) القياسات والهدف">
-              <FieldRow label="الجنس" value={answers.gender} />
+              <FieldRow label="الجنس" value={answers.gender} dictionary={GENDER_MAP} />
+              {(answers.guardian || (Number(answers.age) > 0 && Number(answers.age) < 18)) && (
+                <>
+                  <FieldRow label="اسم ولي الأمر" value={answers.guardian?.name} />
+                  <FieldRow label="موبايل ولي الأمر" value={answers.guardian?.phone} />
+                  <FieldRow label="موافقة ولي الأمر" value={answers.guardian?.consent === true} />
+                </>
+              )}
               <FieldRow label="العمر" value={answers.age} />
               <FieldRow label="الطول (سم)" value={answers.height_cm} />
               <FieldRow label="الوزن (كجم)" value={answers.weight_kg} />
@@ -594,11 +682,19 @@ export default function IntakeAuditDetailModal({
               <FieldRow label="مستوى الحركة اليومية (NEAT)" value={answers.neat_level} dictionary={ACTIVITY_MAP} />
               <FieldRow label="متوسط الخطوات اليومية" value={answers.average_daily_steps} dictionary={DAILY_STEPS_MAP} />
               <FieldRow label="طبيعة العمل" value={answers.occupation_type} dictionary={OCCUPATION_MAP} />
+              <FieldRow label="المشي 10 دقايق" value={answers.cardio?.walkingAbility} dictionary={WALKING_MAP} />
             </Section>
 
             <Section title="2) الملف الطبي">
-              <FieldRow label="أعراض خطيرة" value={answers.dangerous_symptoms} />
+              <FieldRow label="أعراض خطيرة" value={answers.dangerous_symptoms} dictionary={DANGEROUS_SYMPTOMS_MAP} />
               <FieldRow label="الحالات الطبية المختارة" value={answers.medical_conditions?.selected} dictionary={CONDITIONS_LABELS} />
+              <FieldRow label="حالة أخرى (بكلام العميل)" value={answers.medical_conditions?.other_condition_text} />
+              {(answers.medical_conditions?.heart || answers.medical_conditions?.selected?.includes?.('heart_condition')) && (
+                <>
+                  <FieldRow label="تصريح دكتور القلب" value={answers.medical_conditions?.heart?.doctor_clearance} dictionary={CLEARANCE_MAP} />
+                  <FieldRow label="أحداث قلبية آخر 6 شهور" value={answers.medical_conditions?.heart?.recent_events} dictionary={HEART_EVENTS_MAP} />
+                </>
+              )}
               <FieldRow label="نوع السكري" value={answers.medical_conditions?.diabetes?.type} dictionary={DIABETES_MAP} />
               <FieldRow label="يستخدم الإنسولين" value={answers.medical_conditions?.diabetes?.uses_insulin} />
               <FieldRow label="السكر التراكمي (HbA1c)" value={answers.medical_conditions?.diabetes?.hba1c} />
@@ -614,6 +710,14 @@ export default function IntakeAuditDetailModal({
               <FieldRow label="ولادة حديثة" value={answers.medical_conditions?.female_cases?.is_postpartum} />
               <FieldRow label="قائمة الأدوية والمكملات" value={answers.current_meds_supplements_list} dictionary={MEDS_SUPPLEMENTS_MAP} />
               <FieldRow label="تفاصيل الأدوية والمكملات" value={answers.current_meds_supplements} />
+              <FieldRow label="التدخين" value={answers.smoking_status} dictionary={SMOKING_MAP} />
+              {Boolean(answers.cigarettes_per_day) && <FieldRow label="سجائر في اليوم" value={answers.cigarettes_per_day} />}
+              {answers.intake_fatigue_baseline != null && answers.intake_fatigue_baseline !== '' && (
+                <FieldRow
+                  label="تقييم التعافي (0-10)"
+                  value={answers.intake_fatigue_measured_at ? `${answers.intake_fatigue_baseline} (${answers.intake_fatigue_measured_at})` : answers.intake_fatigue_baseline}
+                />
+              )}
             </Section>
             
             <Section title="3) الإصابات">
@@ -623,8 +727,11 @@ export default function IntakeAuditDetailModal({
               <FieldRow label="إصابات الكتف" value={answers.injuries_map?.shoulder} />
               <FieldRow label="إصابات الكور" value={answers.injuries_map?.core} />
               <FieldRow label="إصابات مفاصل أخرى" value={answers.injuries_map?.other_joints} />
-              <FieldRow label="طبيعة الإصابة" value={answers.injuries_map?.injury_nature} dictionary={INJURY_NATURE_MAP} />
+              {Boolean(answers.injuries_map?.injury_nature) && <FieldRow label="طبيعة الإصابة" value={answers.injuries_map.injury_nature} dictionary={INJURY_NATURE_MAP} />}
               <FieldRow label="يخف الألم بالراحة" value={answers.injuries_map?.pain_relieved_by_rest} />
+              <FieldRow label="مستوى الألم (0-10)" value={answers.injuries_map?.pain_level} />
+              <FieldRow label="تنميل" value={answers.injuries_map?.numbness} />
+              <FieldRow label="ضعف" value={answers.injuries_map?.weakness} />
             </Section>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -637,7 +744,8 @@ export default function IntakeAuditDetailModal({
               <FieldRow label="صيام متقطع" value={answers.meal_structure?.intermittent_fasting} dictionary={IF_MAP} />
               <FieldRow label="ميزانية الطعام" value={answers.food_budget} dictionary={BUDGET_MAP} />
               <FieldRow label="القدرة على تحضير الطعام" value={answers.food_prep_ability} dictionary={PREP_MAP} />
-              <FieldRow label="سكر المشروبات" value={answers.beverage_sugar_intake} dictionary={SUGAR_MAP} />
+              {Boolean(answers.beverage_sugar_intake) && <FieldRow label="سكر المشروبات" value={answers.beverage_sugar_intake} dictionary={SUGAR_MAP} />}
+              <FieldRow label="النظام الغذائي" value={answers.dietary_preference} dictionary={DIETARY_MAP} />
               <FieldRow label="نمط النوم" value={answers.sleep_schedule?.pattern} dictionary={SLEEP_MAP} />
               <FieldRow label="متوسط ساعات النوم" value={answers.sleep_schedule?.average_hours} dictionary={SLEEP_HOURS_MAP} />
               <FieldRow label="ساعة النوم المعتادة" value={answers.sleep_schedule?.bedtime_hour} />
@@ -649,7 +757,7 @@ export default function IntakeAuditDetailModal({
               <FieldRow label="بيتمرن حديد بقاله" value={answers.training_logistics?.training_age} dictionary={TRAINING_AGE_MAP} />
               <FieldRow label="مستوى الخبرة" value={answers.training_logistics?.experience_level} dictionary={EXPERIENCE_MAP} />
               <FieldRow label="يمارس رياضة أخرى" value={answers.training_logistics?.has_other_sports} />
-              <FieldRow label="اسم الرياضة الأخرى" value={answers.training_logistics?.sports_name} />
+              <FieldRow label="اسم الرياضة الأخرى" value={answers.training_logistics?.sports_name} dictionary={SPORTS_MAP} />
               <FieldRow label="ساعات الرياضة الأخرى" value={answers.training_logistics?.hours_per_week} />
               <FieldRow label="التدريب مؤخراً" value={answers.recent_training} dictionary={RECENT_TRAINING_MAP} />
               <FieldRow label="عضلات التركيز" value={answers.focus_muscles} dictionary={FOCUS_MUSCLES_MAP} />
@@ -662,26 +770,20 @@ export default function IntakeAuditDetailModal({
                   { key: 'side', title: 'الجانب', src: answers.media_uploads?.side_url },
                   { key: 'back', title: 'الخلف', src: answers.media_uploads?.back_url },
                   { key: 'inbody', title: 'InBody', src: answers.media_uploads?.inbody_report_url }
-                ].map(item => (
-                  <div key={item.key} style={{ background: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: '9999px', padding: '6px', textAlign: 'center', height: '100px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>{item.title}</span>
-                    {item.src ? (
-                      <div 
-                        style={{ position: 'relative', width: '100%', flex: 1, borderRadius: '9999px', overflow: 'hidden', cursor: 'pointer' }}
-                        onClick={() => setPreviewImage({ title: `صورة ${item.title}`, src: item.src })}
-                      >
-                        <img src={item.src} alt={item.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        <div style={{ position: 'absolute', bottom: '4px', right: '4px', background: 'rgba(15, 23, 42, 0.8)', color: '#FFFFFF', padding: '4px', borderRadius: '9999px', display: 'flex' }}>
-                          <ZoomIn size={10} />
-                        </div>
-                      </div>
-                    ) : (
-                      <span style={{ color: '#94A3B8', fontSize: '10px' }}>لم يُجب</span>
-                    )}
-                  </div>
-                ))}
+                ].map(item => <ClientFile key={item.key} title={item.title} src={item.src} fileName={`${item.key}-${clientCode}`} />)}
               </div>
-              <FieldRow label="مرفقات طبية أخرى" value={answers.media_uploads?.medical_reports_urls?.length ? `${answers.media_uploads.medical_reports_urls.length} ملفات` : null} />
+              {(() => {
+                const reports = Array.isArray(answers.media_uploads?.medical_reports_urls) ? answers.media_uploads.medical_reports_urls : [];
+                if (reports.length === 0) return <FieldRow label="مرفقات طبية أخرى" value={null} />;
+                return (
+                  <>
+                    <FieldRow label="مرفقات طبية أخرى" value={`${reports.length} ملفات`} />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', paddingTop: '8px' }}>
+                      {reports.map((src, idx) => <ClientFile key={idx} title={`تقرير ${idx + 1}`} src={src} fileName={`report-${idx + 1}-${clientCode}`} />)}
+                    </div>
+                  </>
+                );
+              })()}
             </Section>
 
             <Section title="7) الموافقة القانونية (PDPL)">
@@ -780,43 +882,6 @@ export default function IntakeAuditDetailModal({
           })()}
         </div>
       </div>
-
-      {/* Lightbox for Zoomed Image */}
-      {previewImage && ReactDOM.createPortal(
-        <div 
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.90)',
-            backdropFilter: 'blur(8px)',
-            zIndex: 20000,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px'
-          }}
-          onClick={() => setPreviewImage(null)}
-        >
-          <div style={{ maxWidth: '800px', width: '92%', textAlign: 'center', position: 'relative' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#FFFFFF', marginBottom: '8px' }}>
-              <span style={{ fontWeight: 800, fontSize: '14px' }}>{previewImage.title}</span>
-              <button 
-                type="button"
-                onClick={() => setPreviewImage(null)}
-                style={{ background: 'rgba(255, 255, 255, 0.2)', border: 'none', color: '#FFFFFF', width: '32px', height: '32px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <img 
-              src={previewImage.src} 
-              alt="Preview" 
-              style={{ maxHeight: '80vh', maxWidth: '100%', objectFit: 'contain', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.2)' }} 
-            />
-          </div>
-        </div>,
-        document.body
-      )}
     </div>
   );
 }

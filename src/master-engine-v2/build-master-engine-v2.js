@@ -166,10 +166,11 @@ import { buildMobilityEngine } from "../mobility-engine/index.js";
 import { buildSessionMobilityProtocol } from "../mobility-warmup-engine-v2/index.js";
 import { buildNutritionEngine } from "../nutrition-engine/index.js";
 import { rebalanceMacrosToTarget } from "../nutrition-engine/build-nutrition-engine.js";
-import { sanitizeMealPlan, buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, capBreakfastProteinAndRedistribute, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile, retitleMealsToServedProtein } from "../nutrition-meal-context-v2/index.js";
+import { buildCulinaryRecipeMeals, enforceDiabeticCarbChoice, enforceClinicalSafety, splitOversizedPortions, carbPortionLimit, isDiabeticIntake, diversifyFatSources, buildAllergenContext, trimMealsToTarget, capBreakfastProteinAndRedistribute, refreshActualMacros, applyCulinaryProteinFallback, isFoodClinicallySafe, splitOversizedProteinPortions, capWholeEggsForCholesterol, ensureLegumeForNoAnimalProtein, renameOmelettesToActualEggs, dropTokenPortions, reconcileDayCaloriesToTarget, restoreMealFatAfterReconcile, balanceMealFatAfterReconcile, retitleMealsToServedProtein } from "../nutrition-meal-context-v2/index.js";
+import { cookingAbilityNotes } from "../nutrition-meal-context-v2/domain/cooking-ability.js";
+import { screenDeclaredSupplements } from "../execution-engines/supplement-safety-filter.js";
 import { evaluateCulinaryPreflight } from "../nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { reconcileGenerationDayMacros } from "../api/utils/macroResidualSolver.js";
-import { quantizeNutritionPlan } from "../nutrition-serving-quantizer-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../intake-decision-engine/adapters/intake-adapter.js";
 import { applyDislikedNames } from "../intake-decision-engine/adapters/disliked-foods.js";
 import { MASTER_ENGINE_V2_VERSION } from "./domain/enums.js";
@@ -639,6 +640,21 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     biomarkers: rawBiomarkers,
     weightKg: weight,
   });
+  // What the client already takes is screened too (e.g. a stimulant pre-workout with hypertension):
+  // the findings are recorded for the coach, never added to the served list.
+  const declaredFindings = screenDeclaredSupplements({
+    supplements: medical?.supplements,
+    medicalConditions: medical?.conditions,
+    activeMedications: medical?.medications,
+    allergySubstances: (nutrition?.allergies || []).map((a) => a?.substance),
+    biomarkers: rawBiomarkers,
+  });
+  if (declaredFindings.contraindicated.length > 0 || declaredFindings.caution.length > 0) {
+    supplementSafety.withheld_supplements = [...supplementSafety.withheld_supplements, ...declaredFindings.contraindicated];
+    supplementSafety.caution_supplements = [...supplementSafety.caution_supplements, ...declaredFindings.caution];
+    supplementSafety.overall_status = declaredFindings.contraindicated.length > 0 ? "CONTRAINDICATED"
+      : (supplementSafety.overall_status === "SAFE" ? "CAUTION" : supplementSafety.overall_status);
+  }
 
   // B23-08: the 1.6 g/kg elderly auto-cap is REMOVED (Karim, decided).
   // Protein is flagged for a kidney check, never capped by the system
@@ -755,6 +771,9 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     String(effectiveRaw?.current_meds_supplements || "")
   ].join(" ").toUpperCase();
   const takesSecretagogue = INSULIN_SECRETAGOGUE_KEYS.some(k => allMedsTextMaster.includes(k));
+  // The generic "diabetes medication or insulin" tick could be either: protect against
+  // hypoglycaemia (guard + 130 g carbohydrate floor) without calling the client insulin-dependent.
+  const takesUnspecifiedDiabetesMed = allMedsTextMaster.includes("DIABETES_MEDS");
   const isType1Diabetic = conditionsList.some(c => c.includes("TYPE_1_DIABETES")) ||
     effectiveRaw?.medical_conditions?.diabetes?.type === 'type1';
   const isInsulinDependent = isType1Diabetic ||
@@ -762,7 +781,7 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     conditionsList.some(c => c.includes("INSULIN_DEPENDENT"));
   // B38-1: rescue carbs and glucose checks protect against medication-
   // driven hypoglycemia; insulin resistance alone carries no such risk.
-  const hypoglycemiaGuardActive = hasDiabetesSignal || isType1Diabetic || isInsulinDependent || takesSecretagogue;
+  const hypoglycemiaGuardActive = hasDiabetesSignal || isType1Diabetic || isInsulinDependent || takesSecretagogue || takesUnspecifiedDiabetesMed;
   let diabeticCarbCapped = false;
   if (hasDiabetesOrInsulinResistance) {
     const carbLimitShare = CLINICAL_GUIDELINES.DIABETES.MAX_CARB_ENERGY_SHARE || CLINICAL_GUIDELINES.DIABETES.REFERENCE_CARB_ENERGY_SHARE || 0.45;
@@ -1017,6 +1036,11 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       // the weekly average equals the daily target, and each day's calories are derived from its macros.
       high_carb_days_per_week: carbCycleHighDays,
       low_carb_days_per_week: 7 - carbCycleHighDays,
+      // The shifts are kept so the guardrails below can rebuild both days from the final macros.
+      high_carb_increase_g: carbCycleHighShiftG,
+      high_fat_decrease_g: carbCycleHighFatShiftG,
+      low_carb_decrease_g: carbCycleLowShiftG,
+      low_fat_increase_g: carbCycleLowFatShiftG,
       high_carb_targets: Object.freeze({
         calories_kcal: proteinG * 4 + (carbG + carbCycleHighShiftG) * 4 + (fatG - carbCycleHighFatShiftG) * 9,
         protein_g: proteinG,
@@ -1144,7 +1168,7 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
       }
     }
   }
-  const needsCarbFloor = isType1Diabetic || isInsulinDependent || takesSecretagogue;
+  const needsCarbFloor = isType1Diabetic || isInsulinDependent || takesSecretagogue || takesUnspecifiedDiabetesMed;
   if (needsCarbFloor && carbG < INSULIN_CARB_FLOOR_G) {
     const deficitG = INSULIN_CARB_FLOOR_G - carbG;
     const deficitKcal = deficitG * 4;
@@ -1156,7 +1180,7 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
     fatG -= fatCutG;
     carbFloorApplied = true;
     if (pcosCarbCapApplied) pcosCapOverriddenByFloor = true;
-    carbFloorNoteAr = `أرضية كارب ${INSULIN_CARB_FLOOR_G} جم اتطبقت لحماية من هبوط السكر (إنسولين/محفزات إفراز)${pcosCapOverriddenByFloor ? "، وهي فوق سقف كارب PCOS لأن أمان الهبوط أهم" : ""}.`;
+    carbFloorNoteAr = `أرضية كارب ${INSULIN_CARB_FLOOR_G} جم اتطبقت لحماية من هبوط السكر (إنسولين/محفزات إفراز/دواء سكر غير محدد)${pcosCapOverriddenByFloor ? "، وهي فوق سقف كارب PCOS لأن أمان الهبوط أهم" : ""}.`;
   }
   if (pcosCarbCapApplied || carbFloorApplied) {
     // Keep the reported total consistent with the final macros. The
@@ -1178,27 +1202,6 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
         carb_timing_ar: `${carbG} جم كاربوهيدرات يومياً من مصادر بطيئة الامتصاص، والجزء الأكبر منها في الوجبة قبل التمرين وبعده.`,
       });
     }
-    if (carbCyclingConfig) {
-      const highCarbG = carbG + carbCyclingConfig.high_carb_increase_g;
-      const highFatG = fatG - carbCyclingConfig.high_fat_decrease_g;
-      const lowCarbG = carbG - carbCyclingConfig.low_carb_decrease_g;
-      const lowFatG = fatG + carbCyclingConfig.low_fat_increase_g;
-      carbCyclingConfig = Object.freeze({
-        ...carbCyclingConfig,
-        high_carb_targets: Object.freeze({
-          calories_kcal: proteinG * 4 + highCarbG * 4 + highFatG * 9,
-          protein_g: proteinG,
-          carbohydrate_g: highCarbG,
-          fat_g: highFatG,
-        }),
-        low_carb_targets: Object.freeze({
-          calories_kcal: proteinG * 4 + lowCarbG * 4 + lowFatG * 9,
-          protein_g: proteinG,
-          carbohydrate_g: lowCarbG,
-          fat_g: lowFatG,
-        }),
-      });
-    }
     if (flexible8020Config) {
       const cleanKcal = Math.round(targetCalories * 0.80);
       const flexibleKcal = targetCalories - cleanKcal;
@@ -1210,6 +1213,25 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
         flexible_fat_g: Math.round((flexibleKcal * 0.40) / 9),
       });
     }
+  }
+
+  // Both carb-cycling days are rebuilt from the final macros: the low day never drops under the
+  // hypoglycaemia floor, and neither day under the fat minimum.
+  if (carbCyclingConfig) {
+    const day = (carbsG, fats) => Object.freeze({
+      calories_kcal: proteinG * 4 + carbsG * 4 + fats * 9,
+      protein_g: proteinG,
+      carbohydrate_g: carbsG,
+      fat_g: fats,
+    });
+    const lowCarbG = carbG - carbCyclingConfig.low_carb_decrease_g;
+    carbCyclingConfig = Object.freeze({
+      ...carbCyclingConfig,
+      high_carb_targets: day(carbG + carbCyclingConfig.high_carb_increase_g,
+        Math.max(minFatG, fatG - carbCyclingConfig.high_fat_decrease_g)),
+      low_carb_targets: day(needsCarbFloor ? Math.max(lowCarbG, INSULIN_CARB_FLOOR_G) : lowCarbG,
+        Math.max(minFatG, fatG + carbCyclingConfig.low_fat_increase_g)),
+    });
   }
 
   // 5. Meal Distribution (2, 3, 4, 5, 6 Meals)
@@ -1638,6 +1660,36 @@ export function calculateUniversalNutritionTargets(canonicalIntake, evaluationCo
  * @param {Object} [inputs.options]
  * @returns {Object}
  */
+// Canonical codes back to the intake form's keys (what the coach screens and swap warnings read).
+const PROFILE_CONDITION_KEYS = Object.freeze({
+  DIABETES: "diabetes",
+  TYPE_1_DIABETES: "diabetes",
+  INSULIN_DEPENDENT_DIABETES: "diabetes",
+  KIDNEY_CONDITION: "renal",
+  LIVER_CONDITION: "liver",
+  HEART_CONDITION: "heart",
+  DIAGNOSED_DIGESTIVE_CONDITION: "gi_tract",
+  FAVISM_G6PD: "favism_g6pd",
+  ASTHMA_OR_RESPIRATORY_CONDITION: "asthma",
+  THYROID_CONDITION: "thyroid",
+});
+const PROFILE_INJURY_KEYS = Object.freeze({
+  LOWER_BACK: "spine_back",
+  ABDOMINAL_WALL: "core",
+});
+
+// The form's training_environment id, from the canonical location and equipment.
+function profileEnvironment(training) {
+  const codes = (training?.equipment || []).map((e) => e?.equipmentCode);
+  if (training?.location !== "HOME") {
+    if (training?.location !== "GYM") return null;
+    return codes.length === 1 && codes[0] === "SELECTORIZED_MACHINES" ? "machines_only" : "commercial_gym";
+  }
+  if (codes.every((c) => c === "BODYWEIGHT")) return "home_bodyweight";
+  if (codes.every((c) => c === "BODYWEIGHT" || c === "RESISTANCE_BANDS")) return "calisthenics_bands";
+  return codes.includes("ADJUSTABLE_BENCH") ? "home_gym" : "minimal_equipment";
+}
+
 export function buildMasterEngineV2(inputs) {
   requireObject(inputs, "inputs");
 
@@ -1777,6 +1829,11 @@ export function buildMasterEngineV2(inputs) {
               ...(canonicalIntake.medical || {}),
               ...(effectiveIntake?.medical || {}),
               injuries: [
+                // The mobility engine filters on lower-back wording: an abdominal-wall injury keeps
+                // the protection it had when it was recorded as LOWER_BACK.
+                ...((canonicalIntake.training?.injuries || []).some((i) => i?.area === "ABDOMINAL_WALL")
+                  ? [{ area: "LOWER_BACK" }]
+                  : []),
                 ...(canonicalIntake.training?.injuries || []),
                 ...(effectiveIntake?.training?.injuries || []),
                 ...(canonicalIntake.medical?.injuries || []),
@@ -2365,6 +2422,11 @@ export function buildMasterEngineV2(inputs) {
       : `الأكل اللي في الأطباق ${Math.round(servedCalories)} سعرة مقابل هدف ${universalTargets.target_calories} سعرة: الأطباق زيادة عن الهدف، راجع الكميات.`;
   }
 
+  const cookingNotes = cookingAbilityNotes(culinaryRecipeMeals, culinaryAllergenContext);
+  if (cookingNotes) {
+    universalTargets.plate_capacity_note_ar = [universalTargets.plate_capacity_note_ar, cookingNotes].filter(Boolean).join(" ");
+  }
+
   // Pre-launch item 6: the low-carb note states the carbohydrate the
   // meals actually carry, summed from the final plates — not a target
   // computed before the guardrails and the serving passes ran. The
@@ -2398,13 +2460,8 @@ export function buildMasterEngineV2(inputs) {
     universalTargets,
   );
 
-  const portionSolverStage = baseNutritionProgram.stages?.portion_solver;
-  const sanitizedMealPlan = portionSolverStage ? sanitizeMealPlan(portionSolverStage, canonicalIntake) : null;
-  const quantizedNutrition = sanitizedMealPlan ? quantizeNutritionPlan(sanitizedMealPlan) : null;
-
   // Format quantized plan to include both culinary recipes and smart swap alternatives
   const enhancedQuantizedPlan = {
-    ...(quantizedNutrition || {}),
     daily_totals: {
       // P1-B3: no invented headline — a missing target stays null, never 2000/160/200/60.
       calories_kcal: universalTargets.target_calories || universalTargets.target_calories_kcal || null,
@@ -2466,8 +2523,10 @@ export function buildMasterEngineV2(inputs) {
   const clientBedtime = reportedBedtime || "23:00";
   const clientWakeTime = reportedWakeTime || "07:00";
 
-  const circadianHeldForReview = isShiftWork
-    && (isRotatingShift || !reportedBedtime || !explicitWorkoutTime);
+  // Ramadan carries no clock window, so no meal can be timed without knowing iftar and suhoor.
+  const isRamadanPlan = universalTargets.fasting_window?.protocol === "RAMADAN";
+  const circadianHeldForReview = isRamadanPlan || (isShiftWork
+    && (isRotatingShift || !reportedBedtime || !explicitWorkoutTime));
   const circadianTiming = circadianHeldForReview
     ? Object.freeze({
         held_for_coach_review: true,
@@ -2477,10 +2536,14 @@ export function buildMasterEngineV2(inputs) {
         wake_time: reportedWakeTime,
         timeline: [],
         caffeine_cutoff: null,
-        hold_reason_ar: isRotatingShift
+        hold_reason_ar: isRamadanPlan
+          ? "صيام رمضان: مواعيد الإفطار والسحور غير معروفة، فالكوتش يحدد مواعيد الوجبات حول التمرين بنفسه."
+          : isRotatingShift
           ? "عميل شفتات متغيرة: موعد نوم واحد مش بيوصف جدول الشفتات، فلازم الكوتش يحدد مواعيد النوم والتمرين بنفسه قبل التسليم."
           : "عميل شفت ليلي من غير موعد نوم أو موعد تمرين معلن: توقيت النوم والتمرين محجوز لمراجعة الكوتش بدل ما يتخمن جدول من 17:00/23:00/07:00.",
-        circadian_summary_ar: "توقيت النوم والتمرين محجوز لمراجعة الكوتش (عميل شفتات).",
+        circadian_summary_ar: isRamadanPlan
+          ? "توقيت الوجبات حول التمرين محجوز لمراجعة الكوتش (صيام رمضان)."
+          : "توقيت النوم والتمرين محجوز لمراجعة الكوتش (عميل شفتات).",
       })
     : generatePeriWorkoutNutrientTimingSchedule({
         workout_time: preferredWorkoutTime,
@@ -2492,6 +2555,13 @@ export function buildMasterEngineV2(inputs) {
         daily_carbs_g: universalTargets.carb_g,
         daily_fat_g: universalTargets.fat_g,
         meal_count: universalTargets.meals_count,
+        food_flags: culinaryAllergenContext,
+        eating_window: universalTargets.fasting_window?.eating_window_start
+          ? {
+              start: universalTargets.fasting_window.eating_window_start,
+              end: universalTargets.fasting_window.eating_window_end,
+            }
+          : null,
       });
 
   const nutrition_program_v2 = Object.freeze({
@@ -2558,10 +2628,27 @@ export function buildMasterEngineV2(inputs) {
   const addProfileCondition = (key, present) => {
     if (present && !profileConditions.some((c) => c.toLowerCase() === key)) profileConditions.push(key);
   };
+  // Conditions, injuries, allergies, gender and setting in the form's own vocabulary, filled from
+  // the canonical intake too so a plan never records a sick or injured client as healthy.
+  for (const entry of canonicalIntake.medical?.conditions || []) {
+    const key = PROFILE_CONDITION_KEYS[entry?.conditionCode] || String(entry?.conditionCode || "").toLowerCase();
+    addProfileCondition(key, Boolean(key));
+  }
+  const profileInjuries = effectiveIntake?.injuries_map?.has_injuries === false ? [] : listOf(effectiveIntake?.injuries_map?.selected_areas);
+  for (const injury of canonicalIntake.training?.injuries || []) {
+    const key = PROFILE_INJURY_KEYS[injury?.area] || String(injury?.area || "").toLowerCase();
+    if (key && !profileInjuries.includes(key)) profileInjuries.push(key);
+  }
+  const rawAllergyList = listOf(effectiveIntake?.strict_allergies);
+  const profileAllergies = rawAllergyList.length > 0
+    ? rawAllergyList
+    : [...new Set((canonicalIntake.nutrition?.allergies || []).map((a) => String(a?.substance || "").toLowerCase()).filter(Boolean))];
+  const profileGender = effectiveIntake?.gender
+    || (canonicalIntake.personal?.sex ? String(canonicalIntake.personal.sex).toLowerCase() : null);
   addProfileCondition("pcos", profileGuardrails.has_pcos === true || femaleCases.is_pcos === true);
   addProfileCondition("insulin_resistance", profileGuardrails.has_insulin_resistance === true);
   const client_profile = Object.freeze({
-    gender: effectiveIntake?.gender || null,
+    gender: profileGender,
     // H5: the recorded age is the engine's resolved real age (from the date of
     // birth or the stated age), never the flat intake field — the production
     // path passes the canonical intake, which carries no top-level age, so
@@ -2571,14 +2658,15 @@ export function buildMasterEngineV2(inputs) {
     weight_kg: bodyWeight,
     height_cm: bodyHeight,
     bmi: Math.round((bodyWeight / ((bodyHeight / 100) ** 2)) * 10) / 10,
-    training_environment: effectiveIntake?.training_environment || null,
+    training_environment: effectiveIntake?.training_environment || profileEnvironment(canonicalIntake.training),
     experience: enrichedTrainingMesocycle?.experience || intake_decision?.profile?.experience || canonicalIntake.training?.experience || null,
     experience_level: enrichedTrainingMesocycle?.experience || intake_decision?.profile?.experience || canonicalIntake.training?.experience || null,
-    injuries: effectiveIntake?.injuries_map?.has_injuries === false ? [] : listOf(effectiveIntake?.injuries_map?.selected_areas),
+    injuries: profileInjuries,
     conditions: profileConditions,
-    allergies: listOf(effectiveIntake?.strict_allergies),
-    is_pregnant: effectiveIntake?.is_pregnant === true || effectiveIntake?.female_pregnancy === "PREGNANT",
-    is_lactating: femaleCases.is_lactating === true,
+    allergies: profileAllergies,
+    is_pregnant: effectiveIntake?.is_pregnant === true || effectiveIntake?.female_pregnancy === "PREGNANT"
+      || canonicalIntake.medical?.pregnancyStatus === "PREGNANT",
+    is_lactating: femaleCases.is_lactating === true || canonicalIntake.medical?.pregnancyStatus === "BREASTFEEDING",
     is_pcos: profileGuardrails.has_pcos === true || femaleCases.is_pcos === true,
     has_insulin_resistance: profileGuardrails.has_insulin_resistance === true,
   });

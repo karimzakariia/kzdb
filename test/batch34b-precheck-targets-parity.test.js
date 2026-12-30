@@ -136,7 +136,7 @@ test("B34-B: calculate-targets with submission_id computes from THAT submission 
   assert.equal(draft.out.status, 200, `draft failed: ${JSON.stringify(draft.out.body)}`);
   const program = await Program.findByPk(draft.out.body.program_id);
   const draftTargets = program.program_data?.nutrition?.targets;
-  assert.deepEqual([draftTargets?.calories, draftTargets?.protein, draftTargets?.carbs, draftTargets?.fats], [2562, 202, 297, 63]);
+  assert.deepEqual([draftTargets?.calories, draftTargets?.protein, draftTargets?.carbs, draftTargets?.fats], [2533, 180, 314, 62]);
 
   const out = await calculateTargets(coach, { client_code: CODE, submission_id: firstSubmissionId, ...MEAS_FIRST });
   assert.equal(out.status, 200, JSON.stringify(out.body));

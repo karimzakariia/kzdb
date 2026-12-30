@@ -164,7 +164,8 @@ test("B26-A P3: the empty intake template pre-selects nothing", () => {
   assert.equal(EMPTY_MASTER_INTAKE.medical_conditions.diabetes.type, "");
   assert.equal(EMPTY_MASTER_INTAKE.medical_conditions.diabetes.uses_insulin, null);
   assert.equal(EMPTY_MASTER_INTAKE.injuries_map.has_injuries, null);
-  assert.equal(EMPTY_MASTER_INTAKE.injuries_map.injury_nature, "");
+  // Step 2: the injury-nature question was removed from the form and the template.
+  assert.equal(EMPTY_MASTER_INTAKE.injuries_map.injury_nature, undefined);
   assert.equal(EMPTY_MASTER_INTAKE.injuries_map.pain_relieved_by_rest, null);
   // Batch 35 (owner decision, 2026-11-22): religion is the ONE exception to
   // the no-preselection rule — it pre-selects OTHER (regular, no religious
@@ -225,7 +226,7 @@ test("B26-A P3: stripping a pre-fix draft resets template values and keeps real 
   assert.deepEqual(stripped.medical_conditions.selected, []);
   assert.equal(stripped.medical_conditions.diabetes.type, "");
   assert.equal(stripped.injuries_map.has_injuries, null);
-  assert.equal(stripped.injuries_map.injury_nature, "");
+  assert.equal(stripped.injuries_map.injury_nature, undefined, "removed question: the template value is dropped");
   assert.equal(stripped.injuries_map.pain_relieved_by_rest, null);
   // Batch 35: the fabricated legacy 'MUSLIM' now resets to the resting
   // value 'OTHER' (religion always rests at a real answer; see template).

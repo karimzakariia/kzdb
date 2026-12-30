@@ -9,6 +9,7 @@ import { TableSearch } from '@/shared/components/table-search';
 import defaultMobilityCatalog from '../data/mobilityCatalog.json';
 import { arabicSearchMatch } from '../utils/searchUtils';
 import CurvedSelect from '../components/common/CurvedSelect';
+import { isYouTubeUrl } from '../utils/youtubeUrl.js';
 
 // Resilient Mobility Image Frame with graceful fallback and smooth fade-in
 function MobilityImageFrame({ src, label, icon: Icon = Activity }) {
@@ -738,7 +739,7 @@ export default function MobilityLibrary() {
                     </div>
 
                     {/* Integrated Video Player Strip under images */}
-                    {drill.video_url && (
+                    {isYouTubeUrl(drill.video_url) && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <button
                           type="button"

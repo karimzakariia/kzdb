@@ -26,6 +26,7 @@
  *   program is the separate S3-3 remainder, untouched by this package.
  */
 import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engine/adapters/intake-adapter.js";
+import { toEngineInput, unwrapAnswers } from "../../intake-decision-engine/adapters/engine-input.js";
 import { resolveDailySteps } from "../../steps-source/resolve-daily-steps.js";
 import { evaluateIntake } from "z-coaching-intake-decision-engine";
 import { calculateUniversalNutritionTargets } from "../../master-engine-v2/build-master-engine-v2.js";
@@ -83,7 +84,7 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
   // The raw answers are copied once: the adapter builds the canonical intake
   // from this copy, and the engine reads body fat from it. The caller's
   // answers are never mutated.
-  const rawForEngine = structuredClone(answers);
+  const rawForEngine = structuredClone(answers.answers && typeof answers.answers === "object" ? unwrapAnswers(answers) : answers);
 
   // Age: the intake's date of birth is authoritative and the adapter prefers
   // it over any age. Only when the intake carries no date of birth (in any
@@ -179,19 +180,10 @@ export function buildClientTargets({ answers, measurements = {}, assessmentDate 
     canonicalIntake.body.bodyFat = bodyFat;
   }
 
-  // B30-K2: the review panel must show the generator's own targets. The
-  // third argument to calculateUniversalNutritionTargets used to be the RAW
-  // stored answers; the generator passes the ADAPTED canonical intake there.
-  // The raw answers carry neck + waist tape measures, so the review path
-  // resolved a US Navy body-fat estimate and used Katch-McArdle BMR while
-  // the generator (which never sees the tape measures — the adapter carries
-  // waist but drops neck) used Mifflin-St Jeor: same intake, different
-  // targets (Batch 27 re-test: review 2602/202/287/72 vs generator
-  // 2533/180/314/62). Passing the canonical intake here makes the two
-  // calls identical by construction — same BMR formula, same goal, same
-  // medical and biomarker inputs — so the panel can never drift from the
-  // plan again.
-  const computed = calculateUniversalNutritionTargets(canonicalIntake, evaluationContext, canonicalIntake);
+  // B30-K2: the review panel must show the generator's own targets, so the third argument is the
+  // same object generation builds from (canonical intake plus the whitelisted raw answers, e.g. the
+  // tape measures behind the US Navy body-fat estimate).
+  const computed = calculateUniversalNutritionTargets(canonicalIntake, evaluationContext, toEngineInput(canonicalIntake, answers));
   const guardrails = computed.clinical_guardrails || {};
   const targets = {
     target_source: "UNIVERSAL_TARGETS",

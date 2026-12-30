@@ -138,6 +138,14 @@ function resolvePainInputsForFirewall(options, checkinAnalysis, status) {
   return legacyJoint && Number.isFinite(legacyScore) && legacyScore >= 3 ? [{ joint: legacyJoint, score: legacyScore }] : [];
 }
 
+// Any source naming the client female wins: a woman must never be held to the male 1500 kcal floor
+// because one field was empty, upper-case or missing from an older plan.
+function resolveIsFemale(options, checkinAnalysis, program) {
+  if (options.isFemale === true || checkinAnalysis.is_female === true) return true;
+  return [options.gender, program.client?.gender, program.client_profile?.gender]
+    .some((g) => ["female", "f", "أنثى", "انثى"].includes(String(g ?? "").trim().toLowerCase()));
+}
+
 export function buildAdaptedPlan(inputs) {
   requireObject(inputs, "inputs");
 
@@ -519,7 +527,7 @@ export function buildAdaptedPlan(inputs) {
     }
     adaptationAction = AdaptationAction.APPLY_OBSERVED_TDEE;
     adaptedCalories = newCalories;
-    const aligned = alignMacrosWithCalories(adaptedCalories, adaptedProtein, adaptedCarbs + carbDelta, adaptedFat);
+    const aligned = alignMacrosWithCalories(adaptedCalories, adaptedProtein, adaptedCarbs + carbDelta, adaptedFat + fatDelta);
     adaptedCarbs = aligned.carbs;
     adaptedFat = aligned.fat;
 
@@ -561,7 +569,7 @@ export function buildAdaptedPlan(inputs) {
     (typeof checkinAnalysis.suggested_calorie_delta === "number" && checkinAnalysis.suggested_calorie_delta < 0) ||
     (typeof checkinAnalysis.calorie_adjustment === "number" && checkinAnalysis.calorie_adjustment < 0)
   ) {
-    const isFemale = options.isFemale ?? checkinAnalysis.is_female ?? (currentMasterProgram.client?.gender === 'female');
+    const isFemale = resolveIsFemale(options, checkinAnalysis, currentMasterProgram);
     const calorieFloor = isFemale ? 1200 : 1500;
     // 1. Explicit Sign Validation: deficit deltas are negative, cut magnitude is strictly positive
     const rawRequestedDelta = typeof checkinAnalysis.suggested_calorie_delta === "number"
@@ -762,7 +770,7 @@ export function buildAdaptedPlan(inputs) {
     currentMasterProgram.client?.weight_kg,
     currentMasterProgram.client?.weight,
   ]);
-  const clientGender = options.gender || (options.isFemale ? 'FEMALE' : (currentMasterProgram.client?.gender || 'MALE'));
+  const clientGender = options.gender || (resolveIsFemale(options, checkinAnalysis, currentMasterProgram) ? 'FEMALE' : 'MALE');
 
   const activeBiomarkers = {
     ...(currentMasterProgram.biomarker_analysis?.raw_biomarkers || {}),
@@ -1107,7 +1115,7 @@ export function buildAdaptedPlan(inputs) {
   }
 
   // Post-Adjustment Invariant: Strict Calorie Floor Guard & Exact Macro Alignment
-  const clientIsFemale = options.isFemale ?? checkinAnalysis.is_female ?? (currentMasterProgram.client?.gender === 'female');
+  const clientIsFemale = resolveIsFemale(options, checkinAnalysis, currentMasterProgram);
   const finalCalorieFloor = clientIsFemale ? 1200 : 1500;
   if (adaptedCalories < finalCalorieFloor) {
     adaptedCalories = finalCalorieFloor;

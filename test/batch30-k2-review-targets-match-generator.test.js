@@ -23,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { toEngineInput } from "../src/intake-decision-engine/adapters/engine-input.js";
 import { buildClientTargets } from "../src/api/utils/calculateClientTargets.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engine/adapters/intake-adapter.js";
@@ -50,14 +51,11 @@ function trialPersonaIntake() {
 }
 
 function generationTargets() {
-  // generateProgram adapts the raw payload FIRST and passes the ADAPTED
-  // canonical intake to the engine (program.controller.js). Passing the raw
-  // intake instead would feed the tape measures back in as the engine's
-  // third argument and switch the BMR to Katch-McArdle — the same trap the
-  // review path fell into. This test reproduces the real generation call.
+  // The real generation call (program.controller.js): the adapted canonical intake plus the
+  // whitelisted raw answers, so the tape measures reach the body-fat estimate.
   const canonical = adaptIntakePayloadToCanonicalEngine(trialPersonaIntake());
   const master = buildMasterEngineV2({
-    intake: canonical,
+    intake: toEngineInput(canonical, trialPersonaIntake()),
     evaluationContext: EVALUATION_CONTEXT,
     nutritionFoodCatalog: CATALOG,
     options: {},
@@ -93,12 +91,12 @@ test("B30-K2: review-panel targets equal generator targets for the trial persona
       `calculator and generation must agree on ${key}`
     );
   }
-  // Pinned from the generator on this persona (Mifflin-St Jeor: the tape
-  // measures never reach the generator, so no Navy body-fat estimate).
-  assert.equal(fromGeneration.bmr_formula, "MIFFLIN_ST_JEOR");
-  assert.equal(fromCalculator.targets.bmr_formula, "MIFFLIN_ST_JEOR");
-  assert.equal(fromGeneration.target_calories_kcal, 2354);
-  assert.equal(fromGeneration.protein_g, 202);
+  // Pinned from the generator on this persona: the tape measures reach it, so the US Navy
+  // body-fat estimate selects Katch-McArdle.
+  assert.equal(fromGeneration.bmr_formula, "KATCH_MCARDLE");
+  assert.equal(fromCalculator.targets.bmr_formula, "KATCH_MCARDLE");
+  assert.equal(fromGeneration.target_calories_kcal, 2280);
+  assert.equal(fromGeneration.protein_g, 176);
 });
 
 test("B30-K2: a coach-entered body-fat percentage still reaches the engine (Katch-McArdle), not silently dropped", () => {
@@ -109,8 +107,10 @@ test("B30-K2: a coach-entered body-fat percentage still reaches the engine (Katc
   });
   assert.equal(withBodyFat.targets.bmr_formula, "KATCH_MCARDLE");
   assert.equal(withBodyFat.inputs_used.body_fat_percent, 26);
+  // No tape measures and no entered percentage: nothing to estimate body fat from.
+  const { circumferences, ...untaped } = trialPersonaIntake();
   const withoutBodyFat = buildClientTargets({
-    answers: trialPersonaIntake(),
+    answers: untaped,
     measurements: { weight_kg: 92, height_cm: 178, age: 28 },
     assessmentDate: EVALUATION_CONTEXT.assessmentDate,
   });

@@ -1,3 +1,4 @@
+import { isYouTubeUrl } from './youtubeUrl.js';
 // Pure plan-PDF resolvers: muscle labels, gym-rush substitutes, the split
 // label, the periodization RIR cells and the meal macro cells. No React
 // here, so node:test imports this module directly.
@@ -284,7 +285,6 @@ export function mealMacroCells(meal = {}) {
  */
 export function resolveExerciseVideoUrl(ex) {
   if (!ex) return '';
-  if (ex.video_url) return ex.video_url;
-  if (ex.video_id) return `https://www.youtube.com/watch?v=${ex.video_id}`;
-  return '';
+  const url = ex.video_url || (ex.video_id ? `https://www.youtube.com/watch?v=${ex.video_id}` : '');
+  return isYouTubeUrl(url) ? url : '';
 }

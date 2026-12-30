@@ -47,7 +47,7 @@ export const ALLERGY_FLAG_LABELS_AR = Object.freeze({
   TROPICAL: "فواكه استوائية",
 });
 
-const EGG_CODES = new Set(["EGGS_OMELETTE", "SHAKSHOUKA_EGGS"]);
+const EGG_CODES = new Set(["EGGS_OMELETTE", "SHAKSHOUKA_EGGS", "EGG_WHOLE_HARD_BOILED", "EGG_WHITE_COOKED"]);
 
 /**
  * Allergen content flags for one culinary food code, derived only from the

@@ -46,7 +46,9 @@ test("a woman must answer it before submitting, and a man never sends it", () =>
 });
 
 test("asthma and heart disease are in the conditions list and on the coach's intake view", () => {
-  assert.ok(FORM_CONSTANTS.includes("{ key: \"asthma\", label:"));
+  // Step 2: asthma is written in the free-text field, whose hint names it.
+  assert.match(FORM, /اكتب أي مرض تاني عندك[^\n]*الربو/);
+  assert.match(FORM_CONSTANTS, /asthma: "ربو/);
   assert.ok(FORM_CONSTANTS.includes("{ key: \"heart_condition\", label:"));
   assert.match(MODAL, /asthma: '/);
   assert.match(MODAL, /heart_condition: '/);

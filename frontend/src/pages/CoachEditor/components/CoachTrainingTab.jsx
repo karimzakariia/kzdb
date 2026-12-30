@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator';
 import ProgressionTimeline from './ProgressionTimeline';
+import { hasExerciseVideo } from '../../../utils/youtubeUrl.js';
 
 export function CoachTrainingTab({
   program,
@@ -87,8 +88,26 @@ export function CoachTrainingTab({
   });
   const _hasHypertensionViolation = hasHypertension && (sessionBannedExercises.length > 0 || sessionLowRirExercises.length > 0);
 
+  // What the engine left for the coach: held or substituted slots, injury guards, reported pain.
+  const trainingBlock = program?.training_program || program?.training || {};
+  const trainingReviewNotes = [...new Set([
+    ...(trainingBlock.coach_review_flags || []).map((flag) => flag?.note_ar),
+    ...(trainingBlock.weeks || []).flatMap((week) => week.sessions || []).flatMap((session) => session.exercises || [])
+      .filter((ex) => ex?.needs_coach_review)
+      .map((ex) => `${ex.name_ar || ex.name || ex.exercise_code || ex.code}: ${ex.coach_review_reason_ar || 'يحتاج مراجعة المدرب.'}`),
+  ].filter(Boolean))];
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }} dir="rtl">
+
+      {trainingReviewNotes.length > 0 && (
+        <div style={{ background: '#FFFAEB', border: '1px solid #FEC84B', borderRadius: '16px', padding: '12px 16px' }}>
+          <div style={{ fontWeight: 800, fontSize: '12.5px', color: '#B54708', marginBottom: '6px' }}>ملاحظات التمرين للكوتش قبل الاعتماد ({trainingReviewNotes.length})</div>
+          {trainingReviewNotes.map((note) => (
+            <div key={note} style={{ fontSize: '12px', color: '#7A2E0E', lineHeight: 1.7 }}>• {note}</div>
+          ))}
+        </div>
+      )}
       
       {/* Days Selector & Clean Header */}
       <div style={{ background: '#FFFFFF', border: '1px solid #EAECF0', borderRadius: '24px', padding: '14px 18px', boxShadow: '0 1px 3px rgba(16, 24, 40, 0.04)' }}>
@@ -489,35 +508,37 @@ export function CoachTrainingTab({
                     </div>
                     
                     {/* Video Trigger Button */}
-                    <button
-                      type="button"
-                      onClick={() => setActiveVideoModalEx(ex)}
-                      title="مشاهدة الفيديو التوضيحي للأداء"
-                      style={{
-                        width: '30px',
-                        height: '30px',
-                        borderRadius: '9999px',
-                        background: '#EFF8FF',
-                        border: '1px solid #B2DDFF',
-                        color: '#175CD3',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                        transition: 'all 0.15s ease'
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = '#DCEEFE';
-                        e.currentTarget.style.borderColor = '#84CAFF';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = '#EFF8FF';
-                        e.currentTarget.style.borderColor = '#B2DDFF';
-                      }}
-                    >
-                      <Play size={13} fill="#175CD3" />
-                    </button>
+                    {hasExerciseVideo(ex) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveVideoModalEx(ex)}
+                        title="مشاهدة الفيديو التوضيحي للأداء"
+                        style={{
+                          width: '30px',
+                          height: '30px',
+                          borderRadius: '9999px',
+                          background: '#EFF8FF',
+                          border: '1px solid #B2DDFF',
+                          color: '#175CD3',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          transition: 'all 0.15s ease'
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.background = '#DCEEFE';
+                          e.currentTarget.style.borderColor = '#84CAFF';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.background = '#EFF8FF';
+                          e.currentTarget.style.borderColor = '#B2DDFF';
+                        }}
+                      >
+                        <Play size={13} fill="#175CD3" />
+                      </button>
+                    )}
                   </div>
 
                   <div style={{ minWidth: 0, flex: '1 1 auto', overflow: 'hidden' }}>
