@@ -1,45 +1,52 @@
 import React, { useState, useEffect } from 'react';
 import { Crown, X, Check, Loader2 } from 'lucide-react';
+import CurvedSelect from '../common/CurvedSelect';
+
+const EMPTY_PACKAGE = {
+  id: '',
+  tier: 'ELITE',
+  name_ar: '',
+  name_en: '',
+  offer_label: '',
+  price_egp: '',
+  original_price_egp: '',
+  renewal_price_egp: '',
+  duration_months: 3,
+  free_months: 0,
+  free_days: 0,
+  checkin_interval_days: '',
+  order: '',
+  featuresText: '',
+  is_featured: false,
+  active: true
+};
+
+const toForm = (pkg) => {
+  if (!pkg) return { ...EMPTY_PACKAGE };
+  const form = { ...EMPTY_PACKAGE };
+  for (const key of Object.keys(EMPTY_PACKAGE)) form[key] = pkg[key] ?? EMPTY_PACKAGE[key];
+  form.featuresText = Array.isArray(pkg.features) ? pkg.features.join('\n') : '';
+  return form;
+};
+
+const fieldStyle = {
+  width: '100%',
+  height: '40px',
+  borderRadius: '9999px',
+  border: '1px solid #D0D5DD',
+  padding: '0 12px',
+  fontSize: '13px',
+  outline: 'none',
+  boxSizing: 'border-box',
+  background: '#FFFFFF'
+};
+const labelStyle = { display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' };
 
 export default function EditPackageModal({ isOpen, onClose, packageData, onSave, saving }) {
-  const [formData, setFormData] = useState({
-    id: '',
-    name_ar: '',
-    badge_ar: '',
-    price_egp: 2500,
-    duration_months: 3,
-    free_months: 1,
-    featuresText: '',
-    is_featured: false,
-    active: true
-  });
+  const [formData, setFormData] = useState(EMPTY_PACKAGE);
 
   useEffect(() => {
-    if (packageData) {
-      setFormData({
-        id: packageData.id || '',
-        name_ar: packageData.name_ar || '',
-        badge_ar: packageData.badge_ar || '',
-        price_egp: packageData.price_egp || 2500,
-        duration_months: packageData.duration_months || 3,
-        free_months: packageData.free_months || 0,
-        featuresText: Array.isArray(packageData.features) ? packageData.features.join('\n') : '',
-        is_featured: Boolean(packageData.is_featured),
-        active: packageData.active !== undefined ? packageData.active : true
-      });
-    } else {
-      setFormData({
-        id: `PKG_${Date.now()}`,
-        name_ar: '',
-        badge_ar: '',
-        price_egp: 2500,
-        duration_months: 3,
-        free_months: 1,
-        featuresText: 'خطة تغذية ذكية مع توزين الماكروز\nجدول تمارين مخصص\nمتابعة وتكيف أسبوعي',
-        is_featured: false,
-        active: true
-      });
-    }
+    setFormData(toForm(packageData));
   }, [packageData, isOpen]);
 
   // Close on Escape key
@@ -60,22 +67,38 @@ export default function EditPackageModal({ isOpen, onClose, packageData, onSave,
       return;
     }
 
-    const payload = {
-      id: formData.id,
+    // Empty optional numbers are sent as null; the server applies its own rules.
+    const optional = (value) => (value === '' || value === null ? null : Number(value));
+    onSave({
+      id: formData.id.trim() || undefined,
+      tier: formData.tier,
       name_ar: formData.name_ar.trim(),
-      badge_ar: formData.badge_ar.trim(),
-      price_egp: Number(formData.price_egp) || 0,
-      duration_months: Number(formData.duration_months) || 1,
+      name_en: formData.name_en.trim(),
+      offer_label: formData.offer_label.trim(),
+      price_egp: Number(formData.price_egp),
+      original_price_egp: optional(formData.original_price_egp),
+      renewal_price_egp: optional(formData.renewal_price_egp),
+      duration_months: Number(formData.duration_months),
       free_months: Number(formData.free_months) || 0,
-      features: formData.featuresText.split('\n').map(s => s.trim()).filter(Boolean),
+      free_days: Number(formData.free_days) || 0,
+      checkin_interval_days: formData.checkin_interval_days === '' ? undefined : Number(formData.checkin_interval_days),
+      order: optional(formData.order),
+      features: formData.featuresText.split('\n').map((f) => f.trim()).filter(Boolean),
       is_featured: formData.is_featured,
       active: formData.active
-    };
-
-    onSave(payload);
+    });
   };
 
-  const totalMonths = (Number(formData.duration_months) || 0) + (Number(formData.free_months) || 0);
+  const months = (Number(formData.duration_months) || 0) + (Number(formData.free_months) || 0);
+  const freeDays = Number(formData.free_days) || 0;
+  const totalDays = months === 12 && !freeDays ? 365 : months * 30 + freeDays;
+  const set = (key) => (e) => setFormData({ ...formData, [key]: e.target.value });
+  const field = (key, label, props = {}) => (
+    <label style={{ display: 'block' }}>
+      <span style={labelStyle}>{label}</span>
+      <input style={fieldStyle} value={formData[key]} onChange={set(key)} {...props} />
+    </label>
+  );
 
   return (
     <div 
@@ -164,166 +187,44 @@ export default function EditPackageModal({ isOpen, onClose, packageData, onSave,
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
           <div style={{ padding: '20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
             
-            {/* Package Name */}
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' }}>
-                اسم الباقة بالعربية <span style={{ color: '#DC2626' }}>*</span>
-              </label>
-              <input 
-                type="text" 
-                style={{
-                  width: '100%',
-                  height: '40px',
-                  borderRadius: '9999px',
-                  border: '1px solid #D0D5DD',
-                  padding: '0 12px',
-                  fontSize: '13px',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-                placeholder="مثال: باقة ELITE"
-                value={formData.name_ar}
-                onChange={(e) => setFormData({ ...formData, name_ar: e.target.value })}
-                required
-              />
-            </div>
-
-            {/* Badge Text */}
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' }}>
-                الشارة الترويجية (Badge)
-              </label>
-              <input 
-                type="text" 
-                style={{
-                  width: '100%',
-                  height: '40px',
-                  borderRadius: '9999px',
-                  border: '1px solid #D0D5DD',
-                  padding: '0 12px',
-                  fontSize: '13px',
-                  outline: 'none',
-                  boxSizing: 'border-box'
-                }}
-                placeholder="مثال: عرض خاص 3 شهور + 1 مجاناً"
-                value={formData.badge_ar}
-                onChange={(e) => setFormData({ ...formData, badge_ar: e.target.value })}
-              />
-            </div>
-
-            {/* Price & Duration */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' }}>
-                  السعر (ج.م) <span style={{ color: '#DC2626' }}>*</span>
-                </label>
-                <input 
-                  type="number" 
-                  style={{
-                    width: '100%',
-                    height: '40px',
-                    borderRadius: '9999px',
-                    border: '1px solid #D0D5DD',
-                    padding: '0 12px',
-                    fontSize: '13px',
-                    fontFamily: 'JetBrains Mono, Cairo',
-                    fontWeight: 700,
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                  value={formData.price_egp}
-                  onChange={(e) => setFormData({ ...formData, price_egp: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' }}>
-                  المدة الأساسية (شهور)
-                </label>
-                <input 
-                  type="number" 
-                  style={{
-                    width: '100%',
-                    height: '40px',
-                    borderRadius: '9999px',
-                    border: '1px solid #D0D5DD',
-                    padding: '0 12px',
-                    fontSize: '13px',
-                    fontFamily: 'JetBrains Mono, Cairo',
-                    fontWeight: 700,
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                  value={formData.duration_months}
-                  onChange={(e) => setFormData({ ...formData, duration_months: e.target.value })}
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Free Months & Total */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', alignItems: 'center' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' }}>
-                  شهور مجانية إضافية
-                </label>
-                <input 
-                  type="number" 
-                  style={{
-                    width: '100%',
-                    height: '40px',
-                    borderRadius: '9999px',
-                    border: '1px solid #D0D5DD',
-                    padding: '0 12px',
-                    fontSize: '13px',
-                    fontFamily: 'JetBrains Mono, Cairo',
-                    fontWeight: 700,
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                  value={formData.free_months}
-                  onChange={(e) => setFormData({ ...formData, free_months: e.target.value })}
-                />
-              </div>
-              <div>
-                <div style={{
-                  padding: '10px 12px',
-                  borderRadius: '9999px',
-                  background: '#F4F0FD',
-                  border: '1px solid #DDD6FE',
-                  textAlign: 'center',
-                  marginTop: '16px'
-                }}>
-                  <span style={{ fontSize: '11px', color: '#667085', display: 'block' }}>إجمالي مدة الاشتراك:</span>
-                  <strong style={{ fontSize: '13px', color: '#673DE6', fontFamily: 'JetBrains Mono, Cairo' }}>
-                    {totalMonths} شهور ({totalMonths * 30} يوم)
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            {/* Features list */}
-            <div>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '4px' }}>
-                مميزات الباقة (اكتب كل ميزة في سطر مستقل)
+              <label style={{ display: 'block' }}>
+                <span style={labelStyle}>الفئة</span>
+                <CurvedSelect style={fieldStyle} value={formData.tier} onChange={set('tier')} disabled={Boolean(packageData)} aria-label="الفئة">
+                  <option value="ELITE">ELITE</option>
+                  <option value="MAX">MAX</option>
+                </CurvedSelect>
               </label>
-              <textarea 
-                rows={3}
-                style={{
-                  width: '100%',
-                  borderRadius: '9999px',
-                  border: '1px solid #D0D5DD',
-                  padding: '8px 12px',
-                  fontSize: '12.5px',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                  resize: 'vertical'
-                }}
-                placeholder="خطة تغذية ذكية مع توزين الماكروز&#10;جدول تمارين مخصص&#10;متابعة وتكيف أسبوعي"
-                value={formData.featuresText}
-                onChange={(e) => setFormData({ ...formData, featuresText: e.target.value })}
-              />
+              {field('id', 'كود الباقة (اختياري)', { type: 'text', dir: 'ltr', disabled: Boolean(packageData), placeholder: `${formData.tier}_3M` })}
+              {field('name_ar', 'اسم الباقة بالعربية *', { type: 'text', required: true, placeholder: 'مثال: باقة ELITE' })}
+              {field('name_en', 'الاسم بالإنجليزية', { type: 'text', dir: 'ltr' })}
             </div>
+
+            {field('offer_label', 'وصف العرض (يظهر للعميل)', { type: 'text', placeholder: 'مثال: 3 شهور + شهر هدية' })}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+              {field('price_egp', 'السعر (ج.م) *', { type: 'number', min: 1, required: true })}
+              {field('original_price_egp', 'قبل الخصم', { type: 'number', min: 1 })}
+              {field('renewal_price_egp', 'سعر التجديد', { type: 'number', min: 1, placeholder: 'نفس السعر' })}
+              {field('duration_months', 'المدة (شهور) *', { type: 'number', min: 1, max: 36, required: true })}
+              {field('free_months', 'شهور هدية', { type: 'number', min: 0, max: 12 })}
+              {field('free_days', 'أيام هدية', { type: 'number', min: 0, max: 90 })}
+              {field('checkin_interval_days', 'المتابعة كل (يوم)', { type: 'number', min: 1, max: 60, placeholder: formData.tier === 'MAX' ? '7' : '14' })}
+              {field('order', 'ترتيب العرض', { type: 'number', min: 1 })}
+              <div style={{ alignSelf: 'end', textAlign: 'center', background: '#F4F0FD', border: '1px solid #DDD6FE', borderRadius: '9999px', padding: '10px 8px', fontSize: '12px', fontWeight: 800, color: '#673DE6' }}>
+                الإجمالي: {totalDays} يوم
+              </div>
+            </div>
+
+            <label style={{ display: 'block' }}>
+              <span style={labelStyle}>مميزات الباقة (اكتب كل ميزة في سطر مستقل)</span>
+              <textarea
+                rows={5}
+                style={{ ...fieldStyle, height: 'auto', borderRadius: '16px', padding: '8px 12px', fontSize: '12.5px', resize: 'vertical' }}
+                value={formData.featuresText}
+                onChange={set('featuresText')}
+              />
+            </label>
 
             {/* Flags (Featured & Active) */}
             <div style={{ display: 'flex', gap: '20px', paddingTop: '10px', borderTop: '1px solid #F2F4F7' }}>
@@ -344,7 +245,7 @@ export default function EditPackageModal({ isOpen, onClose, packageData, onSave,
                   onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
                   style={{ width: '16px', height: '16px', accentColor: '#673DE6' }}
                 />
-                <span>باقة مفعلة ونشطة</span>
+                <span>ظاهرة للعملاء</span>
               </label>
             </div>
 

@@ -325,6 +325,17 @@ export default function CheckinHistorySection({ checkins = [] }) {
                     </strong>
                   </div>
                 </div>
+
+                {row.coachNotes ? (
+                  <div style={{ background: "#F0F9FF", border: "1px solid #BAE6FD", borderRadius: "10px", padding: "10px 12px" }}>
+                    <span style={{ fontSize: "0.68rem", color: "#0369A1", fontWeight: 800, display: "block" }}>
+                      رد الكوتش
+                    </span>
+                    <p style={{ margin: "4px 0 0", fontSize: "0.76rem", color: "#0F172A", lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+                      {row.coachNotes}
+                    </p>
+                  </div>
+                ) : null}
               </div>
             );
           })}

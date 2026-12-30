@@ -32,6 +32,7 @@ router.post("/complete-temp-password-change", authRateLimiter, completeTempPassw
 router.post("/login-fast", authRateLimiter, loginFast);
 router.post("/login-email", authRateLimiter, loginEmail);
 router.get("/profile", requireAuth, getProfile);
+router.get("/me", requireAuth, getProfile);
 router.patch("/preferences", requireAuth, updatePreferences);
 router.post("/change-password", requireAuth, authRateLimiter, changePassword);
 router.post("/logout-all", requireAuth, logoutAll);

@@ -23,10 +23,12 @@ export const OVERDUE_THRESHOLD_DAYS = 10; // 7 days cycle + 3 days grace
 export const CHECKIN_CYCLE_DAYS_BY_TIER = Object.freeze({ MAX: 7, ELITE: 14 });
 
 export function resolveCheckinCycleDays(client = {}) {
+  // The server sends the cadence of the client's package, which the coach can edit.
+  const fromPackage = Number(client.checkin_interval_days);
+  if (fromPackage >= 1 && fromPackage <= 60) return fromPackage;
   const raw = String(client.subscription_package || client.package || client.tier || '').toUpperCase();
-  if (raw.includes('MAX')) return CHECKIN_CYCLE_DAYS_BY_TIER.MAX;
-  if (raw.includes('ELITE')) return CHECKIN_CYCLE_DAYS_BY_TIER.ELITE;
-  return CHECKIN_CYCLE_DAYS;
+  // An unknown or empty package reads as ELITE, as everywhere else.
+  return raw.includes('MAX') ? CHECKIN_CYCLE_DAYS_BY_TIER.MAX : CHECKIN_CYCLE_DAYS_BY_TIER.ELITE;
 }
 
 /**

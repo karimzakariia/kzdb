@@ -48,24 +48,19 @@ export function getClientTier(item) {
 
     if (rawPkg) {
       const s = String(rawPkg).trim().toUpperCase();
-      if (s.includes('MAX') || s.includes('ماكس') || s.includes('VIP') || s.includes('YEARLY') || s.includes('PRO') || s.includes('GOLD')) {
-        return 'MAX';
-      }
-      if (s.includes('ELITE') || s.includes('إيليت') || s.includes('ايليت')) {
-        return 'ELITE';
-      }
+      // ELITE before the loose words, so ELITE_YEARLY is not read as MAX.
+      if (s.includes('MAX') || s.includes('ماكس')) return 'MAX';
+      if (s.includes('ELITE') || s.includes('إيليت') || s.includes('ايليت')) return 'ELITE';
+      if (s.includes('VIP') || s.includes('YEARLY') || s.includes('PRO') || s.includes('GOLD')) return 'MAX';
     }
   }
 
   // 2. If item is a string, check if it directly names a package
   if (typeof item === 'string') {
     const s = item.trim().toUpperCase();
-    if (s.includes('MAX') || s.includes('ماكس') || s.includes('VIP') || s.includes('YEARLY') || s.includes('PRO') || s.includes('GOLD')) {
-      return 'MAX';
-    }
-    if (s.includes('ELITE') || s.includes('إيليت') || s.includes('ايليت')) {
-      return 'ELITE';
-    }
+    if (s.includes('MAX') || s.includes('ماكس')) return 'MAX';
+    if (s.includes('ELITE') || s.includes('إيليت') || s.includes('ايليت')) return 'ELITE';
+    if (s.includes('VIP') || s.includes('YEARLY') || s.includes('PRO') || s.includes('GOLD')) return 'MAX';
   }
 
   // 3. Extract clean numeric code if available

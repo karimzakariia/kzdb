@@ -55,6 +55,27 @@ function restoreDraft(stored) {
   return deepMerge(EMPTY_MASTER_INTAKE, answers);
 }
 
+// What the server handed back when this link's draft was started: the draft's token, and the code of
+// the account it belongs to (it may differ from the link's).
+const draftProofKey = (code, phone) => `z_intake_draft_${code}_${phone}`;
+
+function readDraftProof(code, phone) {
+  try {
+    return JSON.parse(localStorage.getItem(draftProofKey(code, phone))) || {};
+  } catch {
+    return {};
+  }
+}
+
+function keepDraftProof(code, phone, saved) {
+  if (!saved?.draft_token) return;
+  try {
+    localStorage.setItem(draftProofKey(code, phone), JSON.stringify({ client_code: saved.client_code, draft_token: saved.draft_token }));
+  } catch {
+    // Without storage the next save is simply treated as a new visitor.
+  }
+}
+
 // The lock screen's wording for each server status.
 const SUBMITTED_STATUS_AR = {
   PENDING_COACH_REVIEW: 'قيد مراجعة الكوتش',
@@ -171,7 +192,11 @@ export default function FullIntakeForm() {
   const fetchInitialData = async (code, phone) => {
     try {
       setLoadingDraft(true);
-      const res = await fetch(`${API_BASE}/api/v1/intake/client-draft?client_code=${encodeURIComponent(code)}&phone_number=${encodeURIComponent(phone)}`);
+      const held = readDraftProof(code, phone);
+      const res = await fetch(
+        `${API_BASE}/api/v1/intake/client-draft?client_code=${encodeURIComponent(held.client_code || code)}&phone_number=${encodeURIComponent(phone)}`,
+        held.draft_token ? { headers: { 'X-Intake-Draft-Token': held.draft_token } } : undefined
+      );
       const data = await res.json();
 
       if (data && data.submission) {
@@ -187,7 +212,7 @@ export default function FullIntakeForm() {
           const merged = restoreDraft(data.submission.answers);
           setFormData(_prev => merged);
           if (JSON.stringify(merged) !== JSON.stringify(EMPTY_MASTER_INTAKE)) {
-            setDraftRestored({ source: 'server', savedAt: data.submission.updatedAt || data.submission.updated_at || null });
+            setDraftRestored({ source: 'server', reopened: Boolean(data.reopened), savedAt: data.submission.updatedAt || data.submission.updated_at || null });
           }
         }
       } else {
@@ -241,11 +266,13 @@ export default function FullIntakeForm() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               client_code: code,
+              ...readDraftProof(code, phone),
               phone_number: phone,
               answers: draft,
               progress_percent: Math.round((currentStep / 4) * 100)
             })
           });
+          if (res.ok) keepDraftProof(code, phone, await res.json().catch(() => null));
           setSaveStatus(res.ok ? 'saved' : 'error');
         } catch {
           setSaveStatus('error');
@@ -518,6 +545,7 @@ export default function FullIntakeForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           client_code: code,
+          ...readDraftProof(code, phone),
           phone_number: phone,
           answers: effectiveFormData.gender === 'female' ? effectiveFormData : {
             ...effectiveFormData,
@@ -686,7 +714,9 @@ export default function FullIntakeForm() {
           <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '12px', padding: '12px 16px', marginBottom: '18px', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
             <ShieldAlert size={18} style={{ color: '#B45309', flexShrink: 0, marginTop: '2px' }} />
             <div style={{ flex: 1, fontSize: '13px', lineHeight: 1.7, color: '#78350F' }}>
-              <strong style={{ fontWeight: 800 }}>دي مسودة مسترجعة من آخر مرة مليت فيها الاستمارة، مش إجابات جديدة.</strong>
+              <strong style={{ fontWeight: 800 }}>{draftRestored.reopened
+                ? 'الكوتش فتح استمارتك للتحديث. دي إجاباتك السابقة؛ عدّل اللي اتغير وابعتها.'
+                : 'دي مسودة مسترجعة من آخر مرة مليت فيها الاستمارة، مش إجابات جديدة.'}</strong>
               <div>راجع كل إجابة قبل ما تبعت — وأي سؤال مش متأكد منه سيبه فاضي.</div>
               {draftRestored.savedAt && !Number.isNaN(new Date(draftRestored.savedAt).getTime()) && (
                 <div style={{ fontSize: '12px', color: '#92400E' }}>

@@ -21,100 +21,67 @@ export function generateMesocycleDebriefReport({
 
   const clientName = client.full_name || client.name || 'المشترك';
   const clientCode = client.client_code || client.code || '1';
-  const goalLabel = client.goal_label || (client.primary_goal === 'fat_loss' ? 'خسارة دهون وتنشيف' : 'بناء عضلي وتطوير القوة');
+  // The report is shown to the client: a figure with no reading behind it is null, never assumed.
+  const goalLabel = client.goal_label
+    || (client.primary_goal === 'fat_loss' ? 'خسارة دهون وتنشيف' : client.primary_goal ? 'بناء عضلي وتطوير القوة' : 'غير محدد');
   const packageName = client.package_name || (String(client.package || '').includes('MAX') ? 'باقة MAX' : 'باقة ELITE');
 
-  const totalWeeks = Math.max(1, history.length || 4);
+  const totalWeeks = Math.max(1, history.length);
+  const number = (value) => (value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null);
+  const readings = (pick) => history.map((ch) => number(pick(ch))).filter((v) => v !== null);
+  const average = (values) => (values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null);
+  const round = (value, digits = 0) => (value === null ? null : Number(value.toFixed(digits)));
+  const diff = (end, start) => (end === null || start === null ? null : Number((end - start).toFixed(1)));
 
   // 1. Biometric Trajectory & Net Changes
-  const initialWeight = Number(history[0]?.weight_kg || client.initial_weight || client.weight_kg || 82.0);
-  const currentWeight = Number(history[history.length - 1]?.weight_kg || client.weight_kg || initialWeight);
-  const netWeightChangeKg = Number((currentWeight - initialWeight).toFixed(1));
-  const weightChangePct = Number(((netWeightChangeKg / (initialWeight || 1)) * 100).toFixed(1));
-  const weeklyLossRateKg = Number((Math.abs(netWeightChangeKg) / totalWeeks).toFixed(2));
+  const weights = readings((ch) => ch.weight_kg || null);
+  const initialWeight = weights[0] ?? number(client.initial_weight);
+  const currentWeight = weights.length ? weights[weights.length - 1] : number(client.weight_kg);
+  const netWeightChangeKg = diff(currentWeight, initialWeight);
+  const weightChangePct = netWeightChangeKg === null ? null : round((netWeightChangeKg / initialWeight) * 100, 1);
+  const weeklyLossRateKg = netWeightChangeKg === null ? null : round(Math.abs(netWeightChangeKg) / totalWeeks, 2);
 
-  const startWaist = Number(history[0]?.waist_circumference_cm || client.initial_waist_cm || 88);
-  const endWaist = Number(history[history.length - 1]?.waist_circumference_cm || client.waist_circumference_cm || (startWaist - (netWeightChangeKg < 0 ? Math.abs(netWeightChangeKg) * 0.8 : 0)));
-  const netWaistChangeCm = Number((endWaist - startWaist).toFixed(1));
+  const waists = readings((ch) => ch.waist_circumference_cm || null);
+  const startWaist = waists[0] ?? number(client.initial_waist_cm);
+  const endWaist = waists.length ? waists[waists.length - 1] : number(client.waist_circumference_cm);
+  const netWaistChangeCm = diff(endWaist, startWaist);
 
   // 2. Adherence & Compliance Aggregates
-  let sumDiet = 0;
-  let sumWorkout = 0;
+  const diet = average(readings((ch) => ch.diet_adherence_percentage ?? ch.nutrition_adherence_percent));
+  const workout = average(readings((ch) => ch.workout_adherence_percentage ?? ch.workout_adherence_percent));
+  const avgDietAdherence = round(diet);
+  const avgWorkoutAdherence = round(workout);
+  const combined = average([avgDietAdherence, avgWorkoutAdherence].filter((v) => v !== null));
+  const combinedAdherence = round(combined);
 
-  if (history.length > 0) {
-    history.forEach(ch => {
-      sumDiet += Number(ch.diet_adherence_percentage || ch.nutrition_adherence_percent || 85);
-      sumWorkout += Number(ch.workout_adherence_percentage || ch.workout_adherence_percent || 85);
-    });
-  } else {
-    sumDiet = 85;
-    sumWorkout = 85;
+  let adherenceGrade = null;
+  if (combinedAdherence !== null) {
+    if (combinedAdherence >= 92) adherenceGrade = 'A+';
+    else if (combinedAdherence >= 85) adherenceGrade = 'A';
+    else if (combinedAdherence >= 75) adherenceGrade = 'B';
+    else adherenceGrade = 'C';
   }
-
-  const avgDietAdherence = Math.round(sumDiet / (history.length || 1));
-  const avgWorkoutAdherence = Math.round(sumWorkout / (history.length || 1));
-  const combinedAdherence = Math.round((avgDietAdherence + avgWorkoutAdherence) / 2);
-
-  let adherenceGrade = 'A';
-  if (combinedAdherence >= 92) adherenceGrade = 'A+';
-  else if (combinedAdherence >= 85) adherenceGrade = 'A';
-  else if (combinedAdherence >= 75) adherenceGrade = 'B';
-  else adherenceGrade = 'C';
 
   // 3. Biofeedback & Fatigue Accumulation
-  let sumSleep = 0;
-  let sumEnergy = 0;
-  let sumStress = 0;
+  const avgSleep = round(average(readings((ch) => ch.sleep_quality ?? ch.biofeedback?.sleep)), 1);
+  const avgEnergy = round(average(readings((ch) => ch.energy_level ?? ch.biofeedback?.energy)), 1);
+  const avgStress = round(average(readings((ch) => ch.stress_level ?? ch.biofeedback?.stress_level)), 1);
+  const poorSleep = (limit) => avgSleep !== null && avgSleep < limit;
+  const highStress = (limit) => avgStress !== null && avgStress >= limit;
 
-  if (history.length > 0) {
-    history.forEach(ch => {
-      sumSleep += Number(ch.sleep_quality || ch.biofeedback?.sleep || 4);
-      sumEnergy += Number(ch.energy_level || ch.biofeedback?.energy || 4);
-      sumStress += Number(ch.stress_level || ch.biofeedback?.stress_level || 2.5);
-    });
-  } else {
-    sumSleep = 4;
-    sumEnergy = 4;
-    sumStress = 2.5;
-  }
-
-  const count = history.length || 1;
-  const avgSleep = Number((sumSleep / count).toFixed(1));
-  const avgEnergy = Number((sumEnergy / count).toFixed(1));
-  const avgStress = Number((sumStress / count).toFixed(1));
-
-  let fatigueLevel = 'LOW';
+  let fatigueLevel = avgSleep === null && avgStress === null && totalWeeks < 6 ? null : 'LOW';
   let deloadRecommended = false;
 
-  if (avgSleep < 3.0 || avgStress >= 4.0 || totalWeeks >= 6) {
+  if (poorSleep(3.0) || highStress(4.0) || totalWeeks >= 6) {
     fatigueLevel = 'HIGH';
     deloadRecommended = true;
-  } else if (avgSleep < 3.8 || avgStress >= 3.2 || (totalWeeks >= 5 && (avgSleep < 3.8 || avgStress >= 3.0))) {
+  } else if (poorSleep(3.8) || highStress(3.2) || (totalWeeks >= 5 && highStress(3.0))) {
     fatigueLevel = 'MODERATE';
     deloadRecommended = (totalWeeks >= 5);
   }
 
-  // 4. Progressive Overload Milestones (Aggregated strength records)
-  const strengthMilestones = [
-    {
-      exercise_ar: 'السكوات الحر (Barbell Squat)',
-      baseline: '90 كجم × 6 عدات',
-      milestone: '105 كجم × 6 عدات',
-      delta: '+15 كجم'
-    },
-    {
-      exercise_ar: 'بنش برس بالبار (Bench Press)',
-      baseline: '70 كجم × 8 عدات',
-      milestone: '80 كجم × 8 عدات',
-      delta: '+10 كجم'
-    },
-    {
-      exercise_ar: 'الرفعة الميتة الرومانية (RDL)',
-      baseline: '85 كجم × 10 عدات',
-      milestone: '100 كجم × 10 عدات',
-      delta: '+15 كجم'
-    }
-  ];
+  // 4. Strength milestones: nothing here reads the client's logged loads, so none are claimed.
+  const strengthMilestones = [];
 
   // 5. Next Mesocycle Clinical Prescription Directives
   const nextDirectivesAr = [];
@@ -124,7 +91,7 @@ export function generateMesocycleDebriefReport({
     nextDirectivesAr.push('بدء الميزوسايكل الجديد فوراً مع تصعيد أوزان البداية بنسبة 2.5% إلى 5% بناءً على إنجازات الأحمال السابقة.');
   }
 
-  if (netWeightChangeKg <= -3.0) {
+  if (netWeightChangeKg !== null && netWeightChangeKg <= -3.0) {
     nextDirectivesAr.push('رفع استراتيجي للسعرات (Refeed / Diet Break) بمقدار 150-200 سعرة حرارية من الكربوهيدرات لحماية معدل الأيض الأساسي.');
   } else if (netWeightChangeKg > 0 && goalLabel.includes('تنشيف')) {
     nextDirectivesAr.push('إعادة ضبط العجز السعري بمقدار 200 سعرة إضافية وزيادة النشاط اليومي الحر (NEAT) بمقدار 1,500 خطوة يومياً.');
@@ -168,6 +135,11 @@ export function generateMesocycleDebriefReport({
     },
     strength_milestones: strengthMilestones,
     next_mesocycle_directives: nextDirectivesAr,
-    executive_verdict_ar: `أتم المتدرب ${clientName} الميزوسايكل رقم ${mesocycleNumber} بمتوسط التزام ${combinedAdherence}% (${adherenceGrade})، محققاً تحولاً قياسياً قدره ${netWeightChangeKg > 0 ? `+${netWeightChangeKg}` : netWeightChangeKg} كجم مع ثبات القوة والاستشفاء.`
+    executive_verdict_ar: [
+      `أتم المتدرب ${clientName} الميزوسايكل رقم ${mesocycleNumber}`,
+      combinedAdherence === null ? '' : ` بمتوسط التزام ${combinedAdherence}% (${adherenceGrade})`,
+      netWeightChangeKg === null ? '' : `، وتغير الوزن ${netWeightChangeKg > 0 ? `+${netWeightChangeKg}` : netWeightChangeKg} كجم`,
+      '.'
+    ].join('')
   };
 }

@@ -10,11 +10,16 @@ import {
   WorkoutLog, 
   Order, 
   NutritionPlan, 
-  WorkoutPlan 
+  WorkoutPlan,
+  MealLog
 } from "../models/index.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
+import { createClientWithNextCode } from "../services/clientCode.service.js";
 import { decryptMedicalData } from "../../utils/crypto.js";
 import { canonicalizePackageCode, normalizePaymentChannel, resolveSubscriptionDays } from "../utils/paymentChannels.js";
+import { loadAppSettings, resolvePackage } from "../services/appSettings.service.js";
+import { resolveEffectiveSubscription } from "../../execution-engines/subscription-state-engine.js";
+import { hasReopenTag } from "../utils/intakeReopen.js";
 import { resolveStoredCardioStepsReview } from "../services/cardioStepsReview.js";
 import { PROGRESS_PHOTOS_DIR } from "../config/storagePaths.js";
 
@@ -86,15 +91,6 @@ export const addClient = async (req, res) => {
       }
     }
 
-    // Generate client_code (sequential starting from 1001)
-    const allClients = await User.findAll({ where: { role: 'CLIENT' }, attributes: ['client_code'] });
-    let maxCode = 1000;
-    for (const c of allClients) {
-      const num = parseInt(c.client_code, 10);
-      if (!isNaN(num) && num > maxCode) maxCode = num;
-    }
-    const nextCode = (maxCode + 1).toString();
-
     // B28 (P13 / K4): creating the code IS the payment — Karim collects the
     // money first, so the subscription activates at creation with the price
     // and duration the package carries. The modal sends the marketing code
@@ -102,18 +98,18 @@ export const addClient = async (req, res) => {
     // here instead of a fixed 120 days. The channel is the one the coach
     // picked at creation; an unknown value keeps the INSTAPAY default.
     const canonicalPackage = canonicalizePackageCode(subscription_package) || 'ELITE_3_PLUS_1';
-    const durationDays = resolveSubscriptionDays(subscription_duration_days, 120);
+    await loadAppSettings();
+    const pkg = resolvePackage(canonicalPackage);
+    const durationDays = resolveSubscriptionDays(subscription_duration_days, pkg.total_days);
     const startDate = new Date();
     const endDate = new Date();
     endDate.setDate(startDate.getDate() + durationDays);
 
-    const newUser = await User.create({
-      client_code: nextCode.toString(),
+    const newUser = await createClientWithNextCode({
       phone_number,
       full_name,
-      role: 'CLIENT',
       subscription_package: canonicalPackage,
-      subscription_price: subscription_price || (canonicalPackage === 'MAX_3_PLUS_1' ? 3500 : 2500),
+      subscription_price: subscription_price || pkg.price_egp,
       payment_status: 'PAID',
       payment_method: normalizePaymentChannel(payment_method) || 'INSTAPAY',
       subscription_start_date: startDate,
@@ -155,6 +151,7 @@ export const getClients = async (req, res) => {
       order: [['id', 'ASC']]
     });
 
+    await loadAppSettings();
     const now = new Date();
     // Sort clients numerically by client_code
     const sortedClients = clients.slice().sort((a, b) => {
@@ -166,25 +163,14 @@ export const getClients = async (req, res) => {
 
     const enrichedClients = sortedClients.map(client => {
       const c = client.toJSON();
-      let daysRemaining = 0;
-      let calculatedStatus = c.subscription_status || 'ACTIVE';
-
-      if (c.subscription_end_date) {
-        const endDate = new Date(c.subscription_end_date);
-        daysRemaining = Math.ceil((endDate.getTime() - now.getTime()) / (1000 * 3600 * 24));
-        if (c.subscription_status === 'FROZEN') {
-          calculatedStatus = 'FROZEN';
-        } else if (daysRemaining <= 0) {
-          calculatedStatus = 'EXPIRED';
-        } else if (daysRemaining <= 7) {
-          calculatedStatus = 'EXPIRING_SOON';
-        } else {
-          calculatedStatus = 'ACTIVE';
-        }
-      }
+      // days_remaining is null when the account has no end date.
+      const { status: calculatedStatus, days_remaining: daysRemaining } = resolveEffectiveSubscription(c, now);
 
       // 1. Decrypt Intake Answers if encrypted
-      let intakeAns = c.intakeSubmissions?.[0]?.answers;
+      // A half-filled update draft does not stand in for the submitted answers.
+      const submissionsByAge = (c.intakeSubmissions || []).slice().sort((a, b) => (b.id || 0) - (a.id || 0));
+      const intake = submissionsByAge.find((s) => s.status !== 'IN_PROGRESS') || submissionsByAge[0];
+      let intakeAns = intake?.answers;
       if (intakeAns) {
         try {
           const raw = intakeAns._isEncrypted ? intakeAns.data : intakeAns;
@@ -203,38 +189,33 @@ export const getClients = async (req, res) => {
       });
       const activeProg = activePrograms[0]?.program_data;
 
-      // 3. Training logistics & split
+      // 3. Training logistics & split. Every figure here is quoted to clients, so it comes from the
+      // published plan or stays null: nothing is filled in for a client without one.
       const trainingDays = activeProg?.training_program?.weeks?.[0]?.sessions?.length ||
                            activeProg?.training_program?.sessions?.length ||
-                           activeProg?.training?.sessions?.length ||
-                           intakeAns?.training_logistics?.days_per_week || 4;
+                           activeProg?.training?.sessions?.length || null;
 
       const rawSplit = activeProg?.training_program?.split_code ||
                        activeProg?.training_program?.split ||
                        activeProg?.training?.split || '';
 
-      let trainingSplit = 'علوي / سفلي';
-      if (/PPL|PUSH_PULL/i.test(rawSplit)) trainingSplit = 'دفع / سحب / أرجل';
+      let trainingSplit = null;
+      if (/UPPER|LOWER/i.test(rawSplit)) trainingSplit = 'علوي / سفلي';
+      else if (/PPL|PUSH_PULL/i.test(rawSplit)) trainingSplit = 'دفع / سحب / أرجل';
       else if (/FULL_BODY/i.test(rawSplit)) trainingSplit = 'كامل الجسم';
       else if (/BRO|BODY_PART|ARNOLD/i.test(rawSplit)) trainingSplit = 'عضلات منفصلة';
 
-      // 4. Nutrition targets
-      const nutritionCalories = activeProg?.nutrition_program?.targets?.target_calories ||
-                                activeProg?.nutrition_program?.targets?.total_calories ||
-                                activeProg?.nutrition_program?.targets?.calories_kcal ||
-                                activeProg?.nutrition_program?.daily_targets?.calories ||
-                                activeProg?.nutrition?.targets?.calories ||
-                                c.target_calories || 2150;
-
-      const nutritionProtein = activeProg?.nutrition_program?.targets?.protein_g ||
-                               activeProg?.nutrition_program?.targets?.total_protein_g ||
-                               activeProg?.nutrition_program?.daily_targets?.protein ||
-                               activeProg?.nutrition?.targets?.protein || 160;
-
-      const nutritionCarbs = activeProg?.nutrition_program?.targets?.carbohydrate_g ||
-                             activeProg?.nutrition_program?.targets?.carb_g || 180;
-
-      const nutritionFat = activeProg?.nutrition_program?.targets?.fat_g || 60;
+      // 4. Nutrition targets (macro_targets is what an approved adjustment writes).
+      const macros = activeProg?.nutrition_program?.macro_targets || {};
+      const targets = activeProg?.nutrition_program?.targets || {};
+      const daily = activeProg?.nutrition_program?.daily_targets || {};
+      const simple = activeProg?.nutrition?.targets || {};
+      const nutritionCalories = macros.calories_kcal || targets.target_calories || targets.total_calories ||
+                                targets.calories_kcal || daily.calories || simple.calories || null;
+      const nutritionProtein = macros.protein_g || targets.protein_g || targets.total_protein_g ||
+                               daily.protein || simple.protein || null;
+      const nutritionCarbs = macros.carbohydrate_g || targets.carbohydrate_g || targets.carb_g || simple.carbs || null;
+      const nutritionFat = macros.fat_g || targets.fat_g || simple.fats || null;
 
       // 5. Cardio prescription — first positive value wins (see
       // resolveClientCardioSummary above); a 0 never blocks a real number.
@@ -247,9 +228,10 @@ export const getClients = async (req, res) => {
       // Recomposition first: its full label contains "نزول دهون" and must
       // not fall through to plain fat loss, and a stored full label must
       // never be re-shortened.
-      const rawGoal = c.goal || intakeAns?.primary_goal || activeProg?.client_profile?.goal || 'FAT_LOSS';
-      const rawGoalStr = String(rawGoal || '');
-      let cleanGoal = 'نزول دهون ووزن';
+      const rawGoal = c.goal || intakeAns?.primary_goal || activeProg?.client_profile?.goal || '';
+      const rawGoalStr = String(rawGoal);
+      let cleanGoal = null;
+      if (rawGoalStr) cleanGoal = 'نزول دهون ووزن';
       if (/recomp|ريكومب|شد وبناء عضل/i.test(rawGoalStr)) cleanGoal = 'نزول دهون مع شد وبناء عضل';
       else if (/muscle|bulk|hypertrophy|تضخيم|زيادة عضل/i.test(rawGoalStr)) cleanGoal = 'زيادة عضل ووزن';
       else if (/health|fitness|لياقة|صحة/i.test(rawGoalStr)) cleanGoal = 'صحة عامة ولياقة';
@@ -306,7 +288,7 @@ export const getClients = async (req, res) => {
       } else if (intakeAns?.weight_kg) {
         measurementSource = {
           type: 'INTAKE',
-          date: c.intakeSubmissions?.[0]?.createdAt || null,
+          date: intake?.createdAt || null,
           is_corrected: false,
           label_ar: `استمارة المتدرب — ${clientWeight} كجم`
         };
@@ -314,6 +296,8 @@ export const getClients = async (req, res) => {
 
       return {
         ...c,
+        checkin_interval_days: resolvePackage(c.subscription_package).checkin_interval_days,
+        intake_reopened: hasReopenTag(c.notes),
         weight_kg: clientWeight,
         height_cm: clientHeight,
         age: clientAge,
@@ -371,7 +355,21 @@ export const deleteClient = async (req, res) => {
     const clientId = client.id;
     const targetCode = client.client_code;
 
-    // 1. حذف المجلد الفيزيائي لصور المشترك إن وجد
+    // 1. حذف الجداول المرتبطة وحساب المشترك داخل معاملة ذرية متتالية
+    await sequelize.transaction(async (t) => {
+      await WorkoutLog.destroy({ where: { user_id: clientId }, transaction: t });
+      await MealLog.destroy({ where: { user_id: clientId }, transaction: t });
+      await ProgressPhoto.destroy({ where: { user_id: clientId }, transaction: t });
+      await CheckinSubmission.destroy({ where: { user_id: clientId }, transaction: t });
+      await Order.destroy({ where: { client_id: clientId }, transaction: t });
+      await NutritionPlan.destroy({ where: { user_id: clientId }, transaction: t });
+      await WorkoutPlan.destroy({ where: { user_id: clientId }, transaction: t });
+      await IntakeSubmission.destroy({ where: { user_id: clientId }, transaction: t });
+      await Program.destroy({ where: { user_id: clientId }, transaction: t });
+      await User.destroy({ where: { id: clientId }, transaction: t });
+    });
+
+    // 2. حذف المجلد الفيزيائي لصور المشترك إن وجد (بعد نجاح الحذف من قاعدة البيانات)
     if (targetCode) {
       try {
         const clientPhotosDir = path.resolve(PROGRESS_PHOTOS_DIR, String(targetCode));
@@ -382,19 +380,6 @@ export const deleteClient = async (req, res) => {
         console.warn("Could not delete physical photos directory:", fsErr.message);
       }
     }
-
-    // 2. حذف الجداول المرتبطة وحساب المشترك داخل معاملة ذرية متتالية
-    await sequelize.transaction(async (t) => {
-      await WorkoutLog.destroy({ where: { user_id: clientId }, transaction: t });
-      await ProgressPhoto.destroy({ where: { user_id: clientId }, transaction: t });
-      await CheckinSubmission.destroy({ where: { user_id: clientId }, transaction: t });
-      await Order.destroy({ where: { client_id: clientId }, transaction: t });
-      await NutritionPlan.destroy({ where: { user_id: clientId }, transaction: t });
-      await WorkoutPlan.destroy({ where: { user_id: clientId }, transaction: t });
-      await IntakeSubmission.destroy({ where: { user_id: clientId }, transaction: t });
-      await Program.destroy({ where: { user_id: clientId }, transaction: t });
-      await User.destroy({ where: { id: clientId }, transaction: t });
-    });
 
     recordAuditEvent({
       event: 'CLIENT_DELETED_CASCADE',

@@ -109,8 +109,10 @@ export const DEFAULT_COACH_CONFIG = {
   brandTitle: 'Z COACHING',
   phone: '01001060503',
   whatsappNumber: '201001060503',
-  instapayAddress: 'karim@instapay',
-  bankDetails: 'بنك CIB - حساب: 1000XXXXXXXX',
+  // Empty until the coach saves real payment details; screens then offer WhatsApp only.
+  instapayAddress: '',
+  bankDetails: '',
+  paymentInstructions: '',
   instagramUrl: 'https://instagram.com/zcoaching',
   welcomeMessage: 'أهلاً بك في عائلة Z Coaching! تم تجهيز وتخصيص خطتك التدريبية والغذائية بعناية فائقة لتناسب أهدافك الحيوية.',
   signatureText: 'معاً نحو نسختك الأقوى • كابتن Karim Zakaria',
@@ -124,6 +126,23 @@ export const DEFAULT_COACH_CONFIG = {
 };
 
 const STORAGE_KEY = 'z_coach_system_config';
+
+/** Example payment values cached by an earlier version are not real accounts. */
+function stripPlaceholders(config) {
+  const out = { ...config };
+  if (out.instapayAddress === 'karim@instapay') out.instapayAddress = '';
+  if (/x{4}/i.test(String(out.bankDetails || ''))) out.bankDetails = '';
+  return out;
+}
+
+function isStaffSession() {
+  try {
+    const role = String(JSON.parse(localStorage.getItem('user') || 'null')?.role || '').toUpperCase();
+    return role === 'ADMIN' || role === 'COACH';
+  } catch {
+    return false;
+  }
+}
 
 /** Helper: Hex to RGB */
 export function hexToRgb(hex) {
@@ -455,7 +474,7 @@ export function getStoredCoachConfig() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return { ...DEFAULT_COACH_CONFIG, ...parsed };
+      return stripPlaceholders({ ...DEFAULT_COACH_CONFIG, ...parsed });
     }
   } catch (e) {
     console.error('getStoredCoachConfig error:', e);
@@ -504,12 +523,19 @@ export async function persistCoachConfigToServer(config) {
 /** Synchronize Coach Config from Server to LocalStorage & DOM */
 export async function syncCoachConfigFromServer() {
   try {
-    const res = await fetch(`${API_BASE}/api/v1/admin-settings/system`);
+    // Staff read the full settings; visitors and clients read the public part only.
+    const staff = isStaffSession();
+    const res = await fetch(`${API_BASE}/api/v1/${staff ? 'admin-settings/system' : 'public/settings'}`);
     if (res.ok) {
       const data = await res.json();
-      if (data && data.settings) {
+      let settings = data?.settings;
+      if (!staff && data?.success) {
+        const { success: _success, packages: _packages, ...identity } = data;
+        settings = identity;
+      }
+      if (settings) {
         const local = getStoredCoachConfig();
-        const merged = { ...local, ...data.settings };
+        const merged = { ...local, ...settings };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         applyThemeLive(merged.primaryColor);
         window.dispatchEvent(new CustomEvent('z-coach-config-updated', { detail: merged }));

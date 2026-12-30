@@ -110,10 +110,16 @@ test("a stale tab cannot resubmit over a confirmed or drafted intake", async () 
     assert.match(JSON.stringify(sub.answers), /marker/);
     assert.notEqual((await locked.reload()).full_name, "Stale Tab");
   }
-  for (const status of ["IN_PROGRESS", "PENDING_COACH_REVIEW", "APPROVED"]) {
+  for (const status of ["IN_PROGRESS", "PENDING_COACH_REVIEW"]) {
     await sub.update({ status });
     await IntakeSubmission.destroy({ where: { user_id: locked.id, id: { [sequelize.Sequelize.Op.ne]: sub.id } } });
     const out = await submit();
     assert.equal(out.status, 201, `${status} ${JSON.stringify(out.body)}`);
   }
+  // Step 3: an approved form is closed until the coach reopens it.
+  await sub.update({ status: "APPROVED" });
+  await IntakeSubmission.destroy({ where: { user_id: locked.id, id: { [sequelize.Sequelize.Op.ne]: sub.id } } });
+  const closed = await submit();
+  assert.equal(closed.status, 409, JSON.stringify(closed.body));
+  assert.equal(closed.body.code, "INTAKE_LOCKED");
 });

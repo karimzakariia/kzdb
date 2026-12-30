@@ -9,9 +9,9 @@ import {
   User
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
-import { RENEWAL_PRICING_MATRIX, RENEWAL_DEFAULT_PRICE_EGP } from '../config/renewalPricing';
-import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
-import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
+import { usePublicSettings, whatsappLink } from './ClientInteractiveApp/utils/publicSettings';
+
+const renewalPriceOf = (p) => Number(p.renewal_price_egp ?? p.price_egp);
 
 export default function ClientOnlineRenewal() {
   const navigate = useNavigate();
@@ -23,51 +23,45 @@ export default function ClientOnlineRenewal() {
 
   const [clientCode, setClientCode] = useState(initialCode);
   const [clientName, setClientName] = useState('');
-  const [_clientPhone, setClientPhone] = useState('');
-  const [selectedDuration, setSelectedDuration] = useState(4); // 4 | 2 | 1 months
   const [selectedTier, setSelectedTier] = useState('MAX'); // MAX | ELITE
-  const [paymentMethod, setPaymentMethod] = useState('INSTAPAY'); // INSTAPAY | VCASH | BANK
+  const [selectedPackageId, setSelectedPackageId] = useState(null);
+  const [paymentMethod, setPaymentMethod] = useState(null); // INSTAPAY | BANK
   const [refNumber, setRefNumber] = useState('');
   const [copiedField, setCopiedField] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
 
-  // Renewal prices come from the single shared table (B16-1); the entries
-  // below only translate the page's month keys to the table's preset keys.
-  const pricingMap = {
-    4: RENEWAL_PRICING_MATRIX['4_MONTHS'],
-    2: RENEWAL_PRICING_MATRIX['2_MONTHS'],
-    1: RENEWAL_PRICING_MATRIX['1_MONTH'],
-  };
+  const settings = usePublicSettings();
+  const packages = settings?.packages || [];
+  const tiers = ['MAX', 'ELITE'].filter((tier) => packages.some((p) => p.tier === tier));
+  const tier = tiers.includes(selectedTier) ? selectedTier : tiers[0];
+  const tierPackages = packages.filter((p) => p.tier === tier);
+  const selected = tierPackages.find((p) => p.id === selectedPackageId)
+    || tierPackages.find((p) => p.is_featured) || tierPackages[0] || null;
 
-  const currentPrice = pricingMap[selectedDuration]?.[selectedTier] || RENEWAL_DEFAULT_PRICE_EGP;
+  const methods = [
+    settings?.instapayAddress && { id: 'INSTAPAY', label: 'إنستاباي (InstaPay)', title: 'معرف إنستاباي:', value: settings.instapayAddress },
+    settings?.bankDetails && { id: 'BANK', label: 'تحويل بنكي', title: 'بيانات الحساب البنكي:', value: settings.bankDetails },
+  ].filter(Boolean);
+  const method = methods.find((m) => m.id === paymentMethod) || methods[0] || null;
+  const whatsappReady = Boolean(settings?.whatsappNumber);
 
-  // Auto-fetch client info if code provided
+  // The signed-in client's own name and tier. Visitors type their name.
   useEffect(() => {
-    if (clientCode) {
-      const clean = String(clientCode).replace(/^#+/, '').replace(/^client[-_]?/i, '').trim().toLowerCase();
-      if (clean) {
-        fetch(`${API_BASE}/api/v1/clients`)
-          .then(res => res.json())
-          .then(data => {
-            if (data.clients && Array.isArray(data.clients)) {
-              const found = data.clients.find(c => {
-                const cCode = String(c.client_code || '').replace(/^#+/, '').trim().toLowerCase();
-                const cId = String(c.id || '').trim().toLowerCase();
-                return cCode === clean || cId === clean;
-              });
-              if (found) {
-                setClientName(found.full_name || found.name || '');
-                setClientPhone(found.phone_number || '');
-                const isMax = String(found.package || found.subscription_package || found.package_tier || '').toUpperCase().includes('MAX');
-                setSelectedTier(isMax ? 'MAX' : 'ELITE');
-              }
-            }
-          })
-          .catch(() => {});
-      }
-    }
-  }, [clientCode]);
+    if (!localStorage.getItem('kz_client_token') && !localStorage.getItem('token')) return;
+    Promise.resolve(fetch(`${API_BASE}/api/v1/auth/profile`, { cache: 'no-store' }))
+      .then((res) => (res?.ok ? res.json() : null))
+      .then((data) => {
+        const user = data?.user;
+        if (!user || (user.role && user.role !== 'CLIENT')) return;
+        setClientName((current) => current || user.full_name || '');
+        setClientCode((current) => current || user.client_code || '');
+        const sub = data.subscription || user.subscription;
+        const ownTier = String(sub?.tier || user.subscription_package || '').toUpperCase();
+        setSelectedTier(ownTier.includes('MAX') ? 'MAX' : 'ELITE');
+      })
+      .catch(() => {});
+  }, []);
 
   const copyToClipboard = (text, field) => {
     navigator.clipboard.writeText(text);
@@ -77,6 +71,7 @@ export default function ClientOnlineRenewal() {
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (!selected || !whatsappReady) return;
     setSubmitting(true);
 
     const cleanCode = String(clientCode || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
@@ -84,24 +79,16 @@ export default function ClientOnlineRenewal() {
     setSubmittedSuccess(true);
     setSubmitting(false);
 
-    // Build WhatsApp message to Coach Karim
-    const methodArabic = paymentMethod === 'INSTAPAY' ? 'إنستاباي (InstaPay)' :
-                         paymentMethod === 'VCASH' ? 'فودافون كاش' : 'تحويل بنكي';
-    
-    const waText = encodeURIComponent(
-      `مساء الخير يا كابتن كريم!\n` +
-      `أنا المشترك: ${clientName || 'بطل'}\n` +
+    const message =
+      `مساء الخير يا كابتن!\n` +
+      `أنا المشترك: ${clientName || 'غير محدد'}\n` +
       `كود الاشتراك: #${cleanCode || clientCode}\n` +
-      `قمت بطلب تجديد: باقة ${selectedDuration} شهور (${selectedTier === 'MAX' ? 'باقة MAX' : 'باقة ELITE'}) بمبلغ ${currentPrice.toLocaleString('en-US')} ج.م.\n` +
-      `طريقة التحويل: ${methodArabic}\n` +
-      `الرقم المرجعي / اسم المحول: ${refNumber || 'تم الإرسال'}\n` +
-      `برجاء تأكيد التفعيل واستمرار الخطة!`
-    );
+      `قمت بطلب تجديد: ${selected.name_ar || selected.name_en} بمبلغ ${renewalPriceOf(selected).toLocaleString('en-US')} ج.م.\n` +
+      (method ? `طريقة التحويل: ${method.label}\n` : '') +
+      `الرقم المرجعي / اسم المحول: ${refNumber || 'لم يُذكر'}\n` +
+      `برجاء تأكيد التفعيل واستمرار الخطة.`;
 
-    // Open WhatsApp
-    const coachConfig = getStoredCoachConfig();
-    const coachWhatsApp = formatWhatsAppPhone(coachConfig?.whatsappNumber || coachConfig?.supportWhatsapp || '201001060503');
-    window.open(`https://wa.me/${coachWhatsApp}?text=${waText}`, '_blank');
+    window.open(whatsappLink(settings.whatsappNumber, message), '_blank');
   };
 
   return (
@@ -269,213 +256,106 @@ export default function ClientOnlineRenewal() {
               </div>
             </div>
 
-            {/* 2. Package Selection */}
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
-                اختر مدة الباقة المراد تجديدها:
-              </label>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-                {[
-                  { duration: 4, label: '4 شهور', sub: 'الباقة الأساسية', badge: 'الأكثر توفيراً' },
-                  { duration: 2, label: 'شهرين', sub: 'نصف باقة', badge: null },
-                  { duration: 1, label: 'شهر واحد', sub: 'تجديد شهري', badge: null },
-                ].map((item) => {
-                  const isActive = selectedDuration === item.duration;
-                  return (
-                    <div
-                      key={item.duration}
-                      onClick={() => setSelectedDuration(item.duration)}
-                      style={{
-                        padding: '12px 8px',
-                        borderRadius: '10px',
-                        border: isActive ? '2px solid #0F172A' : '1px solid #E2E8F0',
-                        background: isActive ? '#F8FAFC' : '#FFFFFF',
-                        cursor: 'pointer',
-                        textAlign: 'center',
-                        position: 'relative',
-                        transition: 'all 0.12s ease'
-                      }}
+            {/* 2. Package Selection: live packages and prices */}
+            {!settings ? (
+              <p style={{ fontSize: '12.5px', color: '#64748B' }}>جاري تحميل الباقات...</p>
+            ) : !selected ? (
+              <p role="status" style={{ fontSize: '12.5px', color: '#B45309', fontWeight: 700 }}>
+                تعذر عرض الباقات الآن. تواصل مع الكوتش لمعرفة الأسعار.
+              </p>
+            ) : (
+              <div style={{ marginBottom: '16px' }}>
+                <span style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
+                  اختر الباقة والمدة:
+                </span>
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+                  {tiers.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      aria-pressed={tier === t}
+                      onClick={() => setSelectedTier(t)}
+                      style={{ flex: 1, padding: '8px', borderRadius: '8px', fontSize: '12px', fontWeight: 800, cursor: 'pointer', border: tier === t ? '2px solid #0F172A' : '1px solid #E2E8F0', background: tier === t ? '#0F172A' : '#FFFFFF', color: tier === t ? '#FFFFFF' : '#475569' }}
                     >
-                      {item.badge && (
-                        <span style={{
-                          position: 'absolute',
-                          top: '-8px',
-                          left: '50%',
-                          transform: 'translateX(-50%)',
-                          background: '#D97706',
-                          color: '#FFFFFF',
-                          fontSize: '8.5px',
-                          fontWeight: 800,
-                          padding: '1px 6px',
-                          borderRadius: '10px',
-                          whiteSpace: 'nowrap'
-                        }}>
-                          {item.badge}
+                      باقة {t}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {tierPackages.map((p) => {
+                    const isActive = selected.id === p.id;
+                    const price = renewalPriceOf(p);
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => setSelectedPackageId(p.id)}
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', textAlign: 'right', padding: '12px', borderRadius: '10px', border: isActive ? '2px solid #0F172A' : '1px solid #E2E8F0', background: isActive ? '#F8FAFC' : '#FFFFFF', cursor: 'pointer' }}
+                      >
+                        <span>
+                          <span style={{ display: 'block', fontSize: '12.5px', fontWeight: 800, color: '#0F172A' }}>{p.name_ar || p.name_en}</span>
+                          <span style={{ display: 'block', fontSize: '10.5px', color: '#64748B' }}>
+                            {[p.total_days ? `${p.total_days} يوماً` : '', p.offer_label || ''].filter(Boolean).join(' - ')}
+                          </span>
                         </span>
-                      )}
-                      <div style={{ fontSize: '12.5px', fontWeight: 800, color: isActive ? '#0F172A' : '#475569' }}>
-                        {item.label}
+                        <span style={{ whiteSpace: 'nowrap' }}>
+                          {Number(p.original_price_egp) > price && (
+                            <del style={{ fontSize: '11px', color: '#94A3B8', marginInlineEnd: '6px' }}>{Number(p.original_price_egp).toLocaleString('en-US')}</del>
+                          )}
+                          <strong style={{ fontSize: '14px', color: '#166534' }}>{price.toLocaleString('en-US')} ج.م</strong>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* 3. Payment details, only the ones the coach has entered */}
+            {settings && (
+              <div style={{ marginBottom: '16px' }}>
+                {methods.length > 1 && (
+                  <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
+                    {methods.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(m.id)}
+                        style={{ flex: 1, padding: '8px 4px', borderRadius: '8px', border: method.id === m.id ? '2px solid #0F172A' : '1px solid #E2E8F0', background: method.id === m.id ? '#0F172A' : '#FFFFFF', color: method.id === m.id ? '#FFFFFF' : '#475569', fontSize: '11px', fontWeight: 800, cursor: 'pointer' }}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '12px 14px' }}>
+                  {method ? (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div>
+                        <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block' }}>{method.title}</span>
+                        <strong style={{ fontSize: '13px', color: '#0F172A', wordBreak: 'break-word', whiteSpace: 'pre-wrap' }}>{method.value}</strong>
                       </div>
-                      <div style={{ fontSize: '9.5px', color: '#64748B', marginTop: '2px' }}>
-                        {item.sub}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(method.value, method.id)}
+                        style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: '11px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        {copiedField === method.id ? <Check size={13} color="#16A34A" /> : <Copy size={13} />}
+                        <span>{copiedField === method.id ? 'تم النسخ!' : 'نسخ'}</span>
+                      </button>
                     </div>
-                  );
-                })}
+                  ) : (
+                    <span style={{ fontSize: '12px', color: '#475569', fontWeight: 700 }}>
+                      {whatsappReady ? 'للحصول على بيانات التحويل تواصل مع الكوتش على واتساب.' : 'للحصول على بيانات التحويل تواصل مع الكوتش.'}
+                    </span>
+                  )}
+                  {settings.paymentText && (
+                    <p style={{ margin: '8px 0 0', fontSize: '11.5px', color: '#475569', whiteSpace: 'pre-wrap' }}>{settings.paymentText}</p>
+                  )}
+                </div>
               </div>
-            </div>
-
-            {/* Total Price Bar */}
-            <div style={{
-              background: '#F0FDF4',
-              border: '1px solid #BBF7D0',
-              borderRadius: '10px',
-              padding: '10px 14px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '16px'
-            }}>
-              <div>
-                <span style={{ fontSize: '11.5px', color: '#166534', fontWeight: 700, display: 'block' }}>
-                  إجمالي قيمة التجديد ({selectedDuration} شهور):
-                </span>
-                <span style={{ fontSize: '10px', color: '#15803D' }}>
-                  {pricingMap[selectedDuration]?.days} يوماً متابعة شاملة
-                </span>
-              </div>
-              <strong style={{ fontSize: '18px', fontWeight: 900, color: '#166534', fontFamily: 'JetBrains Mono, Cairo' }}>
-                {currentPrice.toLocaleString('en-US')} ج.م
-              </strong>
-            </div>
-
-            {/* 3. Payment Method Details */}
-            <div style={{ marginBottom: '16px' }}>
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
-                طريقة التحويل (اختر لتحويل المبلغ):
-              </label>
-
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '10px' }}>
-                {[
-                  { id: 'INSTAPAY', label: 'إنستاباي (InstaPay)' },
-                  { id: 'VCASH', label: 'فودافون كاش' },
-                  { id: 'BANK', label: 'تحويل بنكي' },
-                ].map(m => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setPaymentMethod(m.id)}
-                    style={{
-                      flex: 1,
-                      padding: '8px 4px',
-                      borderRadius: '8px',
-                      border: paymentMethod === m.id ? '2px solid #0F172A' : '1px solid #E2E8F0',
-                      background: paymentMethod === m.id ? '#0F172A' : '#FFFFFF',
-                      color: paymentMethod === m.id ? '#FFFFFF' : '#475569',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Payment Info Card */}
-              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '12px 14px' }}>
-                {paymentMethod === 'INSTAPAY' && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block' }}>معرف إنستاباي (IPA / Phone):</span>
-                      <strong style={{ fontSize: '14px', color: '#0F172A', fontFamily: 'monospace' }}>01001060503</strong>
-                      <small style={{ display: 'block', fontSize: '10px', color: '#94A3B8' }}>كابتن كريم زكريا</small>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('01001060503', 'instapay')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      {copiedField === 'instapay' ? <Check size={13} color="#16A34A" /> : <Copy size={13} />}
-                      <span>{copiedField === 'instapay' ? 'تم النسخ!' : 'نسخ'}</span>
-                    </button>
-                  </div>
-                )}
-
-                {paymentMethod === 'VCASH' && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block' }}>رقم محفظة فودافون كاش:</span>
-                      <strong style={{ fontSize: '14px', color: '#0F172A', fontFamily: 'monospace' }}>01001060503</strong>
-                      <small style={{ display: 'block', fontSize: '10px', color: '#94A3B8' }}>تحويل أموال كاش</small>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('01001060503', 'vcash')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      {copiedField === 'vcash' ? <Check size={13} color="#16A34A" /> : <Copy size={13} />}
-                      <span>{copiedField === 'vcash' ? 'تم النسخ!' : 'نسخ'}</span>
-                    </button>
-                  </div>
-                )}
-
-                {paymentMethod === 'BANK' && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <span style={{ fontSize: '10.5px', color: '#64748B', display: 'block' }}>رقم الحساب البنكي / IBAN:</span>
-                      <strong style={{ fontSize: '12.5px', color: '#0F172A', fontFamily: 'monospace' }}>EG12000000000001001060503</strong>
-                      <small style={{ display: 'block', fontSize: '10px', color: '#94A3B8' }}>البنك التجاري الدولي (CIB)</small>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('EG12000000000001001060503', 'bank')}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '6px',
-                        border: '1px solid #CBD5E1',
-                        background: '#FFFFFF',
-                        color: '#0F172A',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      {copiedField === 'bank' ? <Check size={13} color="#16A34A" /> : <Copy size={13} />}
-                      <span>{copiedField === 'bank' ? 'تم النسخ!' : 'نسخ'}</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
 
             {/* Reference Input */}
             <div style={{ marginBottom: '20px' }}>
@@ -503,7 +383,7 @@ export default function ClientOnlineRenewal() {
             {/* Submit & WhatsApp Button */}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !selected || !whatsappReady}
               style={{
                 width: '100%',
                 height: '46px',

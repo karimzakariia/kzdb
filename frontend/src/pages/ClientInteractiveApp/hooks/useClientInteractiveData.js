@@ -2,7 +2,11 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { API_BASE } from '../../../config/api.js';
 import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar.js';
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
-import { enqueueOfflineAction, flushPendingQueue, getQueueSyncStatus, buildSyncHandler, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
+import { getQueueSyncStatus, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
+import { loadQueue, enqueueLog, flushQueue, removeAction } from '../utils/clientOfflineQueue.js';
+import { isCoachPreview } from '../utils/clientIdentity.js';
+import { useClientSubscription } from './useClientSubscription.js';
+import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
 import { adaptProgramToInteractiveMeals, adaptSessionToInteractiveWorkout } from '../utils/programAdapters.js';
 import { resolveSessionDayInfo, resolveWeekSessionProgress, todayClientDayNumber } from '../utils/sessionDayInfo.js';
 import { cacheProgramLocally, getCachedProgram, cacheGymRushCatalogLocally } from '../../../utils/offlineWorkoutSync.js';
@@ -169,25 +173,33 @@ export function useClientInteractiveData() {
   }, [weekSessions, completedSessionDays]);
 
   // 4. Offline Sync Queue
-  const [offlineQueue, setOfflineQueue] = useState(() => {
-    try {
-      // Authoritative storage key: kz_offline_queue (matches pre-refactor contract 100%)
-      let raw = typeof localStorage !== 'undefined' ? localStorage.getItem('kz_offline_queue') : null;
-      // Defensive migration: seamlessly migrate any legacy/alternate key without data loss
-      if (!raw && typeof localStorage !== 'undefined') {
-        const alt = localStorage.getItem('zcc_client_offline_queue');
-        if (alt) {
-          raw = alt;
-          localStorage.setItem('kz_offline_queue', alt);
-          localStorage.removeItem('zcc_client_offline_queue');
-        }
-      }
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Authoritative storage key: 'kz_offline_queue' (see utils/clientOfflineQueue.js).
+  const [offlineQueue, setOfflineQueue] = useState(loadQueue);
   const [isSyncing, setIsSyncing] = useState(false);
+  const { subscription, isLocked, reportRefusal } = useClientSubscription();
+
+  const queueClientId = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
+
+  // Every send goes through here: one flush at a time, only this client's logs.
+  const sendQueue = useCallback(async () => {
+    const res = await flushQueue(queueClientId);
+    setOfflineQueue(res.queue);
+    if (res.blocked) reportRefusal(res.blocked);
+    for (const result of res.results.values()) {
+      if (result.outcome === 'sent' && result.body?.progression) setProgression(result.body.progression);
+    }
+    return res;
+  }, [queueClientId, reportRefusal]);
+
+  // The plan never stays in memory behind a locked subscription.
+  useEffect(() => {
+    if (!isLocked) return;
+    setClientProgram(null);
+    setMeals([]);
+    setWorkoutSession(null);
+    setCardioPrescription(null);
+    setClientStepsTarget(null);
+  }, [isLocked]);
 
   // 5. Meals State
   // P0-A14: no demo meals before the first fetch — an empty list, never a fake plan.
@@ -448,7 +460,10 @@ export function useClientInteractiveData() {
       // could keep returning the pre-publish response and the app stayed
       // on «قيد المراجعة» until a manual reload forced a fresh fetch.
       const res = await fetch(`${API_BASE}/api/v1/programs/active/${rawCode}`, { cache: 'no-store' });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        if (res.status === 403) reportRefusal(await res.json().catch(() => null));
+        return false;
+      }
       const data = await res.json().catch(() => null);
       if (!data) return false;
       applyProgramData(data, rawCode);
@@ -462,7 +477,7 @@ export function useClientInteractiveData() {
     } finally {
       programRefreshInFlight.current = false;
     }
-  }, [clientData?.code, applyProgramData]);
+  }, [clientData?.code, applyProgramData, reportRefusal]);
 
   // C46 (batch 29): the client's own check-in history — the rows the
   // history section on the plan tab renders. Fetched from the existing
@@ -500,6 +515,8 @@ export function useClientInteractiveData() {
 
     // 2. Fetch live data if online
     refreshProgram();
+    // Send anything saved while offline on an earlier visit.
+    if (!isCoachPreview()) sendQueue();
     // C46 (batch 29): the check-in history rides the same mount fetch.
     refreshCheckins();
     // B31-P7 (C45): the session counter rides the same mount fetch.
@@ -518,7 +535,7 @@ export function useClientInteractiveData() {
     } else {
       setIsOffline(true);
     }
-  }, [clientData?.code, applyProgramData, refreshProgram, refreshCheckins, refreshCompletedSessions]);
+  }, [clientData?.code, applyProgramData, refreshProgram, refreshCheckins, refreshCompletedSessions, sendQueue]);
 
   // B31-P7 (C45): the counter follows the viewed training week — a week
   // switch refetches that week's logged days (and the first program load,
@@ -666,40 +683,29 @@ export function useClientInteractiveData() {
   const handleToggleMealCompleted = (mealId) => {
     const cleanCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     setMeals(prev => {
-      let targetMeal = null;
-      const updated = prev.map(m => {
-        if (m.id !== mealId) return m;
-        const nextCompleted = !m.completed;
-        targetMeal = { ...m, completed: nextCompleted };
-        return targetMeal;
-      });
+      const updated = prev.map(m => (m.id === mealId ? { ...m, completed: !m.completed } : m));
 
       if (cleanCode) {
         try {
           localStorage.setItem(`kz_meals_${cleanCode}_day_${selectedDay}`, JSON.stringify(updated));
         } catch {}
 
-        if (targetMeal) {
-          const res = enqueueOfflineAction({
-            queue: offlineQueue,
-            actionType: ACTION_TYPES.CHECK_MEAL,
-            clientId: cleanCode,
-            payload: {
-              day: selectedDay,
-              mealId,
-              mealTitle: targetMeal.title,
-              completed: targetMeal.completed
-            }
-          });
-          setOfflineQueue(res.queue);
-          try {
-            localStorage.setItem('kz_offline_queue', JSON.stringify(res.queue));
-          } catch {}
-        }
       }
 
       return updated;
     });
+
+    // Saved on the device first, then sent at once when there is a network.
+    // A coach previewing the client never writes a log for them.
+    const meal = meals.find(m => m.id === mealId);
+    if (!cleanCode || !meal || isCoachPreview()) return;
+    enqueueLog({
+      actionType: ACTION_TYPES.CHECK_MEAL,
+      clientId: cleanCode,
+      payload: { day: selectedDay, mealId, mealTitle: meal.title, completed: !meal.completed }
+    });
+    setOfflineQueue(loadQueue());
+    sendQueue();
   };
 
   // 12. Smart Food Swap Execution
@@ -710,9 +716,7 @@ export function useClientInteractiveData() {
     setMeals(prevMeals => {
       const updated = prevMeals.map(meal => {
         if (meal.id !== swapMealId) return meal;
-        return {
-          ...meal,
-          items: meal.items.map(item => {
+        const items = meal.items.map(item => {
             if (item.id !== activeSwapItem.id) return item;
             return {
               ...item,
@@ -732,8 +736,9 @@ export function useClientInteractiveData() {
               // re-annotates it with real values, when known.
               logistics: foodLogistics()
             };
-          })
-        };
+          });
+        // The card header shows the meal totals: recompute them with the new item.
+        return { ...meal, items, macros: mealTotalsFromItems(items) };
       });
 
       if (cleanCode) {
@@ -761,14 +766,8 @@ export function useClientInteractiveData() {
       // B2-SYNC: real server sync per action type — never the old stub that
       // reported success without sending anything.
       if (offlineQueue.length > 0) {
-        const res = await flushPendingQueue({
-          queue: offlineQueue,
-          syncHandler: buildSyncHandler({ apiBase: API_BASE })
-        });
-        setOfflineQueue(res.queue);
-        try {
-          localStorage.setItem('kz_offline_queue', JSON.stringify(res.queue));
-        } catch {}
+        await sendQueue();
+        refreshCompletedSessions();
       }
       // B26-A (P4): sync always re-checks the server for a newly published
       // plan — even with an empty offline queue, where the old code returned
@@ -797,7 +796,7 @@ export function useClientInteractiveData() {
     };
   // مقصود: التأثير يعمل عند تغيّر مفتاحه فقط. إضافة الدوال للتبعيات تُعاد إنشاؤها كل رندر فتدخل في حلقة إعادة تشغيل.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offlineQueue]);
+  }, [offlineQueue, sendQueue]);
 
   // 14. Target Macros Calculation
   const targetMacros = useMemo(() => {
@@ -914,7 +913,7 @@ export function useClientInteractiveData() {
     return acc;
   }, [displayedMeals, supplementsList, supplementsTaken]);
 
-  const syncStatus = getQueueSyncStatus(offlineQueue);
+  const syncStatus = getQueueSyncStatus(offlineQueue.filter(a => !queueClientId || a.clientId === queueClientId));
 
   // Approved deload: show the lighter version of the session (about 40% fewer sets, RIR 4).
   const isDeloadActive = progression?.deload?.status === 'ACTIVE';
@@ -992,39 +991,47 @@ export function useClientInteractiveData() {
       setSessionLogStatus({ type: 'error', message: 'سجّل عدات آخر مجموعة لتمرين واحد على الأقل.' });
       return;
     }
+    if (isCoachPreview()) {
+      setSessionLogStatus({ type: 'error', message: 'أنت في وضع المعاينة، والتسجيل متاح للمتدرب فقط.' });
+      return;
+    }
     setSessionLogStatus({ type: 'saving', message: 'جاري حفظ التسجيل...' });
-    try {
-      const res = await fetch(`${API_BASE}/api/v1/checkin/workout-logs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: rawCode,
-          program_id: programId,
-          week_number: currentTrainingWeek,
-          day_number: selectedDay,
-          session_title: workoutSession?.title,
-          is_deload: isDeloadActive,
-          logged_exercises: logged,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setSessionLogStatus({ type: 'error', message: data.error || 'تعذر حفظ التسجيل، حاول مرة أخرى.' });
-        return;
-      }
-      if (data.progression) setProgression(data.progression);
+    // Same queue online and offline: a dropped connection never loses the session,
+    // and the action id stops a retry from storing it twice.
+    const action = enqueueLog({
+      actionType: ACTION_TYPES.LOG_SET,
+      clientId: rawCode,
+      payload: {
+        program_id: programId,
+        week_number: currentTrainingWeek,
+        day_number: selectedDay,
+        session_title: workoutSession?.title,
+        logged_exercises: logged,
+      },
+    });
+    setOfflineQueue(loadQueue());
+    const { results } = await sendQueue();
+    const result = results.get(action.actionId);
+    if (result?.outcome === 'sent') {
       setSessionLogStatus({ type: 'success', message: 'تم حفظ الجلسة، وأهدافك الجاية اتحدثت.' });
       // B31-P7 (C45): the saved session counts at once — no reload needed.
       refreshCompletedSessions();
-    } catch {
-      setSessionLogStatus({ type: 'error', message: 'تعذر الاتصال بالخادم، لم يتم حفظ التسجيل.' });
+    } else if (result?.outcome === 'reject') {
+      // Refused for good: the client fixes it and saves again.
+      removeAction(action.actionId);
+      setOfflineQueue(loadQueue());
+      setSessionLogStatus({ type: 'error', message: result.body?.error || 'تعذر حفظ التسجيل، حاول مرة أخرى.' });
+    } else {
+      setSessionLogStatus({ type: 'success', message: 'تم حفظ التسجيل على جهازك، وسيُرسل تلقائياً عند عودة الإنترنت.' });
     }
-  }, [clientData?.code, workoutSession, sessionLogDraft, programId, currentTrainingWeek, selectedDay, isDeloadActive, refreshCompletedSessions]);
+  }, [clientData?.code, workoutSession, sessionLogDraft, programId, currentTrainingWeek, selectedDay, sendQueue, refreshCompletedSessions]);
 
   return {
     // Client & Program
     clientData,
     setClientData,
+    subscription,
+    isLocked,
     clientProgram,
     clinicalLockout,
     currentTrainingWeek,

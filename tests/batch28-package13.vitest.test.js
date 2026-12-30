@@ -87,7 +87,8 @@ describe("B28 P13: the server enforces the lifecycle", () => {
   it("addClient canonicalises the code and honours the sent duration", () => {
     const src = read("src/api/controllers/client.controller.js");
     expect(src).toContain("canonicalizePackageCode(subscription_package)");
-    expect(src).toContain("resolveSubscriptionDays(subscription_duration_days, 120)");
+    // Step 3: the default length is the chosen package's, not a fixed 120.
+    expect(src).toContain("resolveSubscriptionDays(subscription_duration_days, pkg.total_days)");
     expect(src).toContain("normalizePaymentChannel(payment_method)");
     expect(src).toContain("payment_status: 'PAID'");
   });

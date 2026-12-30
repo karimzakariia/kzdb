@@ -99,17 +99,11 @@ export default function ClientHeader({
                 }}>
                   {formatPackageName(clientData.package)}
                 </span>
-                <span style={{ 
-                  fontSize: '9.5px', 
-                  color: '#059669', 
-                  background: '#ECFDF5', 
-                  border: '1px solid #A7F3D0', 
-                  padding: '1px 5px', 
-                  borderRadius: '6px', 
-                  fontWeight: 700 
-                }}>
-                  {clientData.streak} يوم التزام
-                </span>
+                {Number(clientData.streak) > 0 && (
+                  <span style={{ fontSize: '9.5px', color: '#059669', background: '#ECFDF5', border: '1px solid #A7F3D0', padding: '1px 5px', borderRadius: '6px', fontWeight: 700 }}>
+                    {clientData.streak} يوم التزام
+                  </span>
+                )}
                 {clientData.fastingProfile?.isCoptic && (
                   <span style={{ 
                     fontSize: '9.5px', 
@@ -192,7 +186,6 @@ export default function ClientHeader({
               }}
               title={syncStatus?.status_badge_ar}
             >
-              <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: syncStatus?.is_fully_synced ? '#16A34A' : '#D97706' }}></div>
               <span>{syncStatus?.is_fully_synced ? 'متزامن' : `${syncStatus?.pending_count} محلي`}</span>
             </div>
 
@@ -238,7 +231,6 @@ export default function ClientHeader({
           gap: '8px',
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)'
         }}>
-          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#F59E0B', flexShrink: 0 }} />
           <span style={{ fontSize: '0.72rem', color: '#B45309', fontWeight: 700, lineHeight: 1.4 }}>
             وضع عدم الاتصال بالإنترنت نشط — جميع التمارين الاسترشادية والبدائل محفوظة محلياً وتعمل بدون انقطاع داخل صالة الجيم.
           </span>

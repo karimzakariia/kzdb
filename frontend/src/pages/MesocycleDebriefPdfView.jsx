@@ -120,6 +120,26 @@ const CSS_STYLES = `
   }
 `;
 
+// A stored check-in in the report's terms. Nothing is defaulted: a reading that was not sent stays empty.
+function toDebriefReading(row) {
+  const scheduled = Number(row.workouts_scheduled);
+  return {
+    week_number: row.week_number,
+    date: row.createdAt,
+    weight_kg: row.average_weight_kg,
+    waist_circumference_cm: row.waist_circumference_cm,
+    nutrition_adherence_percent: row.nutrition_adherence_percent,
+    workout_adherence_percent: scheduled > 0 ? Math.min(100, Math.round((Number(row.workouts_completed) / scheduled) * 100)) : null,
+    sleep_quality: row.biofeedback?.sleep_quality,
+    energy_level: row.biofeedback?.energy_level,
+    stress_level: row.biofeedback?.stress_level,
+    notes: row.coach_notes
+  };
+}
+
+const shown = (value, suffix = '') => (value === null || value === undefined || value === '' ? '--' : `${value}${suffix}`);
+const signed = (value, suffix) => (value === null ? '--' : `${value > 0 ? '+' : ''}${value}${suffix}`);
+
 export default function MesocycleDebriefPdfView() {
   const [searchParams] = useSearchParams();
   const params = useParams();
@@ -142,18 +162,18 @@ export default function MesocycleDebriefPdfView() {
     try {
       setLoading(true);
       setLoadError(null);
-      const res = await fetch(`${API_BASE}/api/v1/customers/${targetCode}`);
+      const res = await fetch(`${API_BASE}/api/v1/programs/checkin/history/${encodeURIComponent(targetCode)}`);
       if (!res.ok) {
         setLoadError('تعذر تحميل بيانات المراجعة. يرجى التأكد من تسجيل الدخول والمحاولة مجدداً.');
         return;
       }
       const data = await res.json();
-      if (!data.client) {
+      if (!data.user) {
         setLoadError('لا توجد بيانات عميل لعرضها في تقرير المراجعة.');
         return;
       }
-      setClientData(data.client);
-      setCheckinsList(Array.isArray(data.checkins) ? data.checkins : []);
+      setClientData({ ...data.user, package: data.user.subscription_package });
+      setCheckinsList(Array.isArray(data.checkins) ? data.checkins.map(toDebriefReading) : []);
     } catch (err) {
       console.error('Failed to load debrief data:', err);
       setLoadError('تعذر تحميل بيانات المراجعة. يرجى التأكد من الاتصال والمحاولة مجدداً.');
@@ -179,9 +199,9 @@ export default function MesocycleDebriefPdfView() {
 
   const handleShareWhatsApp = () => {
     const text = `تقرير المراجعة السريرية الشامل للميزوسايكل (${report.client_name}):\n` +
-      `- صافي التحول: ${report.biometrics.net_change_kg} كجم\n` +
-      `- متوسط الالتزام: ${report.adherence.combined_adherence_pct}% (التقدير: ${report.adherence.grade})\n` +
-      `- إجهاد الاستشفاء: ${report.biofeedback.fatigue_level}\n\n` +
+      (report.biometrics.net_change_kg === null ? '' : `- صافي التحول: ${report.biometrics.net_change_kg} كجم\n`) +
+      (report.adherence.combined_adherence_pct === null ? '' : `- متوسط الالتزام: ${report.adherence.combined_adherence_pct}% (التقدير: ${report.adherence.grade})\n`) +
+      '\n' +
       `يمكنك مراجعة وطباعة التقرير الكامل من خلال الرابط:\n${window.location.href}`;
     const url = generateWhatsAppUrl(clientData?.phone_number || '', text);
     window.open(url, '_blank');
@@ -381,7 +401,7 @@ export default function MesocycleDebriefPdfView() {
                 {report.adherence.grade}
               </div>
               <span style={{ fontSize: '7.5pt', color: '#064E3B', fontWeight: 800 }}>
-                {report.adherence.combined_adherence_pct}% التزام
+                {shown(report.adherence.combined_adherence_pct, '% التزام')}
               </span>
             </div>
           </div>
@@ -405,32 +425,32 @@ export default function MesocycleDebriefPdfView() {
               <tbody>
                 <tr>
                   <td><strong>وزن الجسم الصافي (كجم)</strong></td>
-                  <td>{report.biometrics.initial_weight_kg} كجم</td>
-                  <td>{report.biometrics.current_weight_kg} كجم</td>
+                  <td>{shown(report.biometrics.initial_weight_kg, ' كجم')}</td>
+                  <td>{shown(report.biometrics.current_weight_kg, ' كجم')}</td>
                   <td style={{ color: report.biometrics.net_change_kg <= 0 ? '#059669' : '#0284C7', fontWeight: 800 }}>
-                    {report.biometrics.net_change_kg > 0 ? `+${report.biometrics.net_change_kg}` : report.biometrics.net_change_kg} كجم ({report.biometrics.change_percentage}%)
+                    {signed(report.biometrics.net_change_kg, ' كجم')}{report.biometrics.change_percentage === null ? '' : ` (${report.biometrics.change_percentage}%)`}
                   </td>
                   <td style={{ fontWeight: 700 }}>
-                    {report.biometrics.weekly_rate_kg} كجم / أسبوع
+                    {shown(report.biometrics.weekly_rate_kg, ' كجم / أسبوع')}
                   </td>
                 </tr>
                 <tr>
                   <td><strong>محيط الخصر (سم)</strong></td>
-                  <td>{report.biometrics.start_waist_cm} سم</td>
-                  <td>{report.biometrics.end_waist_cm} سم</td>
+                  <td>{shown(report.biometrics.start_waist_cm, ' سم')}</td>
+                  <td>{shown(report.biometrics.end_waist_cm, ' سم')}</td>
                   <td style={{ color: report.biometrics.net_waist_change_cm <= 0 ? '#059669' : '#0284C7', fontWeight: 800 }}>
-                    {report.biometrics.net_waist_change_cm > 0 ? `+${report.biometrics.net_waist_change_cm}` : report.biometrics.net_waist_change_cm} سم
+                    {signed(report.biometrics.net_waist_change_cm, ' سم')}
                   </td>
                   <td style={{ fontWeight: 700 }}>
-                    {(Math.abs(report.biometrics.net_waist_change_cm) / report.total_weeks).toFixed(1)} سم / أسبوع
+                    {report.biometrics.net_waist_change_cm === null ? '--' : `${(Math.abs(report.biometrics.net_waist_change_cm) / report.total_weeks).toFixed(1)} سم / أسبوع`}
                   </td>
                 </tr>
                 <tr>
                   <td><strong>معدل الالتزام الغذائي</strong></td>
                   <td>مستهدف 100%</td>
-                  <td>{report.adherence.diet_adherence_pct}%</td>
+                  <td>{shown(report.adherence.diet_adherence_pct, '%')}</td>
                   <td colSpan="2" style={{ color: '#059669', fontWeight: 800 }}>
-                    انضباط عالي في سعرات العجز والبروتين
+                    متوسط ما سجله المتدرب في متابعاته
                   </td>
                 </tr>
               </tbody>
@@ -438,7 +458,7 @@ export default function MesocycleDebriefPdfView() {
           </div>
 
           {/* 4. Progressive Overload Strength Milestones */}
-          <div>
+          {report.strength_milestones.length > 0 && <div>
             <div style={{ fontSize: '9.5pt', fontWeight: 800, color: '#0F172A', marginBottom: '6px', borderRight: '3px solid #0F172A', paddingRight: '6px' }}>
               إنجازات تصعيد الحمل التدريبي (Progressive Overload Milestones)
             </div>
@@ -465,7 +485,7 @@ export default function MesocycleDebriefPdfView() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </div>}
 
           {/* 5. Biofeedback & Recovery Dynamics */}
           <div style={{
@@ -481,20 +501,20 @@ export default function MesocycleDebriefPdfView() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', textAlign: 'center' }}>
               <div style={{ background: '#FFFFFF', padding: '6px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '7.5pt', color: '#64748B', display: 'block' }}>جودة النوم</span>
-                <strong style={{ fontSize: '11pt', color: '#0F172A' }}>{report.biofeedback.avg_sleep_score} / 5</strong>
+                <strong style={{ fontSize: '11pt', color: '#0F172A' }}>{shown(report.biofeedback.avg_sleep_score, ' / 5')}</strong>
               </div>
               <div style={{ background: '#FFFFFF', padding: '6px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '7.5pt', color: '#64748B', display: 'block' }}>مستوى الطاقة</span>
-                <strong style={{ fontSize: '11pt', color: '#0F172A' }}>{report.biofeedback.avg_energy_score} / 5</strong>
+                <strong style={{ fontSize: '11pt', color: '#0F172A' }}>{shown(report.biofeedback.avg_energy_score, ' / 5')}</strong>
               </div>
               <div style={{ background: '#FFFFFF', padding: '6px', borderRadius: '6px', border: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '7.5pt', color: '#64748B', display: 'block' }}>الإجهاد العصبي</span>
-                <strong style={{ fontSize: '11pt', color: '#0F172A' }}>{report.biofeedback.avg_stress_score} / 5</strong>
+                <strong style={{ fontSize: '11pt', color: '#0F172A' }}>{shown(report.biofeedback.avg_stress_score, ' / 5')}</strong>
               </div>
               <div style={{ background: report.biofeedback.fatigue_level === 'HIGH' ? '#FEF2F2' : '#F0FDF4', padding: '6px', borderRadius: '6px', border: `1px solid ${report.biofeedback.fatigue_level === 'HIGH' ? '#FECACA' : '#BBF7D0'}` }}>
                 <span style={{ fontSize: '7.5pt', color: '#64748B', display: 'block' }}>مستوى الإجهاد التراكمي</span>
                 <strong style={{ fontSize: '10pt', color: report.biofeedback.fatigue_level === 'HIGH' ? '#DC2626' : '#16A34A' }}>
-                  {report.biofeedback.fatigue_level === 'HIGH' ? 'إجهاد مرتفع' : report.biofeedback.fatigue_level === 'MODERATE' ? 'إجهاد معتدل' : 'استشفاء مثالي'}
+                  {report.biofeedback.fatigue_level === 'HIGH' ? 'إجهاد مرتفع' : report.biofeedback.fatigue_level === 'MODERATE' ? 'إجهاد معتدل' : report.biofeedback.fatigue_level === 'LOW' ? 'استشفاء مثالي' : '--'}
                 </strong>
               </div>
             </div>
@@ -550,13 +570,13 @@ export default function MesocycleDebriefPdfView() {
                 {checkinsList.map((ch, idx) => (
                   <tr key={idx}>
                     <td style={{ fontWeight: 800 }}>W{ch.week_number || (idx + 1)}</td>
-                    <td style={{ fontSize: '7.5pt', color: '#64748B' }}>{ch.date || `2026-08-${String(idx * 7 + 1).padStart(2, '0')}`}</td>
-                    <td style={{ fontWeight: 800 }}>{ch.weight_kg} كجم</td>
-                    <td>{ch.waist_circumference_cm || '--'} سم</td>
-                    <td>{ch.diet_adherence_percentage || ch.nutrition_adherence_percent || 90}%</td>
-                    <td>{ch.workout_adherence_percentage || ch.workout_adherence_percent || 95}%</td>
-                    <td>{ch.sleep_quality || 4} / 5</td>
-                    <td style={{ fontSize: '7.5pt', color: '#334155' }}>{ch.notes || 'التزام ممتاز ومعدل نزول منتظم'}</td>
+                    <td style={{ fontSize: '7.5pt', color: '#64748B' }}>{ch.date ? new Date(ch.date).toLocaleDateString('en-GB') : '--'}</td>
+                    <td style={{ fontWeight: 800 }}>{shown(ch.weight_kg, ' كجم')}</td>
+                    <td>{shown(ch.waist_circumference_cm, ' سم')}</td>
+                    <td>{shown(ch.nutrition_adherence_percent, '%')}</td>
+                    <td>{shown(ch.workout_adherence_percent, '%')}</td>
+                    <td>{shown(ch.sleep_quality, ' / 5')}</td>
+                    <td style={{ fontSize: '7.5pt', color: '#334155' }}>{ch.notes || '--'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -617,7 +637,7 @@ export default function MesocycleDebriefPdfView() {
               <div>
                 <span style={{ fontSize: '8pt', color: '#64748B', fontWeight: 700 }}>المشرف الفني والإكلينيكي:</span>
                 <div style={{ fontSize: '11pt', fontWeight: 900, color: '#0F172A', marginTop: '2px' }}>
-                  كوتش زياد - Z Coaching Platform
+                  كابتن كريم زكريا - Z Coaching Platform
                 </div>
               </div>
               <div style={{ fontSize: '7.5pt', color: '#64748B', marginTop: '10px' }}>

@@ -36,6 +36,7 @@ import { FormSection } from '@/shared/components/form-section';
 import InteractivePhotoComparisonStudio from '../components/checkin/InteractivePhotoComparisonStudio';
 import { MilestoneProgressCardModal } from '../components/checkin/MilestoneProgressCardModal';
 import { CorrectMeasurementsModal } from '../components/checkin/CorrectMeasurementsModal';
+import { sortByCoachPriority } from '../utils/coachPriority';
 import { ClientCodeBadge, ClientPackageBadge } from '../utils/tierBadgeHelper';
 import { resolveGoalLabelAr, resolveGoalTypeAr } from '../utils/goalLabel';
 import { arabicSearchMatch } from '../utils/searchUtils';
@@ -593,6 +594,15 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
   );
 }
 
+const ALL_MACRO_FIELDS_EDITED = Object.freeze({ calories: true, protein: true, carbs: true, fats: true });
+
+// The targets of the plan the approval saved; null when it carries none.
+function readSavedMacros(programData) {
+  const t = programData?.nutrition_program?.macro_targets;
+  if (!t?.calories_kcal) return null;
+  return { calories: t.calories_kcal, protein: t.protein_g, carbs: t.carbohydrate_g, fats: t.fat_g };
+}
+
 export default function CheckinReviewDashboard() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -708,7 +718,7 @@ export default function CheckinReviewDashboard() {
       const data = await res.json();
       if (data.checkins && Array.isArray(data.checkins)) {
         setQueueLoadStatus('loaded');
-          const liveMapped = data.checkins.map(ch => {
+          const liveMapped = sortByCoachPriority(data.checkins).map(ch => {
             const userPhotos = ch.user?.progressPhotos || [];
             const weekPhotos = userPhotos.filter(p => Number(p.week_number) === Number(ch.week_number));
             const currentWeekPhotos = {
@@ -747,6 +757,12 @@ export default function CheckinReviewDashboard() {
               }];
             }
 
+            // The previous reading is the last earlier week, never this week's own number.
+            const earlier = allUserCheckins.filter((pc) => Number(pc.week_number) < Number(ch.week_number));
+            const previous = earlier[earlier.length - 1] || null;
+            const previousWaist = previous?.waist_circumference_cm ?? null;
+            const steps = Number(ch.biofeedback?.average_daily_steps);
+
             return {
               id: `CHK_${ch.id}`,
               raw_id: ch.id,
@@ -771,7 +787,7 @@ export default function CheckinReviewDashboard() {
                 // loss and the goal line read "غير محدد".
                 goal_type: resolveGoalTypeAr(ch.user?.goal_code),
                 target_goal: resolveGoalLabelAr(ch.user?.goal_code),
-                start_weight: ch.average_weight_kg || null,
+                start_weight: allUserCheckins[0]?.average_weight_kg ?? ch.average_weight_kg ?? null,
                 target_weight: null,
                 injuries: ch.user?.injuries || []
               },
@@ -781,16 +797,18 @@ export default function CheckinReviewDashboard() {
               photos: currentWeekPhotos,
               history: clientHistory,
               metrics: {
-                previous_weight: ch.average_weight_kg || null,
+                previous_weight: previous?.average_weight_kg ?? null,
                 current_weight: ch.average_weight_kg || null,
                 weight_change: ch.weight_change_kg ?? null,
-                waist_previous: ch.waist_circumference_cm || null,
+                waist_previous: previousWaist,
                 waist_current: ch.waist_circumference_cm || null,
-                waist_change: null,
+                waist_change: previousWaist != null && ch.waist_circumference_cm != null
+                  ? Math.round((ch.waist_circumference_cm - previousWaist) * 10) / 10
+                  : null,
                 adherence: getCheckinAdherencePercent(ch),
                 workouts_completed: ch.workouts_completed || 0,
                 workouts_target: ch.workouts_scheduled || 4,
-                daily_steps_avg: null,
+                daily_steps_avg: Number.isFinite(steps) && ch.biofeedback?.average_daily_steps != null ? steps : null,
                 strength_trend: null,
                 strength_note: null,
                 off_plan_meals: null,
@@ -803,11 +821,7 @@ export default function CheckinReviewDashboard() {
               pain_reports: ch.pain_reports || [],
               analysis_output: ch.analysis_output || {},
               is_deload_recommended: ch.analysis_output?.is_deload_recommended || false,
-              reflections: {
-                nsv_note: null,
-                struggle_note: ch.coach_notes || null
-              },
-              client_notes: ch.coach_notes || '',
+              client_notes: ch.biofeedback?.client_notes || '',
               lifestyle_variance: ch.lifestyle_variance || 'normal_routine',
               bowel_regularity: ch.bowel_regularity || 'regular_daily',
               sleep_stress_composite: ch.sleep_stress_composite || (ch.biofeedback?.sleep_stress_composite ?? 2),
@@ -901,7 +915,18 @@ export default function CheckinReviewDashboard() {
   }, [fetchLiveCheckins, fetchCoachDigest]);
 
   // Read URL query params on mount or param change
+  const appliedLinkRef = useRef(null);
   useEffect(() => {
+    if (checkinList.length === 0) return;
+    const linkKey = searchParams.toString();
+    if (appliedLinkRef.current === linkKey) return;
+    appliedLinkRef.current = linkKey;
+    const checkinId = searchParams.get('review_checkin');
+    if (checkinId) {
+      const idx = checkinList.findIndex((item) => String(item.raw_id) === String(checkinId));
+      if (idx !== -1) setSelectedIdx(idx);
+      return;
+    }
     const targetCode = searchParams.get('code') || searchParams.get('client_id');
     if (targetCode) {
       const cleanTarget = String(targetCode).replace(/^#+/, '').trim();
@@ -922,7 +947,7 @@ export default function CheckinReviewDashboard() {
     }
   // مقصود: التأثير يعمل عند تغيّر مفتاحه فقط. إضافة الدوال للتبعيات تُعاد إنشاؤها كل رندر فتدخل في حلقة إعادة تشغيل.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, [searchParams, checkinList.length]);
 
   // Filtered Queue for search and tier
   const filteredQueue = checkinList.filter((item) => {
@@ -971,7 +996,6 @@ export default function CheckinReviewDashboard() {
   // C37: the "/10" cells read the sent 1-10 values (energy_10/sleep_10),
   // not safeBio.energy/safeBio.sleep — keys the server never stored.
   const displayBio = biofeedbackDisplay10(safeBio);
-  const safeReflect = activeCheckin?.reflections || {};
   const safeAi = activeCheckin?.ai_analysis || {
     status_badge: safeMetrics?.status_badge || 'مستقر',
     recommendation: 'الاستمرار على نفس الخطة مع مراقبة مؤشرات الأسبوع القادم.',
@@ -1125,7 +1149,7 @@ export default function CheckinReviewDashboard() {
   // when the caller proves an adaptation was applied. Draft contexts
   // (fill-reply button, direct WhatsApp) pass nothing and stay
   // conservative: no macros line, "current plan" wording.
-  const buildSmartWhatsAppSummary = (notes = coachReply, adaptationApplied = false) => {
+  const buildSmartWhatsAppSummary = (notes = coachReply, adaptationApplied = false, macros = macroAdjustments) => {
     if (!activeCheckin) return '';
     return generateCheckinApprovalWhatsAppMessage({
       clientName: safeClient?.name,
@@ -1135,7 +1159,7 @@ export default function CheckinReviewDashboard() {
       weightDiff: safeMetrics?.weight_change,
       waistCurrent: safeMetrics?.waist_current,
       waistDiff: safeMetrics?.waist_change,
-      macros: macroAdjustments,
+      macros,
       cardioTarget: activeCheckin?.cardio_target || activeCheckin?.cardio || '',
       coachNotes: typeof notes === 'string' ? notes : '',
       adaptationApplied,
@@ -1255,6 +1279,7 @@ export default function CheckinReviewDashboard() {
     const approvedClientName = safeClient?.name || 'المتدرب';
 
     setApproveError(null);
+    let savedMacros = null;
     try {
       if (checkinDbId) {
         // P0-A6: send custom_macros ONLY for fields the coach actually
@@ -1290,6 +1315,8 @@ export default function CheckinReviewDashboard() {
           setIsSubmitting(false);
           return;
         }
+        const data = await res.json().catch(() => ({}));
+        if (data.program_adapted) savedMacros = readSavedMacros(data.program?.program_data);
       }
     } catch (err) {
       console.warn('Failed to persist checkin approval to database:', err);
@@ -1320,12 +1347,12 @@ export default function CheckinReviewDashboard() {
     window.dispatchEvent(new CustomEvent('z-checkins-changed'));
 
     // Trigger non-blocking luxury floating toast with smart WhatsApp action
-    const smartWhatsAppSummary = buildSmartWhatsAppSummary(replyMsg, Boolean(applyAdaptation));
+    const smartWhatsAppSummary = buildSmartWhatsAppSummary(replyMsg, Boolean(savedMacros), savedMacros);
     setApprovalToast({
       clientName: approvedClientName,
       phone: clientPhone,
       reply: smartWhatsAppSummary,
-      applied: Boolean(applyAdaptation)
+      applied: Boolean(savedMacros)
     });
   };
 
@@ -2475,25 +2502,8 @@ export default function CheckinReviewDashboard() {
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', paddingBottom: '6px', borderBottom: '1px solid #EAECF0' }}>
                     <Trophy size={14} color="#0F172A" />
-                    <strong style={{ fontSize: '12px', color: '#101828' }}>إنجازات وملاحظات الأسبوع المنقضي</strong>
+                    <strong style={{ fontSize: '12px', color: '#101828' }}>ملاحظات المتدرب عن الأسبوع</strong>
                   </div>
-
-                  {safeReflect && (
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                      <div style={{ background: '#FFFFFF', border: '1px solid #EAECF0', borderRadius: '9999px', padding: '8px 10px' }}>
-                        <span style={{ fontSize: '10.5px', color: '#16A34A', fontWeight: 700, display: 'block', marginBottom: '2px' }}>أبرز إنجاز (NSV):</span>
-                        <p style={{ fontSize: '11.5px', color: '#101828', margin: 0, lineHeight: 1.45 }}>
-                          {safeReflect.nsv_note || 'لا توجد ملاحظة مسجلة'}
-                        </p>
-                      </div>
-                      <div style={{ background: '#FFFFFF', border: '1px solid #EAECF0', borderRadius: '9999px', padding: '8px 10px' }}>
-                        <span style={{ fontSize: '10.5px', color: '#D97706', fontWeight: 700, display: 'block', marginBottom: '2px' }}>أبرز تحدٍ أو صعوبة:</span>
-                        <p style={{ fontSize: '11.5px', color: '#101828', margin: 0, lineHeight: 1.45 }}>
-                          {safeReflect.struggle_note || 'لا توجد صعوبة مسجلة'}
-                        </p>
-                      </div>
-                    </div>
-                  )}
 
                   <div style={{ background: '#FFFFFF', border: '1px solid #EAECF0', borderRadius: '12px', padding: '10px 12px', flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
@@ -2767,7 +2777,7 @@ export default function CheckinReviewDashboard() {
                               padding: '2px 8px',
                               borderRadius: '9999px'
                             }}>
-                              أسبوع تفريغ أحمال تلقائي (Deload)
+                              مقترح أسبوع تفريغ أحمال (Deload)
                             </span>
                           )}
                         </div>
@@ -2778,7 +2788,7 @@ export default function CheckinReviewDashboard() {
                           <div style={{ fontSize: '11.5px', color: '#166534', marginBottom: '6px', lineHeight: 1.5 }}>
                             <strong>المفصل المتأثر:</strong> {jointLabelMap[normalizedJoint] || normalizedJoint} (مستوى الألم: {painScore}/10).
                             <span style={{ display: 'block', color: '#B91C1C', marginTop: '2px' }}>
-                              تم عزل الحركات ذات الحمل القصي واستبدالها تلقائياً ببدائل بيوميكانيكية آمنة في أسبوع التدريب القادم:
+                              بدائل مقترحة للحركات ذات الحمل القصي (راجع الخطة وعدّلها من محرر الخطة):
                             </span>
                           </div>
 
@@ -2800,9 +2810,9 @@ export default function CheckinReviewDashboard() {
                       {isDeloadTriggered && (
                         <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '20px', padding: '10px 12px', fontSize: '11.5px', color: '#92400E', lineHeight: 1.5 }}>
                           <strong style={{ color: '#B45309', display: 'block', marginBottom: '2px' }}>
-                            بروتوكول تفريغ الأحمال المعتمد (Auto-Deload Week):
+                            مقترح أسبوع تفريغ الأحمال:
                           </strong>
-                          تم خفض مجموعات العمل بنسبة 40% تلقائياً مع رفع RIR إلى 4 لإتاحة التعافي العصبي والمفصلي الكامل بعد تراكم الأحمال، مع الحفاظ على التكنيك والأوزان دون هبوط.
+                          خفض مجموعات العمل بنسبة 40% مع رفع RIR إلى 4 لإتاحة التعافي بعد تراكم الأحمال. هذا اقتراح ولم يُعدّل الخطة.
                         </div>
                       )}
 
@@ -2812,12 +2822,12 @@ export default function CheckinReviewDashboard() {
                           onClick={() => {
                             let note = `أهلاً يا ${clientFirstName}! `;
                             if (firewallResult?.firewall_active) {
-                              note += `بناءً على الألم المسجل في ${jointLabelMap[normalizedJoint] || normalizedJoint}، قمنا بتفعيل جدار الحماية البيوميكانيكي وتعديل التمارين ذات الحمل القصي إلى بدائل آمنة تدعم الشفاء. `;
+                              note += `بناءً على الألم المسجل في ${jointLabelMap[normalizedJoint] || normalizedJoint}، تجنب التمارين ذات الحمل القصي على هذا المفصل لحين مراجعتها معك. `;
                             }
                             if (isDeloadTriggered) {
-                              note += `كما تم اعتماد أسبوع تفريغ أحمال تلقائي (Deload) بخفض المجموعات بنسبة 40% ورفع معدل RIR إلى 4 لتجديد طاقة الجهاز العصبي والمفاصل والعودة بقوة مضاعفة. `;
+                              note += `وأنصحك هذا الأسبوع بتخفيف الحمل: مجموعات أقل وترك تكرارين إلى أربعة في المخزن. `;
                             }
-                            note += `التزم بالبدائل والراحة المقررة، ومستمرون بكل عزم!`;
+                            note += `التزم بالراحة، ومستمرون بكل عزم!`;
                             setCoachReply(note);
                           }}
                           style={{
@@ -2837,7 +2847,7 @@ export default function CheckinReviewDashboard() {
                           }}
                         >
                           <ShieldCheck size={13} />
-                          <span>إدراج التوجيه البيوميكانيكي والديلود في الرد</span>
+                          <span>إدراج رسالة مقترحة في الرد</span>
                         </button>
                       </div>
                     </div>
@@ -2871,7 +2881,7 @@ export default function CheckinReviewDashboard() {
                           return;
                         }
                         setMacroAdjustments(safeMacros);
-                        setEditedMacroFields({});
+                        setEditedMacroFields(ALL_MACRO_FIELDS_EDITED);
                         setCoachReply(`عاش يا ${clientFirstName}! مستواك الأسبوع ده ممتاز ونتايجك ماشية على الخطة بالظبط. هنثبت على نفس السعرات والماكروز عشان نواصل التقدم بنفس الزخم. كمل بنفس القوة يا بطل!`);
                         setSuggestionNotice({ tone: 'ok', text: `تم تثبيت أرقام الخطة الحالية في المسودة: ${safeMacros.calories} سعرة / بروتين ${safeMacros.protein} جم / كارب ${safeMacros.carbs} جم / دهون ${safeMacros.fats} جم.` });
                       }}
@@ -2903,11 +2913,12 @@ export default function CheckinReviewDashboard() {
                           return;
                         }
                         const p = safeMacros.protein;
-                        const c = Math.max(100, safeMacros.carbs - 25);
-                        const f = Math.max(35, safeMacros.fats - 5);
-                        const newCals = (p * 4) + (c * 4) + (f * 9);
+                        // A floor only limits the cut; it never raises a plan already below it.
+                        const c = Math.max(Math.min(100, safeMacros.carbs), safeMacros.carbs - 25);
+                        const f = Math.max(Math.min(35, safeMacros.fats), safeMacros.fats - 5);
+                        const newCals = safeMacros.calories - ((safeMacros.carbs - c) * 4) - ((safeMacros.fats - f) * 9);
                         setMacroAdjustments({ calories: newCals, protein: p, carbs: c, fats: f });
-                        setEditedMacroFields({});
+                        setEditedMacroFields(ALL_MACRO_FIELDS_EDITED);
                         setSuggestionNotice({ tone: 'ok', text: `تم تطبيق عجز 150 سعرة في المسودة: ${newCals} سعرة / بروتين ${p} جم / كارب ${c} جم / دهون ${f} جم.` });
                         setCoachReply(`أداء ممتاز يا ${clientFirstName}! بناءً على قراءة الأسبوع، عملنا عجز تدريجي بسيط بمقدار 150 سعرة (خصم 25 جم كارب و 5 جم دهون) لتنشيط معدل الحرق واستمرار نزول الدهون بدون التأثير على طاقتك. ركز على شرب الماء والخطوات!`);
                       }}
@@ -2941,9 +2952,9 @@ export default function CheckinReviewDashboard() {
                         const p = safeMacros.protein + 5;
                         const c = safeMacros.carbs + 30;
                         const f = safeMacros.fats;
-                        const newCals = (p * 4) + (c * 4) + (f * 9);
+                        const newCals = safeMacros.calories + 5 * 4 + 30 * 4;
                         setMacroAdjustments({ calories: newCals, protein: p, carbs: c, fats: f });
-                        setEditedMacroFields({});
+                        setEditedMacroFields(ALL_MACRO_FIELDS_EDITED);
                         setSuggestionNotice({ tone: 'ok', text: `تم تطبيق زيادة 150 سعرة في المسودة: ${newCals} سعرة / بروتين ${p} جم / كارب ${c} جم / دهون ${f} جم.` });
                         setCoachReply(`عاش يا ${clientFirstName}! عشان نغذي البناء العضلي ونرفع كفاءة الطاقة في الجيم، زودنالك 150 سعرة إضافية (30 جم كارب و 5 جم بروتين). استغل الطاقة دي في كسر أوزان جديدة في التمرين!`);
                       }}
@@ -2966,55 +2977,6 @@ export default function CheckinReviewDashboard() {
                       زيادة (+150 سعرة)
                     </button>
 
-                    {/* Preset 4: Refeed Day */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCoachReply(`أداء بطولي يا ${clientFirstName}! ضفتلك يوم إعادة شحن (Refeed Day) بزيادة 80 جم كارب مع تقليل الدهون في يوم تمرينك الأثقل، عشان نشحن مخازن الجليكوجين ونحفز هرمون اللبتين ومعدل الأيض. التزم بالوجبة حول التمرين يا وحش!`);
-                      }}
-                      style={{
-                        height: '32px',
-                        padding: '0 12px',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        borderRadius: '9999px',
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                        outline: 'none',
-                        background: '#F5F3FF',
-                        color: '#7C3AED',
-                        border: '1px solid #DDD6FE',
-                        transition: 'all 0.15s ease'
-                      }}
-                      title="تفعيل بروتوكول يوم إعادة التغذية Refeed"
-                    >
-                      يوم Refeed
-                    </button>
-
-                    {/* Preset 5: Deload Week */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCoachReply(`ممتاز جداً يا ${clientFirstName}! الأسبوع ده هيكون أسبوع استشفاء وتفريغ أحمال (Deload Week)؛ هنقلل مجموعات التمرين بنسبة 40% مع الحفاظ على أوزانك وثبتنا السعرات عند مستوى الصيانة، عشان نريح المفاصل والجهاز العصبي ونرجع الأسبوع اللي بعده بأعلى طاقة!`);
-                      }}
-                      style={{
-                        height: '32px',
-                        padding: '0 12px',
-                        fontSize: '11.5px',
-                        fontWeight: 700,
-                        borderRadius: '9999px',
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                        outline: 'none',
-                        background: '#F0F9FF',
-                        color: '#0284C7',
-                        border: '1px solid #BAE6FD',
-                        transition: 'all 0.15s ease'
-                      }}
-                      title="تفعيل أسبوع تفريغ الأحمال والاستشفاء"
-                    >
-                      أسبوع Deload
-                    </button>
                   </div>
                 </div>
               </div>

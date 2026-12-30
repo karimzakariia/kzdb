@@ -1,76 +1,33 @@
 /**
- * B16-1: renewal prices have exactly ONE definition.
- *
- * The client self-service renewal page (numeric month keys 4/2/1, with a
- * label and day count per duration) and the coach renewal modal (string
- * preset keys '4_MONTHS'/'2_MONTHS'/'1_MONTH', prices only) used to carry
- * the same six prices in two separate tables. Both now import the single
- * shared table in frontend/src/config/renewalPricing.js. No price changes:
- * every served price and every label/day count is identical to before.
+ * B16-1, carried into step 3: renewal prices have exactly ONE definition. It is now the package
+ * catalogue the coach edits; its first-boot values are the six prices the old shared table served.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import {
-  RENEWAL_PRICING_MATRIX,
-  RENEWAL_PRESET_BY_MONTHS,
-  RENEWAL_DEFAULT_PRICE_EGP,
-  getRenewalPrice,
-  getRenewalPriceByMonths,
-} from '../frontend/src/config/renewalPricing.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { DEFAULT_PACKAGES, renewalPriceOf, resolvePackageFrom } from '../src/api/services/packageCatalog.js';
 
 const pageSource = readFileSync('frontend/src/pages/ClientOnlineRenewal.jsx', 'utf8');
 const modalSource = readFileSync('frontend/src/components/modals/FlexibleRenewalModal.jsx', 'utf8');
+const price = (code) => renewalPriceOf(resolvePackageFrom(code, DEFAULT_PACKAGES));
 
-describe('B16-1: one shared renewal price table, no price change', () => {
-  it('serves the same six prices as before the dedup', () => {
-    expect(RENEWAL_PRICING_MATRIX['4_MONTHS']).toMatchObject({ MAX: 6000, ELITE: 4500 });
-    expect(RENEWAL_PRICING_MATRIX['2_MONTHS']).toMatchObject({ MAX: 3500, ELITE: 2800 });
-    expect(RENEWAL_PRICING_MATRIX['1_MONTH']).toMatchObject({ MAX: 2000, ELITE: 1600 });
+describe('B16-1: one renewal price source, no price change', () => {
+  it('serves the same six renewal prices as before', () => {
+    expect([price('MAX_4M'), price('ELITE_4M')]).toEqual([6000, 4500]);
+    expect([price('MAX_2M'), price('ELITE_2M')]).toEqual([3500, 2800]);
+    expect([price('MAX_1M'), price('ELITE_1M')]).toEqual([2000, 1600]);
   });
 
-  it('keeps the client page label and day count per duration', () => {
-    expect(RENEWAL_PRICING_MATRIX['4_MONTHS']).toMatchObject({
-      label: '4 شهور (الباقة الأساسية الكاملة)',
-      days: 120,
-      months: 4,
-    });
-    expect(RENEWAL_PRICING_MATRIX['2_MONTHS']).toMatchObject({
-      label: 'شهرين (نصف باقة)',
-      days: 60,
-      months: 2,
-    });
-    expect(RENEWAL_PRICING_MATRIX['1_MONTH']).toMatchObject({
-      label: 'شهر واحد (تجديد شهري)',
-      days: 30,
-      months: 1,
-    });
+  it('keeps the day count per duration', () => {
+    const days = (code) => resolvePackageFrom(code, DEFAULT_PACKAGES).total_days;
+    expect([days('MAX_4M'), days('MAX_2M'), days('MAX_1M'), days('MAX_8M'), days('MAX_YEARLY')]).toEqual([120, 60, 30, 240, 365]);
   });
 
-  it('resolves the same price from either consumer key shape', () => {
-    // Coach modal shape: preset key + tier.
-    expect(getRenewalPrice('4_MONTHS', 'MAX')).toBe(6000);
-    expect(getRenewalPrice('2_MONTHS', 'ELITE')).toBe(2800);
-    expect(getRenewalPrice('1_MONTH', 'MAX')).toBe(2000);
-    // Client page shape: months + tier.
-    expect(getRenewalPriceByMonths(4, 'ELITE')).toBe(4500);
-    expect(getRenewalPriceByMonths(2, 'MAX')).toBe(3500);
-    expect(getRenewalPriceByMonths(1, 'ELITE')).toBe(1600);
-    expect(getRenewalPriceByMonths(3, 'MAX')).toBeUndefined();
-    expect(RENEWAL_PRESET_BY_MONTHS).toEqual({ 4: '4_MONTHS', 2: '2_MONTHS', 1: '1_MONTH' });
-  });
-
-  it('keeps the historic default price (4-month MAX) for an unknown selection', () => {
-    expect(RENEWAL_DEFAULT_PRICE_EGP).toBe(6000);
-  });
-
-  it('both components import the shared table instead of defining prices', () => {
-    expect(pageSource).toContain("from '../config/renewalPricing'");
-    expect(modalSource).toContain("from '../../config/renewalPricing'");
-    // No price-table literal left in either component.
-    expect(pageSource).not.toMatch(/MAX:\s*(6000|4500|3500|2800|2000|1600)/);
-    expect(modalSource).not.toMatch(/MAX:\s*(6000|4500|3500|2800|2000|1600)/);
-    expect(pageSource).not.toMatch(/ELITE:\s*(6000|4500|3500|2800|2000|1600)/);
-    expect(modalSource).not.toMatch(/ELITE:\s*(6000|4500|3500|2800|2000|1600)/);
-    expect(modalSource).not.toContain('RENEWAL_PRICING_MATRIX = {');
+  it('neither screen defines its own price table', () => {
+    expect(pageSource).toContain('usePublicSettings');
+    expect(modalSource).toContain('usePublicSettings');
+    for (const source of [pageSource, modalSource]) {
+      expect(source).not.toContain('renewalPricing');
+      expect(source).not.toMatch(/(MAX|ELITE):\s*(6000|4500|3500|2800|2000|1600)/);
+    }
   });
 });

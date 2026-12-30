@@ -9,7 +9,7 @@ export default function ClientBottomNav({
     { key: 'meals', label: 'الوجبات', icon: Utensils },
     { key: 'workout', label: 'التمرين', icon: Dumbbell },
     { key: 'supplements', label: 'المكملات والأدلة', icon: BookOpen },
-    { key: 'plan', label: 'الخطة والمتابعة', icon: Activity }
+    { key: 'plan', label: 'حسابي', icon: Activity }
   ];
 
   return (
@@ -21,7 +21,7 @@ export default function ClientBottomNav({
         transform: 'translateX(-50%)',
         width: 'calc(100% - 32px)',
         maxWidth: '390px',
-        height: '52px',
+        height: '58px',
         background: 'rgba(255, 255, 255, 0.95)',
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
@@ -44,10 +44,13 @@ export default function ClientBottomNav({
             type="button"
             aria-label={tab.label}
             onClick={() => onSwitchTab(tab.key)}
+            aria-current={isActive ? 'page' : undefined}
             style={{
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
+              gap: '2px',
               background: 'transparent',
               border: 'none',
               cursor: 'pointer',
@@ -58,20 +61,23 @@ export default function ClientBottomNav({
             <div
               style={{
                 width: '40px',
-                height: '40px',
-                borderRadius: '14px',
+                height: '32px',
+                borderRadius: '12px',
                 background: isActive ? '#58B4E5' : 'transparent',
                 color: isActive ? '#FFFFFF' : '#64748B',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transform: isActive ? 'translateY(-3px)' : 'translateY(0)',
+
                 boxShadow: isActive ? '0 6px 14px -2px rgba(88, 180, 229, 0.35)' : 'none',
                 transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)'
               }}
             >
               <TabIcon style={{ width: '19px', height: '19px', strokeWidth: isActive ? 2.3 : 1.8 }} />
             </div>
+            <span style={{ fontSize: '10px', fontWeight: isActive ? 800 : 600, color: isActive ? '#0369A1' : '#64748B', whiteSpace: 'nowrap', lineHeight: 1.2 }}>
+              {tab.label}
+            </span>
           </button>
         );
       })}

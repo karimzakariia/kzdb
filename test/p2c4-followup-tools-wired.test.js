@@ -46,7 +46,8 @@ test('P2-C4: unwired APIs are deleted, not left half-dead', () => {
   // route live.
   assert.ok(!routes.includes('router.get("/workout-logs"'), 'bare workout-logs GET route gone');
   assert.ok(routes.includes('router.get("/workout-logs/program/:programId"'), 'scoped completed-days GET route present');
-  assert.ok(!routes.includes('router.get("/schedule'), 'schedule GET routes gone');
+  assert.ok(!routes.includes('router.get("/schedule/'), 'per-user schedule GET stays gone');
+  assert.ok(routes.includes('router.get("/schedule", requireAuth'), 'the own-schedule GET is authenticated');
   assert.ok(!exists('src/execution-engines/checkin-approval-whatsapp.js'), 'dead server whatsapp engine gone');
   assert.ok(!exists('test/checkin-approval-whatsapp.test.js'), 'its pinning test gone');
   assert.ok(!exists('test/checkin-schedule-guard.test.js'), 'schedule guard test gone with its endpoint');

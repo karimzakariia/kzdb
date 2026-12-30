@@ -191,6 +191,10 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
       name: names.nameEn,
       nameEn: names.nameEn,
       nameAr: names.nameAr,
+      muscle_group: ex.muscle_group || ex.target_muscle || '',
+      muscle_ar: ex.muscle_ar || '',
+      equipment: ex.equipment || '',
+      equipment_ar: ex.equipment_ar || '',
       // B28 (P11 / C16): the old check read `ex.muscle`, a field the served
       // exercises do not carry — and the engine never ships `isCompound` —
       // so every exercise fell through to "تمرين عزل", even squats and
@@ -217,6 +221,7 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
 
   return {
     title,
+    sessionCode: session.session_code || session.code || '',
     duration: session.duration || '55 دقيقة',
     warmupProtocol,
     // B28-F1 (C11): a training session is never a rest day. The hook merges

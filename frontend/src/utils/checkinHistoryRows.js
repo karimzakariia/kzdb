@@ -49,6 +49,7 @@ export function normalizeCheckinHistoryRow(checkin) {
     workoutsScheduled: finiteNumberOrNull(row.workouts_scheduled),
     energy,
     sleep,
+    coachNotes: typeof row.coach_notes === "string" ? row.coach_notes.trim() : "",
     status: row.status || "PENDING_REVIEW",
     statusLabel:
       CHECKIN_STATUS_AR[row.status] || CHECKIN_STATUS_AR.PENDING_REVIEW,

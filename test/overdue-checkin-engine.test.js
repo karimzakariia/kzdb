@@ -15,6 +15,7 @@ test('Overdue Check-in & Ghosting Nudge Engine Suite', async (suite) => {
       client_code: '101',
       full_name: 'أحمد محمود',
       status: 'ACTIVE',
+      subscription_package: 'MAX', // weekly rhythm; no package now means ELITE
       checkinSubmissions: [
         { id: 1, status: 'APPROVED', created_at: '2026-09-11T10:00:00Z' } // 5 days ago, approved
       ]
@@ -32,6 +33,7 @@ test('Overdue Check-in & Ghosting Nudge Engine Suite', async (suite) => {
       client_code: '102',
       full_name: 'كريم عادل',
       status: 'ACTIVE',
+      subscription_package: 'MAX', // weekly rhythm; no package now means ELITE
       checkinSubmissions: [
         { id: 1, status: 'APPROVED', created_at: '2026-09-06T10:00:00Z' } // 10 days ago (3 days overdue), approved
       ]
@@ -50,6 +52,7 @@ test('Overdue Check-in & Ghosting Nudge Engine Suite', async (suite) => {
       client_code: '103',
       full_name: 'محمد إبراهيم',
       status: 'ACTIVE',
+      subscription_package: 'MAX', // weekly rhythm; no package now means ELITE
       checkinSubmissions: [
         { id: 1, status: 'APPROVED', created_at: '2026-08-31T10:00:00Z' } // 16 days ago (9 days overdue), approved
       ]
@@ -90,9 +93,9 @@ test('Overdue Check-in & Ghosting Nudge Engine Suite', async (suite) => {
 
   await suite.test('6. filterOverdueClients ranks by most overdue first', () => {
     const clients = [
-      { id: 1, client_code: '1', status: 'ACTIVE', checkinSubmissions: [{ status: 'APPROVED', created_at: '2026-09-06T10:00:00Z' }] }, // 3 days overdue
-      { id: 2, client_code: '2', status: 'ACTIVE', checkinSubmissions: [{ status: 'APPROVED', created_at: '2026-08-31T10:00:00Z' }] }, // 9 days overdue
-      { id: 3, client_code: '3', status: 'ACTIVE', checkinSubmissions: [{ status: 'APPROVED', created_at: '2026-09-12T10:00:00Z' }] }, // 4 days ago -> not overdue
+      { id: 1, client_code: '1', status: 'ACTIVE', subscription_package: 'MAX', checkinSubmissions: [{ status: 'APPROVED', created_at: '2026-09-06T10:00:00Z' }] }, // 3 days overdue
+      { id: 2, client_code: '2', status: 'ACTIVE', subscription_package: 'MAX', checkinSubmissions: [{ status: 'APPROVED', created_at: '2026-08-31T10:00:00Z' }] }, // 9 days overdue
+      { id: 3, client_code: '3', status: 'ACTIVE', subscription_package: 'MAX', checkinSubmissions: [{ status: 'APPROVED', created_at: '2026-09-12T10:00:00Z' }] }, // 4 days ago -> not overdue
     ];
 
     const overdue = filterOverdueClients(clients, mockNow);
@@ -123,6 +126,7 @@ test('Overdue Check-in & Ghosting Nudge Engine Suite', async (suite) => {
     const client = {
       id: 108,
       status: 'ACTIVE',
+      subscription_package: 'MAX', // weekly rhythm; no package now means ELITE
       checkinSubmissions: [
         { id: 1, status: 'APPROVED', created_at: '2026-09-07T10:00:00Z' }, // 9 days ago
       ],

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Settings, Users, LogOut, ChevronDown } from 'lucide-react';
 import { getStoredCoachConfig } from '../../utils/themeAndCoachConfig';
 import { API_BASE } from '../../config/api';
+import { clearCsrfToken } from '../../utils/csrfToken';
 
 export default function CoachAccountDropdown() {
   const [isOpen, setIsOpen] = useState(false);
@@ -53,8 +54,12 @@ export default function CoachAccountDropdown() {
     } catch {
       // Offline: local session is still dropped below.
     } finally {
-      localStorage.removeItem('z_auth_token');
-      localStorage.removeItem('z_coach_user');
+      // Every key that can restore a session, including a client preview's.
+      [
+        'token', 'user', 'z_auth_token', 'z_coach_user',
+        'kz_client_token', 'kz_client_code', 'kz_client_phone', 'kz_client_name',
+      ].forEach((key) => localStorage.removeItem(key));
+      clearCsrfToken();
       setIsOpen(false);
       navigate('/login');
     }

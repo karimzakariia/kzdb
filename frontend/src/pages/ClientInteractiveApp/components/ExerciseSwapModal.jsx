@@ -5,6 +5,34 @@ import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator';
 import { getGymRushEquivalentSwap } from '../../../utils/biomechanicsFirewallEngine';
 import { getCachedGymRushCatalog } from '../../../utils/offlineWorkoutSync';
 
+/** The exercise after a swap: every name and media field belongs to the new movement. */
+function swappedExercise(oldEx, next) {
+  const code = String(next.code || oldEx.code || '').toUpperCase();
+  const names = getExerciseDisplayNames({ code, name_ar: next.nameAr, name_en: next.nameEn });
+  const images = next.images || [];
+  return {
+    ...oldEx,
+    id: next.code || oldEx.id,
+    code,
+    name: names.nameEn,
+    nameEn: names.nameEn,
+    nameAr: names.nameAr,
+    name_en: names.nameEn,
+    name_ar: names.nameAr,
+    muscle_group: next.muscle_group || '',
+    muscle_ar: next.muscle_ar || '',
+    equipment: next.equipment || '',
+    equipment_ar: next.equipment_ar || '',
+    cues_ar: next.cues_ar || '',
+    mistakes_ar: next.mistakes_ar || '',
+    video_url: next.video_url || '',
+    video_id: next.video_id || '',
+    image_stretch: next.image_stretch || images[0] || `/exercises/${code}/0.jpg`,
+    image_contraction: next.image_contraction || images[1] || `/exercises/${code}/1.jpg`,
+    safetyNote: next.safetyNote,
+  };
+}
+
 export default function ExerciseSwapModal({
   exerciseSwapTarget,
   onClose,
@@ -14,6 +42,10 @@ export default function ExerciseSwapModal({
   const [exerciseSwapFilter, setExerciseSwapFilter] = useState('ALL'); // ALL | GYM | HOME
   const [exerciseSwapsList, setExerciseSwapsList] = useState([]);
   const [loadingExerciseSwaps, setLoadingExerciseSwaps] = useState(false);
+  const [swapsUnavailable, setSwapsUnavailable] = useState(false);
+  const injuries = (Array.isArray(clientInjuries) ? clientInjuries : [clientInjuries])
+    .map(i => typeof i === 'string' ? i : (i?.name || i?.code || i?.area || '')).filter(Boolean);
+  const injuryQuery = injuries.join(',');
 
   useEffect(() => {
     if (!exerciseSwapTarget?.exercise) {
@@ -23,13 +55,15 @@ export default function ExerciseSwapModal({
     }
     const targetEx = exerciseSwapTarget.exercise;
     const exCode = targetEx.code || targetEx.id || targetEx.exercise_code || targetEx.name;
-    const rawInjuries = exerciseSwapTarget.injuries || targetEx.injuries || clientInjuries || [];
-    const injuryArray = Array.isArray(rawInjuries) ? rawInjuries : [rawInjuries];
-    const injuryQuery = injuryArray.map(i => typeof i === 'string' ? i : (i?.name || i?.code || '')).filter(Boolean).join(',');
 
     setLoadingExerciseSwaps(true);
+    setSwapsUnavailable(false);
+    setExerciseSwapsList([]);
     fetch(`${API_BASE}/api/v1/exercises/swaps/${encodeURIComponent(exCode)}?environment=${encodeURIComponent(exerciseSwapFilter)}&injury=${encodeURIComponent(injuryQuery)}`)
-      .then(res => res.json())
+      .then(res => {
+        if (res.ok === false) setSwapsUnavailable(true);
+        return res.json();
+      })
       .then(data => {
         if (data && Array.isArray(data.swaps) && data.swaps.length > 0) {
           setExerciseSwapsList(data.swaps);
@@ -40,7 +74,8 @@ export default function ExerciseSwapModal({
       .catch(err => {
         console.warn('Network offline or weak in gym, checking local cached gym rush catalog:', err);
         const cachedCatalog = getCachedGymRushCatalog();
-        if (cachedCatalog && Array.isArray(cachedCatalog)) {
+        // The cached list has no joint information: with a recorded injury it cannot be trusted.
+        if (cachedCatalog && Array.isArray(cachedCatalog) && !injuryQuery) {
           const upperCode = String(exCode).toUpperCase();
           const localSwaps = cachedCatalog.filter(item => {
             return item.original_code === upperCode || item.primary_muscle === targetEx.target_muscle;
@@ -55,13 +90,13 @@ export default function ExerciseSwapModal({
           }));
           setExerciseSwapsList(localSwaps);
         } else {
-          setExerciseSwapsList([]);
+          setSwapsUnavailable(true);
         }
       })
       .finally(() => {
         setLoadingExerciseSwaps(false);
       });
-  }, [exerciseSwapTarget, exerciseSwapFilter, clientInjuries]);
+  }, [exerciseSwapTarget, exerciseSwapFilter, injuryQuery]);
 
   if (!exerciseSwapTarget) return null;
 
@@ -150,7 +185,7 @@ export default function ExerciseSwapModal({
         {(() => {
           const targetEx = exerciseSwapTarget?.exercise;
           const exCode = targetEx?.code || targetEx?.id || targetEx?.exercise_code || targetEx?.name || '';
-          const rushResult = getGymRushEquivalentSwap(exCode);
+          const rushResult = getGymRushEquivalentSwap(exCode, null, injuries);
 
           if (!rushResult || !rushResult.found) return null;
           if (exerciseSwapFilter !== 'ALL' && exerciseSwapFilter !== 'RUSH' && exerciseSwapFilter !== 'GYM') return null;
@@ -184,15 +219,15 @@ export default function ExerciseSwapModal({
                   setWorkoutSession(prev => {
                     const updated = [...prev.exercises];
                     const oldEx = updated[exerciseSwapTarget.exIdx];
-                    updated[exerciseSwapTarget.exIdx] = {
-                      ...oldEx,
-                      id: rushResult.swap_id || oldEx.id,
-                      code: String(rushResult.swap_id || oldEx.code).toUpperCase(),
-                      name: rushResult.biomechanical_swap_ar,
-                      name_ar: rushResult.biomechanical_swap_ar,
-                      nameEn: rushResult.swap_id,
+                    // "Arabic name (English name)"
+                    const parts = String(rushResult.biomechanical_swap_ar).match(/^(.*?)\s*\(([^)]*[A-Za-z][^)]*)\)\s*$/);
+                    updated[exerciseSwapTarget.exIdx] = swappedExercise(oldEx, {
+                      code: rushResult.swap_id,
+                      nameAr: parts ? parts[1] : rushResult.biomechanical_swap_ar,
+                      nameEn: parts ? parts[2] : '',
+                      cues_ar: rushResult.coaching_cue_ar,
                       safetyNote: `بديل فوري لزحمة الجيم: ${rushResult.coaching_cue_ar}`
-                    };
+                    });
                     return { ...prev, exercises: updated };
                   });
                   onClose();
@@ -281,20 +316,13 @@ export default function ExerciseSwapModal({
                         setWorkoutSession(prev => {
                           const updated = [...prev.exercises];
                           const oldEx = updated[exerciseSwapTarget.exIdx];
-                          updated[exerciseSwapTarget.exIdx] = {
-                            ...oldEx,
-                            id: sw.exercise_code || sw.id || oldEx.id,
-                            code: sw.exercise_code || sw.id,
-                            name: sw.name_ar || sw.name,
-                            nameEn: sw.name_en || oldEx.nameEn,
-                            equipment: sw.equipment || oldEx.equipment,
-                            cues_ar: sw.cues_ar || oldEx.cues_ar,
-                            mistakes_ar: sw.mistakes_ar || oldEx.mistakes_ar,
-                            image_stretch: sw.image_stretch || (sw.images && sw.images[0]) || oldEx.image_stretch,
-                            image_contraction: sw.image_contraction || (sw.images && sw.images[1]) || oldEx.image_contraction,
-                            video_url: sw.video_url || oldEx.video_url,
+                          updated[exerciseSwapTarget.exIdx] = swappedExercise(oldEx, {
+                            ...sw,
+                            code: sw.exercise_code || sw.exercise_id || sw.id || sw.code,
+                            nameAr: sw.name_ar || sw.name,
+                            nameEn: sw.name_en,
                             safetyNote: isTwin ? 'تم الاستبدال بالبديل التوأم المباشر' : `تم التبديل الذكي اليوم: ${sw.rationale_ar || sw.rationale || 'تطابق زاوية الشد'}`
-                          };
+                          });
                           return { ...prev, exercises: updated };
                         });
                         onClose();
@@ -319,63 +347,14 @@ export default function ExerciseSwapModal({
               });
             }
 
-            const defaultSwaps = [
-              { name: 'سحب كابل فردي بمدى حركي كامل', rationale: 'تطابق زاوية الشد مع حرية حركة كاملة للمفصل' },
-              { name: 'دمبلز مسنود بديل حر عالي التركيز', rationale: 'عزل ممتاز مع الحفاظ على استقامة العمود الفقري' },
-              { name: 'جهاز عزل مخصص بمسار ثابت', rationale: 'أقصى درجات الأمان وثبات مسار الحركة' }
-            ];
-
-            return defaultSwaps.map((sw, sIdx) => (
-              <div 
-                key={sIdx}
-                style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '12px',
-                  padding: '12px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}
-              >
-                <div>
-                  <strong style={{ fontSize: '0.82rem', color: '#0F172A', display: 'block' }}>
-                    {sw.name}
-                  </strong>
-                  <span style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>
-                    {sw.rationale}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWorkoutSession(prev => {
-                      const updated = [...prev.exercises];
-                      updated[exerciseSwapTarget.exIdx] = {
-                        ...updated[exerciseSwapTarget.exIdx],
-                        name: sw.name,
-                        safetyNote: `تم التبديل الذكي اليوم: ${sw.rationale}`
-                      };
-                      return { ...prev, exercises: updated };
-                    });
-                    onClose();
-                  }}
-                  style={{
-                    background: '#0284C7',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '8px',
-                    padding: '6px 12px',
-                    fontSize: '0.74rem',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  اعتماد البديل
-                </button>
+            // Nothing the engine can vouch for: say so, never offer an unchecked movement.
+            return (
+              <div role="status" style={{ padding: '20px 12px', textAlign: 'center', color: '#475569', fontSize: '0.78rem', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', lineHeight: 1.7 }}>
+                {swapsUnavailable
+                  ? 'تعذر تحميل البدائل الآن. تأكد من الاتصال وحاول مرة أخرى.'
+                  : 'لا يوجد بديل آمن ومناسب لهذا التمرين حالياً. انتظر الجهاز أو اطلب بديلاً من الكوتش.'}
               </div>
-            ));
+            );
           })()}
         </div>
       </div>

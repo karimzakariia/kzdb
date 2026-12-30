@@ -28,7 +28,9 @@ import {
   WorkoutPlan,
   Notification,
   DeviceToken,
+  MealLog,
 } from "../models/index.js";
+import sequelize from "../config/database.js";
 import { PROGRESS_PHOTOS_DIR } from "../utils/photoStorage.js";
 import { recordAuditEvent, cleanOldAuditLogs, AUDIT_LOG_RETENTION_DAYS } from "./auditLog.service.js";
 import { cleanOldBackupsFromDisk } from "./backup.service.js";
@@ -160,27 +162,47 @@ export async function purgeExpiredDeletedAccounts(retentionDays = 90) {
     const elapsedDays = (now - deletionDate.getTime()) / (1000 * 60 * 60 * 24);
 
     if (elapsedDays >= retentionDays) {
-      // Count financial ledger orders before wiping PII (Orders are kept).
-      const orders = await Order.findAll({ where: { client_id: user.id } });
-      totalFinancialOrdersRetained += orders.length;
-
       const clientCode = user.client_code;
 
-      // Erase related personal/health rows. Children first: check-ins
-      // reference programs (adapted_program_id) and logs reference programs.
-      totalRelatedRecordsDeleted += await WorkoutLog.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await CheckinSubmission.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await Program.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await IntakeSubmission.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await NutritionPlan.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await WorkoutPlan.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await ProgressPhoto.destroy({ where: { user_id: user.id } });
-      // P2-C7: the inbox and its device tokens die with the account. Pre-C7
-      // the JSON notification file survived purges entirely.
-      totalRelatedRecordsDeleted += await Notification.destroy({ where: { user_id: user.id } });
-      totalRelatedRecordsDeleted += await DeviceToken.destroy({ where: { user_id: user.id } });
+      // All database work for one account commits together: a failure leaves it exactly as it was,
+      // and the next daily run tries it again.
+      let erased;
+      try {
+        erased = await sequelize.transaction(async (transaction) => {
+          // Count financial ledger orders before wiping PII (Orders are kept).
+          const orders = await Order.findAll({ where: { client_id: user.id }, transaction });
+          // Erase related personal/health rows. Children first: check-ins
+          // reference programs (adapted_program_id) and logs reference programs.
+          // P2-C7: the inbox and its device tokens die with the account.
+          let records = 0;
+          for (const model of [WorkoutLog, MealLog, CheckinSubmission, Program, IntakeSubmission, NutritionPlan, WorkoutPlan, ProgressPhoto, Notification, DeviceToken]) {
+            records += await model.destroy({ where: { user_id: user.id }, transaction });
+          }
 
-      // Erase the photo files themselves, not just their rows.
+          const nowIso = new Date().toISOString();
+          const existingNotes = user.notes ? `${user.notes}\n` : "";
+
+          await user.update({
+            full_name: "مشترك مؤرشف",
+            phone_number: `deleted_${user.id}_${now}`,
+            email: null,
+            password: null,
+            avatar: null,
+            subscription_status: "PERMANENTLY_PURGED",
+            token_version: (user.token_version || 1) + 1,
+            notes: `${existingNotes}[PERMANENTLY_PURGED:${nowIso}:FINANCIAL_ARCHIVE_RETAINED:orders=${orders.length}]`
+          }, { transaction });
+
+          return { orders: orders.length, records };
+        });
+      } catch (err) {
+        console.error(`[PURGE] account id ${user.id} left untouched: ${err?.name || "Error"}`);
+        continue;
+      }
+      totalFinancialOrdersRetained += erased.orders;
+      totalRelatedRecordsDeleted += erased.records;
+
+      // Erase the photo files themselves, only once the rows are really gone.
       if (clientCode) {
         try {
           const clientPhotosDir = path.join(PROGRESS_PHOTOS_DIR, String(clientCode));
@@ -191,20 +213,6 @@ export async function purgeExpiredDeletedAccounts(retentionDays = 90) {
           // No photo folder for this client: nothing to erase.
         }
       }
-
-      const nowIso = new Date().toISOString();
-      const existingNotes = user.notes ? `${user.notes}\n` : "";
-
-      await user.update({
-        full_name: "مشترك مؤرشف",
-        phone_number: `deleted_${user.id}_${now}`,
-        email: null,
-        password: null,
-        avatar: null,
-        subscription_status: "PERMANENTLY_PURGED",
-        token_version: (user.token_version || 1) + 1,
-        notes: `${existingNotes}[PERMANENTLY_PURGED:${nowIso}:FINANCIAL_ARCHIVE_RETAINED:orders=${orders.length}]`
-      });
 
       purgedCount += 1;
     }

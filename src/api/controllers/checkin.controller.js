@@ -32,7 +32,18 @@ import {
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { notifyCheckinReviewed } from "../services/notification.service.js";
 import { normalizeClientCode } from "../utils/normalizeClientCode.js";
+import { resolvePackage } from "../services/appSettings.service.js";
+import { resolveEffectiveSubscription } from "../../execution-engines/subscription-state-engine.js";
 import { resolveActualAverageDailySteps, resolveCardioStepsReview } from "../services/cardioStepsReview.js";
+
+/** The package cadence, or null when the stored code names no tier (the classifier then flags nothing). */
+function followUpCadenceDays(user) {
+  const code = user?.subscription_package || null;
+  return packageCadenceDays(code) === null ? null : resolvePackage(code).checkin_interval_days;
+}
+
+const isSubscriptionRunning = (user) =>
+  ["ACTIVE", "EXPIRING_SOON"].includes(resolveEffectiveSubscription(user).status);
 export { getActiveClinicalLockout };
 
 // B26-A (P3): a yes/no answer that was never given is null, never
@@ -652,7 +663,13 @@ export async function submitCheckin(req, res) {
       nutrition_adherence_percent: parsedAdherence,
       workouts_completed: Number(workouts_completed),
       workouts_scheduled: effectiveWorkoutsScheduled,
-      biofeedback: evalInput.biofeedback,
+      // The client's own message is kept beside their readings (no new column), for the coach review.
+      biofeedback: {
+        ...evalInput.biofeedback,
+        ...(String(client_notes || req.body.notes || "").trim()
+          ? { client_notes: String(client_notes || req.body.notes).trim().slice(0, 2000) }
+          : {}),
+      },
       pain_reports: evalInput.pain_reports,
       analysis_status: analysisOutput.analysis_status,
       analysis_output: analysisOutput,
@@ -1530,12 +1547,8 @@ export async function approveCheckin(req, res) {
         {
           status: checkin.status,
           created_at: checkin.createdAt || null,
-          package_cadence_days: packageCadenceDays(
-            approvalUser?.package_tier || approvalUser?.subscription_package || null,
-          ),
-          client_active: approvalUser
-            ? ["ACTIVE", "EXPIRING_SOON", "ACTIVE_VIP"].includes(approvalUser.subscription_status)
-            : null,
+          package_cadence_days: followUpCadenceDays(approvalUser),
+          client_active: approvalUser ? isSubscriptionRunning(approvalUser) : null,
           program_superseded: Boolean(
             checkin.adapted_program_id && latestProgram && checkin.adapted_program_id !== latestProgram.id,
           ),
@@ -2182,8 +2195,8 @@ export async function getCoachDigest(req, res) {
         adapted_program_id: row.adapted_program_id,
         analysis_output: row.analysis_output || {},
         created_at: row.createdAt || null,
-        package_cadence_days: packageCadenceDays(user?.package_tier || user?.subscription_package || null),
-        client_active: user ? ["ACTIVE", "EXPIRING_SOON", "ACTIVE_VIP"].includes(user.subscription_status) : null,
+        package_cadence_days: followUpCadenceDays(user),
+        client_active: user ? isSubscriptionRunning(user) : null,
         program_superseded: Boolean(
           row.adapted_program_id && activeProgramId && row.adapted_program_id !== activeProgramId,
         ),
@@ -2284,6 +2297,62 @@ export async function bulkApproveCheckins(req, res) {
 /**
  * Log a Workout Session (Supports 1-Tap Quick Complete or Set-by-Set Logging)
  */
+/** JSON text with sorted keys: the database does not keep the key order. */
+function stableJson(value) {
+  return JSON.stringify(value, (_key, v) => (v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+    : v));
+}
+
+/**
+ * GET /api/v1/checkin/schedule - when the caller's check-in window opens and
+ * closes. A client reads only their own; staff pass ?client_id=. Not behind
+ * the subscription guard: an expired client must be told why it is closed.
+ */
+export async function getCheckinSchedule(req, res) {
+  try {
+    const requester = req.user?.role ? req.user : await User.findByPk(req.user?.id);
+    if (!requester) return res.status(401).json({ success: false, error: "يجب تسجيل الدخول أولاً" });
+    const isStaff = requester.role === "COACH" || requester.role === "ADMIN";
+    const asked = req.query?.client_id ? normalizeClientCode(String(req.query.client_id)) : "";
+
+    let target = null;
+    if (isStaff) {
+      if (!asked) return res.status(400).json({ success: false, error: "client_id is required" });
+      target = await User.findOne({ where: { client_code: asked } });
+      if (!target && /^\d+$/.test(asked)) target = await User.findByPk(Number(asked));
+      if (!target) return res.status(404).json({ success: false, error: "المستخدم غير موجود" });
+    } else {
+      target = await User.findByPk(req.user.id);
+      const own = target && [String(target.id), normalizeClientCode(String(target.client_code || "")), String(target.phone_number || "")];
+      if (!target || (asked && !own.includes(asked))) {
+        return res.status(403).json({ success: false, error: "غير مصرح لك بعرض موعد متابعة متدرب آخر" });
+      }
+    }
+
+    const { status } = resolveEffectiveSubscription(target);
+    if (status === "EXPIRED" || status === "FROZEN") {
+      return res.status(200).json({
+        success: true,
+        schedule: {
+          allowed: false,
+          code: `SUBSCRIPTION_${status}`,
+          message_ar: status === "FROZEN"
+            ? "اشتراكك مجمّد مؤقتاً، والمتابعة متوقفة حتى يعاد تفعيله."
+            : "انتهى اشتراكك، والمتابعة متوقفة حتى تجدده.",
+        },
+      });
+    }
+
+    const result = await evaluateClientCheckinSchedule(target.client_code || target.id);
+    const { user: _user, program: _program, error_ar, ...schedule } = result;
+    return res.status(200).json({ success: true, schedule: { ...schedule, message_ar: schedule.message_ar || error_ar } });
+  } catch (error) {
+    console.error("Error reading check-in schedule:", error);
+    return res.status(500).json({ success: false, error: CHECKIN_GENERIC_ERROR_AR });
+  }
+}
+
 export async function logWorkout(req, res) {
   try {
     const {
@@ -2343,6 +2412,35 @@ export async function logWorkout(req, res) {
       .filter(Boolean);
     if (!is_quick_completed && cleanExercises.length === 0) {
       return res.status(400).json({ success: false, error: "سجّل وزن وعدات تمرين واحد على الأقل" });
+    }
+
+    // The client app's offline queue sends an action_id. When the first attempt
+    // was saved but its answer was lost, the replay must not store it twice.
+    // There is no action_id column, so a replay is recognised by its content.
+    if (req.body.action_id) {
+      const sameDay = await WorkoutLog.findAll({
+        where: {
+          user_id: userObj.id,
+          program_id: program_id ?? null,
+          week_number,
+          day_number,
+          is_quick_completed: Boolean(is_quick_completed),
+        },
+      });
+      const wanted = stableJson(cleanExercises);
+      const existing = sameDay.find((row) => {
+        const stored = typeof row.logged_exercises === "string" ? JSON.parse(row.logged_exercises) : row.logged_exercises;
+        return stableJson(stored) === wanted;
+      });
+      if (existing) {
+        return res.status(200).json({
+          success: true,
+          duplicate: true,
+          message: "Workout already logged",
+          log: existing,
+          progression: await loadProgressionState(userObj.id),
+        });
+      }
     }
 
     const log = await WorkoutLog.create({

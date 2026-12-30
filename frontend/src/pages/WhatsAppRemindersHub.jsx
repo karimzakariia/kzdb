@@ -1,5 +1,6 @@
 import { API_BASE } from '../config/api';
 import { buildClientLinks } from '../utils/clientLinks';
+import { EXPIRING_SOON_DAYS } from '../utils/subscriptionStateEngine';
 import { getClientTier, ClientCodeBadge, ClientPackageBadge } from '../utils/tierBadgeHelper';
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { 
@@ -16,52 +17,48 @@ import {
   TEMPLATE_GROUPS, 
   MESSAGE_TEMPLATES, 
   compileReminderMessage, 
+  selectTemplateText,
   generateWhatsAppUrl 
 } from '../utils/whatsappRemindersEngine';
 import { arabicSearchMatch } from '../utils/searchUtils';
-import { CLINICAL_MASTER_BLUEPRINTS } from '../data/stressTestClientsBlueprints';
 
-// استخراج وإثراء بيانات الخطة الحيوية للمشترك
+// Only what the published plan says (the server's plan_summary). A figure the plan does not carry
+// is null and is left out of the screen and of every message.
 function getEnrichedPlanSummary(client) {
-  if (!client) {
-    return {
-      trainingSplit: 'علوي / سفلي متوازن',
-      trainingDays: 4,
-      nutritionCalories: 2150,
-      nutritionProtein: 150,
-      nutritionCarbs: 220,
-      nutritionFat: 60,
-      cardioSessions: 3,
-      cardioSteps: '8,000 خطوة يومياً',
-      cleanGoal: 'تحسين اللياقة والصحة'
-    };
-  }
-
-  const codeKey = String(client.client_code || client.id || '').replace(/^#+/, '').trim();
-  const bp = CLINICAL_MASTER_BLUEPRINTS[codeKey];
-  const existing = client.plan_summary || {};
-
-  const trainingSplit = existing.trainingSplit || bp?.training?.split_name || (client.training_env_label ? `جدول مخصص (${client.training_env_label})` : 'علوي / سفلي متوازن');
-  const trainingDays = existing.trainingDays || client.training_days || (bp?.training?.sessions?.length) || 4;
-  const nutritionCalories = existing.nutritionCalories || bp?.nutrition?.targets?.calories || 2150;
-  const nutritionProtein = existing.nutritionProtein || bp?.nutrition?.targets?.protein || 150;
-  const nutritionCarbs = existing.nutritionCarbs || bp?.nutrition?.targets?.carbs || 220;
-  const nutritionFat = existing.nutritionFat || bp?.nutrition?.targets?.fats || 60;
-  const cardioSessions = existing.cardioSessions !== undefined ? existing.cardioSessions : (bp ? 3 : 3);
-  const cardioSteps = existing.cardioSteps || client.neat_label || '8,000 خطوة يومياً';
-  const cleanGoal = existing.cleanGoal || client.goal_label || client.primary_goal || 'تحسين اللياقة البدنية';
-
+  const plan = client?.plan_summary || {};
   return {
-    trainingSplit,
-    trainingDays,
-    nutritionCalories,
-    nutritionProtein,
-    nutritionCarbs,
-    nutritionFat,
-    cardioSessions,
-    cardioSteps,
-    cleanGoal
+    hasPlan: Boolean(plan.cardioHasPlan),
+    trainingSplit: plan.trainingSplit || null,
+    trainingDays: plan.trainingDays || null,
+    nutritionCalories: plan.nutritionCalories || null,
+    nutritionProtein: plan.nutritionProtein || null,
+    nutritionCarbs: plan.nutritionCarbs || null,
+    nutritionFat: plan.nutritionFat || null,
+    cardioSessions: plan.cardioSessions > 0 ? plan.cardioSessions : null,
+    cardioSteps: plan.cardioStepsTarget ? `${Number(plan.cardioStepsTarget).toLocaleString('en-US')} خطوة يومياً` : null,
+    cleanGoal: plan.cleanGoal || null
   };
+}
+
+function buildReminderText(client, templateKey, origin) {
+  const plan = client.planSummary || getEnrichedPlanSummary(client);
+  const withUnit = (value, unit) => (value ? `${value}${unit}` : null);
+  const data = {
+    client_name: client.full_name || client.name || 'عزيزي المشترك',
+    package_name: client.pkgLabel === 'MAX' ? 'باقة MAX' : 'باقة إليت (ELITE)',
+    days_left: client.daysLeft > 0 ? client.daysLeft : null,
+    training_split: plan.trainingSplit,
+    training_days: withUnit(plan.trainingDays, ' أيام'),
+    calories: withUnit(plan.nutritionCalories, ' سعرة'),
+    protein: withUnit(plan.nutritionProtein, 'g'),
+    carbs: withUnit(plan.nutritionCarbs, 'g'),
+    fats: withUnit(plan.nutritionFat, 'g'),
+    cardio_sessions: withUnit(plan.cardioSessions, ' جلسات/أسبوع'),
+    daily_steps: plan.cardioSteps,
+    goal: plan.cleanGoal,
+    ...buildClientLinks(client.client_code, origin)
+  };
+  return compileReminderMessage(selectTemplateText(MESSAGE_TEMPLATES[templateKey], data), data);
 }
 
 export default function WhatsAppRemindersHub() {
@@ -141,7 +138,8 @@ export default function WhatsAppRemindersHub() {
         const isMax = getClientTier(client) === 'MAX';
         const checkinInterval = isMax ? 7 : 14;
         let defaultCat = REMINDER_CATEGORIES.CHECKIN_DUE;
-        let daysLeft = client.days_remaining !== undefined ? client.days_remaining : (client.daysRemaining || 30);
+        // Null when the account has no end date: nothing to remind about.
+        const daysLeft = client.days_remaining ?? client.daysRemaining ?? null;
         let lastCheckinDays = -1;
         let triggerStatus = 'ON_TRACK';
 
@@ -154,10 +152,10 @@ export default function WhatsAppRemindersHub() {
         if (client.status === 'FROZEN' || client.subscription_status === 'FROZEN') {
           defaultCat = REMINDER_CATEGORIES.MOTIVATION;
           triggerStatus = 'FROZEN';
-        } else if (client.status === 'EXPIRING_SOON' || (daysLeft > 0 && daysLeft <= 3)) {
+        } else if (client.status === 'EXPIRING_SOON' || (client.status !== 'EXPIRED' && daysLeft !== null && daysLeft <= EXPIRING_SOON_DAYS)) {
           defaultCat = REMINDER_CATEGORIES.RENEWAL_UPCOMING;
           triggerStatus = 'EXPIRING_SOON';
-        } else if (client.status === 'EXPIRED' || daysLeft <= 0) {
+        } else if (client.status === 'EXPIRED' || (daysLeft !== null && daysLeft < 0)) {
           defaultCat = REMINDER_CATEGORIES.RENEWAL_UPCOMING;
           triggerStatus = 'EXPIRED';
         } else if (lastCheckinDays > checkinInterval) {
@@ -285,26 +283,7 @@ export default function WhatsAppRemindersHub() {
   // تحديث نص الرسالة التلقائي عند تغيير المشترك أو القالب
   useEffect(() => {
     if (activeClient) {
-      const origin = getAppOrigin();
-      const tpl = MESSAGE_TEMPLATES[activeTemplateKey]?.template || '';
-      const plan = activeClient.planSummary || getEnrichedPlanSummary(activeClient);
-      
-      const compiled = compileReminderMessage(tpl, {
-        client_name: activeClient.full_name || activeClient.name || 'عزيزي المشترك',
-        package_name: activeClient.pkgLabel === 'MAX' ? 'باقة MAX' : 'باقة إليت (ELITE)',
-        days_left: activeClient.daysLeft || 3,
-        training_split: plan.trainingSplit,
-        training_days: `${plan.trainingDays} أيام`,
-        calories: `${plan.nutritionCalories} سعرة`,
-        protein: `${plan.nutritionProtein}g`,
-        carbs: `${plan.nutritionCarbs}g`,
-        fats: `${plan.nutritionFat}g`,
-        cardio_sessions: `${plan.cardioSessions} جلسات/أسبوع`,
-        daily_steps: plan.cardioSteps,
-        goal: plan.cleanGoal,
-        ...buildClientLinks(activeClient.client_code, origin)
-      });
-      setCustomMessage(compiled);
+      setCustomMessage(buildReminderText(activeClient, activeTemplateKey, getAppOrigin()));
     }
   }, [activeClient, activeTemplateKey, getAppOrigin]);
 
@@ -322,25 +301,7 @@ export default function WhatsAppRemindersHub() {
 
   const handleResetToTemplate = () => {
     if (activeClient) {
-      const origin = getAppOrigin();
-      const tpl = MESSAGE_TEMPLATES[activeTemplateKey]?.template || '';
-      const plan = activeClient.planSummary || getEnrichedPlanSummary(activeClient);
-      const compiled = compileReminderMessage(tpl, {
-        client_name: activeClient.full_name || activeClient.name || 'عزيزي المشترك',
-        package_name: activeClient.pkgLabel === 'MAX' ? 'باقة MAX' : 'باقة إليت (ELITE)',
-        days_left: activeClient.daysLeft || 3,
-        training_split: plan.trainingSplit,
-        training_days: `${plan.trainingDays} أيام`,
-        calories: `${plan.nutritionCalories} سعرة`,
-        protein: `${plan.nutritionProtein}g`,
-        carbs: `${plan.nutritionCarbs}g`,
-        fats: `${plan.nutritionFat}g`,
-        cardio_sessions: `${plan.cardioSessions} جلسات/أسبوع`,
-        daily_steps: plan.cardioSteps,
-        goal: plan.cleanGoal,
-        ...buildClientLinks(activeClient.client_code, origin)
-      });
-      setCustomMessage(compiled);
+      setCustomMessage(buildReminderText(activeClient, activeTemplateKey, getAppOrigin()));
       showToast('تمت إعادة ضبط الرسالة إلى النص القياسي للقالب');
     }
   };
@@ -678,13 +639,13 @@ export default function WhatsAppRemindersHub() {
                           {/* Training, Nutrition & Cardio Badges */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
                             <span style={{ fontSize: '10px', color: '#475569', background: '#F8FAFC', border: '1px solid #E2E8F0', padding: '1px 6px', borderRadius: '9999px' }}>
-                              {plan.trainingSplit} ({plan.trainingDays}d)
+                              {plan.trainingDays ? `${plan.trainingSplit || 'جدول مخصص'} (${plan.trainingDays}d)` : 'لا توجد خطة منشورة'}
                             </span>
                             <span style={{ fontSize: '10px', color: '#0284C7', background: '#F0F9FF', border: '1px solid #BAE6FD', padding: '1px 6px', borderRadius: '9999px' }}>
-                              {plan.nutritionCalories} سعرة ({plan.nutritionProtein}g بروتين)
+                              {plan.nutritionCalories ? `${plan.nutritionCalories} سعرة${plan.nutritionProtein ? ` (${plan.nutritionProtein}g بروتين)` : ''}` : 'السعرات غير متوفرة'}
                             </span>
                             <span style={{ fontSize: '10px', color: '#D97706', background: '#FFFBEB', border: '1px solid #FDE68A', padding: '1px 6px', borderRadius: '9999px' }}>
-                              {plan.cardioSessions} جلسات كارديو
+                              {plan.cardioSessions ? `${plan.cardioSessions} جلسات كارديو` : 'لا توجد جلسات كارديو'}
                             </span>
                           </div>
                         </div>
@@ -849,11 +810,11 @@ export default function WhatsAppRemindersHub() {
                       <Dumbbell size={11} color="#673DE6" />
                       <span>التدريب</span>
                     </div>
-                    <strong style={{ fontSize: '11px', color: '#0F172A', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={activePlan.trainingSplit}>
-                      {activePlan.trainingSplit}
+                    <strong style={{ fontSize: '11px', color: '#0F172A', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={activePlan.trainingSplit || ''}>
+                      {activePlan.trainingSplit || (activePlan.trainingDays ? 'جدول مخصص' : 'لا توجد خطة منشورة')}
                     </strong>
                     <span style={{ fontSize: '10px', color: '#64748B' }}>
-                      {activePlan.trainingDays} أيام / أسبوع
+                      {activePlan.trainingDays ? `${activePlan.trainingDays} أيام / أسبوع` : ''}
                     </span>
                   </div>
 
@@ -864,10 +825,14 @@ export default function WhatsAppRemindersHub() {
                       <span>التغذية</span>
                     </div>
                     <strong style={{ fontSize: '11px', color: '#0F172A', display: 'block' }}>
-                      {activePlan.nutritionCalories} سعرة
+                      {activePlan.nutritionCalories ? `${activePlan.nutritionCalories} سعرة` : 'غير متوفرة'}
                     </strong>
                     <span style={{ fontSize: '10px', color: '#0284C7', fontWeight: 700 }}>
-                      {activePlan.nutritionProtein}g بروتين ({activePlan.nutritionCarbs}g C / {activePlan.nutritionFat}g F)
+                      {[
+                        activePlan.nutritionProtein && `${activePlan.nutritionProtein}g بروتين`,
+                        activePlan.nutritionCarbs && `${activePlan.nutritionCarbs}g C`,
+                        activePlan.nutritionFat && `${activePlan.nutritionFat}g F`
+                      ].filter(Boolean).join(' / ')}
                     </span>
                   </div>
 
@@ -878,7 +843,7 @@ export default function WhatsAppRemindersHub() {
                       <span>الكارديو والنشاط</span>
                     </div>
                     <strong style={{ fontSize: '11px', color: '#0F172A', display: 'block' }}>
-                      {activePlan.cardioSessions} جلسات / أسبوع
+                      {activePlan.cardioSessions ? `${activePlan.cardioSessions} جلسات / أسبوع` : 'لا توجد جلسات'}
                     </strong>
                     <span style={{ fontSize: '10px', color: '#64748B' }}>
                       {activePlan.cardioSteps}
@@ -1086,11 +1051,12 @@ export default function WhatsAppRemindersHub() {
               <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                 {[
                   { label: 'الاسم', val: activeClient?.full_name || 'عزيزي المشترك' },
-                  { label: `السعرات (${activePlan.nutritionCalories})`, val: `${activePlan.nutritionCalories} سعرة` },
-                  { label: `البروتين (${activePlan.nutritionProtein}g)`, val: `${activePlan.nutritionProtein}g بروتين` },
-                  { label: `التقسيم (${activePlan.trainingSplit})`, val: activePlan.trainingSplit },
-                  { label: `أيام التمرين (${activePlan.trainingDays}d)`, val: `${activePlan.trainingDays} أيام` },
-                  { label: `الكارديو (${activePlan.cardioSessions} جلسات)`, val: `${activePlan.cardioSessions} جلسات أسبوعياً` },
+                  // A variable chip exists only for a figure the published plan carries.
+                  ...(activePlan.nutritionCalories ? [{ label: `السعرات (${activePlan.nutritionCalories})`, val: `${activePlan.nutritionCalories} سعرة` }] : []),
+                  ...(activePlan.nutritionProtein ? [{ label: `البروتين (${activePlan.nutritionProtein}g)`, val: `${activePlan.nutritionProtein}g بروتين` }] : []),
+                  ...(activePlan.trainingSplit ? [{ label: `التقسيم (${activePlan.trainingSplit})`, val: activePlan.trainingSplit }] : []),
+                  ...(activePlan.trainingDays ? [{ label: `أيام التمرين (${activePlan.trainingDays}d)`, val: `${activePlan.trainingDays} أيام` }] : []),
+                  ...(activePlan.cardioSessions ? [{ label: `الكارديو (${activePlan.cardioSessions} جلسات)`, val: `${activePlan.cardioSessions} جلسات أسبوعياً` }] : []),
                   { label: 'رابط الشيك إن', val: buildClientLinks(activeClient?.client_code, getAppOrigin()).checkin_url },
                   { label: 'رابط التطبيق', val: buildClientLinks(activeClient?.client_code, getAppOrigin()).app_url },
                   { label: 'رابط التجديد', val: buildClientLinks(activeClient?.client_code, getAppOrigin()).renewal_url }

@@ -56,6 +56,8 @@ export const MESSAGE_TEMPLATES = {
     title: 'إشعار انطلاق جدول التمارين وتوزيع الأيام',
     category_label: 'بدء التدريب',
     category: REMINDER_CATEGORIES.TRAINING_LAUNCH,
+    requires: ['training_split', 'training_days'],
+    fallback: 'أهلاً يا {client_name}، تابع جدول تمارينك من التطبيق: {app_url}. ولو الخطة لسه ماظهرتش عندك فهي قيد التجهيز وهنبلغك أول ما تتعتمد.',
     template: 'أهلاً يا {client_name}، تم إعداد وتفعيل جدول تمارينك الرياضية بنظام {training_split} بمعدل {training_days} أسبوعياً على التطبيق. يرجى التركيز في الأسبوع الأول على ضبط مسار الحركة والتكنيك، مع ترك احتياطي تكرارات RIR 2-3 لتفادي الإجهاد المفاجئ. يمكنك معاينة التمارين وبدائل الأجهزة عبر الرابط: {app_url}'
   },
   [REMINDER_CATEGORIES.TRAINING_DELOAD]: {
@@ -74,6 +76,8 @@ export const MESSAGE_TEMPLATES = {
     title: 'إشعار تحديث أهداف السعرات والماكروز',
     category_label: 'تحديث ماكروز',
     category: REMINDER_CATEGORIES.NUTRITION_MACROS_UPDATE,
+    requires: ['calories', 'protein', 'carbs', 'fats'],
+    fallback: 'أهلاً يا {client_name}، تابع أهدافك الغذائية من التطبيق: {app_url}. ولو الخطة لسه ماظهرتش عندك فهي قيد التجهيز وهنبلغك أول ما تتعتمد.',
     template: 'أهلاً يا {client_name}، بناءً على آخر قراءة لميزانك ومعدلات نزولك، تم تعديل خطتك الغذائية لتصبح: {calories} سعرة حرارية يومياً، موزعة على {protein} جرام بروتين، و{carbs} جرام كاربوهيدرات، و{fats} جرام دهون صحية. يرجى الالتزام بالكميات الموزونة بدقة عبر وجباتك في التطبيق: {app_url}'
   },
   [REMINDER_CATEGORIES.NUTRITION_PLATEAU_BREAK]: {
@@ -82,6 +86,8 @@ export const MESSAGE_TEMPLATES = {
     title: 'بروتوكول كسر ثبات الوزن وإعادة التحميل (Refeed)',
     category_label: 'كسر ثبات الوزن',
     category: REMINDER_CATEGORIES.NUTRITION_PLATEAU_BREAK,
+    requires: ['protein'],
+    fallback: 'أهلاً يا {client_name}، راجعنا ثبات الوزن الأخير وهنظبط خطتك الغذائية، وأي تعديل معتمد هتلاقيه على التطبيق: {app_url}',
     template: 'أهلاً يا {client_name}، بعد مراجعة ثبات الوزن الأخير، سنطبق بروتوكول إعادة التحميل (Refeed) برفع حصة الكاربوهيدرات النقية لمدة 48 ساعة بهدف رفع معدلات هرمون اللبتين وتحفيز الحرق الفسيولوجي، مع الحفاظ على حصة البروتين عند {protein} جرام وضبط الماء عند 3.5 لتر يومياً. التفاصيل الكاملة متاحة بحسابك: {app_url}'
   },
 
@@ -92,6 +98,8 @@ export const MESSAGE_TEMPLATES = {
     title: 'توجيهات الكارديو والنشاط اليومي (NEAT)',
     category_label: 'بروتوكول كارديو',
     category: REMINDER_CATEGORIES.CARDIO_PROTOCOL,
+    requires: ['cardio_sessions', 'daily_steps'],
+    fallback: 'تحياتي يا {client_name}، حافظ على حركتك اليومية، وتفاصيل الكارديو المعتمدة لك تلاقيها على التطبيق: {app_url}',
     template: 'تحياتي يا {client_name}، مستهدفك الأسبوعي للكارديو هو {cardio_sessions}، بالإضافة لمعدل نشاط حركي يومي مستهدف قدره {daily_steps}. يفضل أداء الكارديو بشدة منخفضة وثابتة (LISS) كالمشي السريع لدعم حرق الدهون دون التأثير على استشفاء أليافك العضلية. تفاصيل الجلسات في التطبيق: {app_url}'
   },
   [REMINDER_CATEGORIES.CARDIO_INTERFERENCE_GUARD]: {
@@ -110,6 +118,8 @@ export const MESSAGE_TEMPLATES = {
     title: 'تذكير اقتراب انتهاء الاشتراك والتجديد',
     category_label: 'تجديد قريب',
     category: REMINDER_CATEGORIES.RENEWAL_UPCOMING,
+    requires: ['days_left'],
+    fallback: 'تحياتي يا {client_name}، حابب أتأكد من رغبتك في تجديد اشتراكك لضمان استمرار متابعتك دون توقف. رابط التجديد: {renewal_url}',
     template: 'تحياتي يا {client_name}، أحييك على الجهد والالتزام الممتاز خلال الفترة الماضية. اشتراكك الحالي في {package_name} يتبقى عليه {days_left} أيام. أحببت إبلاغك مسبقاً لتأكيد رغبتك في التجديد سواء على نفس الباقة أو الترقية، لضمان استمرار متابعتك وتحديث خطتك دون توقف. رابط التجديد: {renewal_url}'
   },
 
@@ -123,6 +133,16 @@ export const MESSAGE_TEMPLATES = {
     template: 'مساء الخير يا {client_name}، أردت الاطمئنان على سير تمرينك والتزامك بوجبات اليوم. الاستمرارية والانضباط في التفاصيل اليومية هما الفارق الحقيقي في النتائج. مستمرون معاً نحو نسختك الأقوى.'
   }
 };
+
+/**
+ * The template's text for this client: its fallback when a figure it quotes is not known, so a
+ * message never carries an invented or an empty number.
+ */
+export function selectTemplateText(entry, data = {}) {
+  if (!entry) return '';
+  const missing = (entry.requires || []).some((key) => data[key] === undefined || data[key] === null || data[key] === '');
+  return missing ? entry.fallback : entry.template;
+}
 
 export function compileReminderMessage(template = '', data = {}) {
   let result = String(template || '');

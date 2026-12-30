@@ -11,11 +11,12 @@
 import { CheckinSubmission, Program, User } from "../models/index.js";
 import { isValidLateWindowOverride } from "./checkinLateWindow.js";
 import { normalizeClientCode } from "../utils/normalizeClientCode.js";
+import { resolvePackage } from "./appSettings.service.js";
 
 export const CADENCE_DAYS = Object.freeze({
   MAX: 7,
   ELITE: 14,
-  DEFAULT: 7,
+  DEFAULT: 14,
 });
 
 export const SUBMISSION_WINDOW_HOURS = 72; // 72 hours window from start of due date
@@ -36,9 +37,8 @@ export function resolveClientCadenceDays(user = {}, program = {}) {
     ""
   ).toUpperCase();
 
-  if (userTier.includes("ELITE")) return CADENCE_DAYS.ELITE;
-  if (userTier.includes("MAX")) return CADENCE_DAYS.MAX;
-  return CADENCE_DAYS.DEFAULT;
+  // The cadence of the client's package (editable by the coach); unknown or empty is ELITE.
+  return userTier ? resolvePackage(userTier).checkin_interval_days : CADENCE_DAYS.DEFAULT;
 }
 
 /**

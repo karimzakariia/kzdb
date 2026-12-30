@@ -153,7 +153,6 @@ export default function FreeGuidesModal({ isOpen, onClose, freeGuideTab, setFree
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {SODIUM_AND_WATER_GUIDE.key_points_ar.map((point, pIdx) => (
                   <div key={pIdx} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#0284C7', marginTop: '6px', flexShrink: 0 }} />
                     <span style={{ fontSize: '0.74rem', color: '#334155', lineHeight: 1.5 }}>
                       {point}
                     </span>

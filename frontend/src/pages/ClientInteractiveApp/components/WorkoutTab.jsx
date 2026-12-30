@@ -12,6 +12,7 @@ import {
   Activity
 } from 'lucide-react';
 import { getPrehabRoutine } from '../../../utils/posturalPrehabEngine';
+import { resolvePrehabSessionType } from '../utils/prehabSessionType';
 import { READINESS_GUIDANCE_AR } from '../../../utils/progressionEngine';
 import { findProgressionEntry } from '../../../utils/jointSafety.js';
 import ExerciseLogCard from './ExerciseLogCard';
@@ -372,7 +373,7 @@ export default function WorkoutTab({
 
         const prehabRoutine = getPrehabRoutine(
           userConditions,
-          'UPPER'
+          resolvePrehabSessionType(workoutSession)
         );
 
         if (!prehabRoutine || !prehabRoutine.has_prehab || !prehabRoutine.exercises || prehabRoutine.exercises.length === 0) {

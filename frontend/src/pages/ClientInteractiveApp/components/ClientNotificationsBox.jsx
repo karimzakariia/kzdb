@@ -96,34 +96,29 @@ export default function ClientNotificationsBox({ clientCode }) {
 
   if (!clientCode) return null;
 
+  const action = { padding: '5px 10px', borderRadius: '8px', cursor: 'pointer', fontSize: '11px', fontWeight: 700, background: '#FFFFFF', color: '#475569', border: '1px solid #E2E8F0', fontFamily: 'inherit' };
+
   return (
-    <div style={{ margin: '12px 0' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+    <div style={{ margin: '10px 0 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
         <button
           type="button"
           onClick={toggle}
-          style={{ padding: '8px 14px', borderRadius: '8px', cursor: 'pointer' }}
+          aria-expanded={open}
+          style={{ ...action, color: unreadCount > 0 ? '#B45309' : '#0F172A', background: unreadCount > 0 ? '#FFFBEB' : '#FFFFFF', border: `1px solid ${unreadCount > 0 ? '#FDE68A' : '#E2E8F0'}` }}
         >
           الإشعارات {unreadCount > 0 ? `(${unreadCount} جديدة)` : ''}
         </button>
-        <button
-          type="button"
-          onClick={load}
-          style={{ padding: '8px 12px', borderRadius: '8px', cursor: 'pointer' }}
-        >
+        <button type="button" onClick={load} style={action}>
           تحديث
         </button>
-        <button
-          type="button"
-          onClick={enablePush}
-          style={{ padding: '8px 12px', borderRadius: '8px', cursor: 'pointer' }}
-        >
+        <button type="button" onClick={enablePush} style={{ ...action, marginInlineStart: 'auto' }}>
           تفعيل إشعارات المتصفح
         </button>
       </div>
-      {pushNote ? <p style={{ margin: '8px 0 0' }}>{pushNote}</p> : null}
+      {pushNote ? <p style={{ margin: '8px 0 0', fontSize: '12px', color: '#475569' }}>{pushNote}</p> : null}
       {open ? (
-        <div style={{ marginTop: '10px', border: '1px solid #ddd', borderRadius: '12px', padding: '12px' }}>
+        <div style={{ marginTop: '8px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '12px', fontSize: '13px' }}>
           {loading ? <p>جاري التحميل...</p> : null}
           {error ? <p>{error}</p> : null}
           {!loading && !error && items.length === 0 ? <p>لا توجد إشعارات حتى الآن.</p> : null}
@@ -145,7 +140,7 @@ export default function ClientNotificationsBox({ clientCode }) {
             </div>
           ))}
           {items.length > 0 && unreadCount > 0 ? (
-            <button type="button" onClick={markAllRead} style={{ padding: '8px 12px', borderRadius: '8px', cursor: 'pointer' }}>
+            <button type="button" onClick={markAllRead} style={action}>
               تعيين الكل كمقروء
             </button>
           ) : null}

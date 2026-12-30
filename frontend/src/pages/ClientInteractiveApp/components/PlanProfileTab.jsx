@@ -2,6 +2,9 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel';
 import CheckinHistorySection from './CheckinHistorySection';
+import AccountActions from './AccountActions';
+import { formatSubscriptionDate } from './SubscriptionNotices';
+import { usePublicSettings } from '../utils/publicSettings.js';
 import { 
   FileDown, 
   Sparkles, 
@@ -17,7 +20,7 @@ import { getCaffeineCutoffTime } from '../../../utils/circadianLabTriggerEngine'
 function formatPackageName(pkg) {
   if (!pkg) return 'باقة التدريب المخصص';
   const str = String(pkg).toUpperCase().trim();
-  if (str.includes('MAX')) return 'باقة MAX (4 شهور)';
+  if (str.includes('MAX')) return 'باقة MAX';
   if (str.includes('ELITE')) return 'باقة ELITE';
   if (str.includes('PRO')) return 'باقة برو';
   if (str.includes('VIP')) return 'باقة VIP';
@@ -58,11 +61,24 @@ export default function PlanProfileTab({
   // C46 (batch 29): the client's own check-in history rows, fetched by the
   // app shell from GET /api/v1/checkin/client/:code. Empty means none
   // submitted yet — the section renders its own empty state.
-  checkins = []
+  checkins = [],
+  // The server's view of the subscription (profile.subscription).
+  subscription = null
 }) {
   const navigate = useNavigate();
+  const settings = usePublicSettings();
 
   if (!clientData) return null;
+
+  const packageInfo = settings?.packages.find((p) => p.id === subscription?.package_code) || null;
+  const durationText = packageInfo?.total_days ? `${packageInfo.total_days} يوماً` : '';
+  const endDateText = formatSubscriptionDate(subscription?.end_date);
+  const daysLeft = subscription?.days_remaining;
+  const subscriptionCells = [
+    durationText && ['مدة الباقة', durationText],
+    endDateText && ['تاريخ الانتهاء', endDateText],
+    Number.isInteger(daysLeft) && daysLeft >= 0 && ['الأيام المتبقية', String(daysLeft)],
+  ].filter(Boolean);
 
   // B28: derive from the program when the caller did not pass a value
   // directly. The engine's resolved goal is the source of truth, so a
@@ -160,9 +176,16 @@ export default function PlanProfileTab({
           <div style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
             <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>نوع الباقة التدريبية</span>
             <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>
-              {formatPackageName(clientData.package)}
+              {subscription?.package_name || formatPackageName(clientData.package)}
             </strong>
           </div>
+
+          {subscriptionCells.map(([label, value]) => (
+            <div key={label} style={{ background: '#F8FAFC', padding: '10px 12px', borderRadius: '10px', border: '1px solid #F1F5F9' }}>
+              <span style={{ fontSize: '0.68rem', color: '#64748B', display: 'block' }}>{label}</span>
+              <strong style={{ fontSize: '0.82rem', color: '#0F172A', fontWeight: 800 }}>{value}</strong>
+            </div>
+          ))}
 
           {/* B28 (P10 / C4): the plan goal, spelled in full — never the
               shortened "نزول دهون ووزن" for a recomposition plan. */}
@@ -459,6 +482,8 @@ export default function PlanProfileTab({
           re-test found no history section anywhere on the client side, so
           an approved check-in showed nowhere. */}
       <CheckinHistorySection checkins={checkins} />
+
+      <AccountActions />
 
     </div>
   );

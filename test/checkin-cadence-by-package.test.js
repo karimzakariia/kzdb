@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { evaluateClientCheckinOverdue, resolveCheckinCycleDays } from "../src/execution-engines/overdue-checkin-engine.js";
-import { SUBSCRIPTION_TIERS } from "../src/config/subscription-tiers.js";
+import { DEFAULT_PACKAGES } from "../src/api/services/packageCatalog.js";
 
 /**
  * The two packages are reviewed at different rhythms on purpose: MAX every week, ELITE every
@@ -24,10 +24,10 @@ test("the cadence is read from the client's package, not assumed", () => {
   assert.equal(resolveCheckinCycleDays({ subscription_package: "MAX" }), 7);
   assert.equal(resolveCheckinCycleDays({ subscription_package: "ELITE_8M" }), 14);
   assert.equal(resolveCheckinCycleDays({ subscription_package: "MAX_4M" }), 7);
-  assert.equal(resolveCheckinCycleDays({}), 7, "an unknown package falls back to the weekly rhythm");
+  assert.equal(resolveCheckinCycleDays({}), 14, "an unknown package reads as ELITE, fortnightly");
+  assert.equal(resolveCheckinCycleDays({ subscription_package: "MAX_4M", checkin_interval_days: 10 }), 10, "the package's own cadence wins");
   // The numbers come from the packages themselves.
-  assert.equal(SUBSCRIPTION_TIERS.MAX.checkinIntervalDays, 7);
-  assert.equal(SUBSCRIPTION_TIERS.ELITE.checkinIntervalDays, 14);
+  for (const pkg of DEFAULT_PACKAGES) assert.equal(pkg.checkin_interval_days, pkg.tier === "MAX" ? 7 : 14, pkg.id);
 });
 
 test("an ELITE client on the fortnightly rhythm is not chased as if they had disappeared", () => {

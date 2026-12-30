@@ -53,7 +53,8 @@ export function CorrectMeasurementsModal({
       setSaving(true);
       setErrorMsg('');
       const token = localStorage.getItem('token');
-      const checkinId = checkin.id || checkin.checkin_id;
+      // The review queue's row id is "CHK_<n>"; the server knows the check-in by <n>.
+      const checkinId = checkin.raw_id ?? checkin.id ?? checkin.checkin_id;
 
       const res = await fetch(`${API_BASE}/api/v1/checkin/${checkinId}/measurements`, {
         method: 'PUT',
