@@ -36,6 +36,7 @@ import { recordAuditEvent, readRecentAuditEvents } from "./services/auditLog.ser
 import { assessServiceScope, outsideScopeResponse } from "./services/serviceScope.js";
 import { User } from "./models/index.js";
 import { createUploadFileHandler } from "./utils/uploadAccess.js";
+import { requirePdfExportOwnership } from "./utils/pdfExportAccess.js";
 import { UPLOADS_DIR } from "./config/storagePaths.js";
 import { isCoachEntryPath, coachEntryCookieValue, coachEntryCookieOptions, COACH_ENTRY_COOKIE } from "./utils/coachEntry.js";
 import { applyFreezeStart, applyFreezeResume } from "../execution-engines/subscription-freeze-engine.js";
@@ -199,7 +200,7 @@ app.post("/api/v1/engines/habits/evaluate-daily", engineCalculatorRateLimiter, (
 // canonical check-in engine (evaluateCheckin), reached via the check-in
 // submit route.
 
-app.post("/api/v1/pdf/export", engineCalculatorRateLimiter, (req, res) => {
+app.post("/api/v1/pdf/export", engineCalculatorRateLimiter, requireAuth, requirePdfExportOwnership, (req, res) => {
   try {
     const html = generatePrintablePlanHTML(req.body);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -324,6 +325,7 @@ app.post('/api/v1/coach/add-gift-days', requireAuth, requireAdmin, async (req, r
 
     const user = await User.findByPk(client_id);
     if (!user) return res.status(404).json({ success: false, message: 'المشترك غير موجود' });
+    if (isPurged(user)) return res.status(410).json({ success: false, message: 'تم مسح هذا الحساب نهائياً ولا يمكن تعديله.' });
 
     const currentEnd = user.subscription_end_date ? new Date(user.subscription_end_date) : new Date();
     currentEnd.setDate(currentEnd.getDate() + Number(days));

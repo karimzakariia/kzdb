@@ -189,7 +189,7 @@ export const generateProgram = async (req, res) => {
     // submission, and after the build so a failed generation leaves none.
     await IntakeSubmission.create({
       user_id: req.user.id,
-      answers: intakePayload,
+      answers: { _isEncrypted: true, data: encryptMedicalData(intakePayload) },
       status: "PROCESSED",
     });
 
