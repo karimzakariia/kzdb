@@ -11,6 +11,7 @@ import WorkoutPlan from "./WorkoutPlan.js";
 import RateLimitLog from "./RateLimitLog.js";
 import Notification from "./Notification.js";
 import DeviceToken from "./DeviceToken.js";
+import AppSetting from "./AppSetting.js";
 
 // Setup associations
 User.hasMany(Program, { foreignKey: "user_id", as: "programs", onDelete: "CASCADE" });
@@ -80,5 +81,6 @@ export {
   WorkoutPlan,
   RateLimitLog,
   Notification,
-  DeviceToken
+  DeviceToken,
+  AppSetting
 };

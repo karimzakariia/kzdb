@@ -23,8 +23,12 @@ import { buildClientTargets } from "../utils/calculateClientTargets.js";
 import { resolveStoredClientName } from "../utils/clientDisplayName.js";
 import { diffPlanDrivingIntakeFields, buildCorrectionFlags } from "../../intake-correction-diff.js";
 import { applyDeloadToSession, READINESS_GUIDANCE_AR } from "../../../src/training-engine-v2/progression/index.js";
+import { resolveEffectiveSubscription } from "../../execution-engines/subscription-state-engine.js";
+import { hasReopenTag } from "../utils/intakeReopen.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS, resolveSubscriptionState, subscriptionNeedsAttention, startCycleOnPublish } from "../services/trainingCycleService.js";
 import { buildNextCycle, resolvePainFlaggedExercises, evaluateAutoPublish } from "../services/nextCycleService.js";
+import { notifyProgramPublished } from "../services/notification.service.js";
+import { compareCoachPriority } from "../../execution-engines/coach-priority.js";
 import { syncCoachCardioSessionsIntoProgram } from "../services/cardioStepsReview.js";
 import { isSwapFoodSafe, resolveSwapContext, PLAN_FOOD_TO_REGISTRY } from "../services/liveFoodSwapSafety.js";
 import { canonicalMacros } from "../../../src/nutrition-food-catalog/canonical-food-table.js";
@@ -1057,6 +1061,8 @@ export const getPendingCheckins = async (req, res) => {
       ],
       order: [["createdAt", "DESC"]]
     });
+    // The coach's default queue order: MAX first, then whoever has waited longest.
+    checkins.sort(compareCoachPriority);
     // B29 (P3 / C4): the review header needs the client's goal, and this
     // payload never carried one — the review page hardcoded goal_type and
     // target_goal to null, so the badge fell back to plain fat loss and
@@ -1669,11 +1675,11 @@ export const calculateSwapHandler = async (req, res) => {
  * request body minus identity fields, i.e. { answers: { ...form } }, so the form fields sit one level down.
  */
 export async function loadLatestIntakeAnswers(userId) {
-  const submission = await IntakeSubmission.findOne({
-    where: { user_id: userId },
-    order: [["id", "DESC"]],
-    attributes: ["answers"],
-  });
+  const latest = (where) => IntakeSubmission.findOne({ where, order: [["id", "DESC"]], attributes: ["answers"] });
+  // A half-filled update draft must not replace the answers the plan was built on (allergies
+  // included); it is read only when the client has nothing submitted yet.
+  const submission = (await latest({ user_id: userId, status: { [Op.or]: [{ [Op.ne]: "IN_PROGRESS" }, { [Op.is]: null }] } }))
+    || (await latest({ user_id: userId }));
   let stored = submission?.answers;
   if (typeof stored === "string") stored = JSON.parse(stored);
   if (stored && stored._isEncrypted && stored.data) stored = decryptMedicalData(stored.data);
@@ -2053,8 +2059,7 @@ export const prepareNextCycle = async (req, res) => {
       medical_review_required: medicalReview?.required === true,
       last_checkin_at: checkins[0]?.createdAt || null,
       deload_active: progression?.deload?.status === "ACTIVE",
-      subscription_active: user.subscription_status !== "DEACTIVATED"
-        && (!user.subscription_end_date || new Date(user.subscription_end_date).getTime() >= Date.now()),
+      subscription_active: !["EXPIRED", "DEACTIVATED", "PERMANENTLY_PURGED"].includes(resolveEffectiveSubscription(user).status),
       clinical_lockout: clinicalLockout,
       blocked: publishReview?.blocked === true,
     });
@@ -2068,6 +2073,7 @@ export const prepareNextCycle = async (req, res) => {
       program_data,
       decision.allowed ? "ACTIVE" : "DRAFT",
     );
+    if (decision.allowed) notifyClientOfPublishedPlan(user.client_code);
 
     return res.status(201).json({
       message: `${summary.message_ar} ${decision.message_ar}`,
@@ -2776,6 +2782,8 @@ export const getActiveProgramByUserId = async (req, res) => {
       program_id: program.id,
       version: program.version || 1,
       updated_at: program.updatedAt || program.updated_at,
+      // Decided from the signed-in user, so the page can tell a coach's preview from a client's view.
+      staff_view: isStaffRequest,
       user: servedUser,
       master_program: servedProgramData,
       lifestyle: { bedtime_hour: await resolveClientBedtimeHour(user.id) },
@@ -3487,6 +3495,14 @@ function syncEditorTrainingIntoTrainingProgram(programData) {
   }
 }
 
+// Tells the client a new plan is live. Fire-and-forget: a delivery problem never fails a publish.
+function notifyClientOfPublishedPlan(clientCode) {
+  if (!clientCode) return;
+  notifyProgramPublished(clientCode).catch((err) => {
+    console.error("program published notification failed:", err.message);
+  });
+}
+
 export const updateCustomProgram = async (req, res) => {
   try {
     // S4-1: the editor save path is coach-only. Any authenticated account
@@ -3531,8 +3547,7 @@ export const updateCustomProgram = async (req, res) => {
     // and a missing end date never blocks (it is incomplete data, not an
     // expiry). A frozen subscription is paused, not expired.
     if (shouldPublish) {
-      const subEnd = user.subscription_end_date ? new Date(user.subscription_end_date).getTime() : NaN;
-      if (Number.isFinite(subEnd) && subEnd < Date.now() && user.subscription_status !== "FROZEN") {
+      if (resolveEffectiveSubscription(user).status === "EXPIRED") {
         return res.status(409).json({
           code: "SUBSCRIPTION_EXPIRED",
           error: "انتهى اشتراك هذا المتدرب؛ جدّد الاشتراك أولاً قبل نشر خطة جديدة.",
@@ -4097,7 +4112,8 @@ export const updateCustomProgram = async (req, res) => {
 
       await IntakeSubmission.update(
         { status: "APPROVED", coach_notes: coach_notes || "تم اعتماد الخطة ونشرها" },
-        { where: { user_id: user.id, status: ["PENDING_COACH_REVIEW", "DRAFT_GENERATED", "IN_PROGRESS"] } }
+        // A reopened form the client is still filling stays a draft, never "approved".
+        { where: { user_id: user.id, status: hasReopenTag(user.notes) ? ["PENDING_COACH_REVIEW", "DRAFT_GENERATED"] : ["PENDING_COACH_REVIEW", "DRAFT_GENERATED", "IN_PROGRESS"] } }
       );
 
       // P1-B12: program approvals leave a permanent audit trail.
@@ -4111,6 +4127,8 @@ export const updateCustomProgram = async (req, res) => {
           source: "program_editor"
         }
       });
+
+      notifyClientOfPublishedPlan(user.client_code);
     }
 
     return res.status(200).json({

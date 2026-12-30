@@ -2,7 +2,7 @@
  * Subscription Lifecycle, 1-Click WhatsApp Renewal & Freeze Engine
  *
  * 1. Auto Expiry Radar:
- *    - Classifies subscription status: ACTIVE, EXPIRING_SOON (<= 3 days), EXPIRED, or FROZEN.
+ *    - Classifies subscription status: ACTIVE, EXPIRING_SOON (<= 7 days), EXPIRED, or FROZEN.
  * 2. 1-Click WhatsApp Renewal Dispatch:
  *    - Produces personalized, high-converting renewal messages with pre-filled wa.me links.
  * 3. Deterministic Freeze & Resume Operations:
@@ -10,6 +10,8 @@
  * 4. Business & Retention KPIs:
  *    - Aggregates live active, expiring, frozen, and retention rate percentages.
  */
+
+import { EXPIRING_SOON_DAYS } from './subscription-state-engine.js';
 
 export const SUBSCRIPTION_STATUSES = {
   ACTIVE: 'ACTIVE',
@@ -48,7 +50,7 @@ export function evaluateSubscriptionStatus({
     };
   }
 
-  if (diffDays <= 3) {
+  if (diffDays <= EXPIRING_SOON_DAYS) {
     return {
       status: SUBSCRIPTION_STATUSES.EXPIRING_SOON,
       remaining_days: diffDays,
@@ -175,7 +177,7 @@ export function calculateBusinessRetentionKpis(subscriptionsList = [], reference
       totalExpired++;
     } else {
       totalActive++;
-      if (diffDays <= 7) {
+      if (diffDays <= EXPIRING_SOON_DAYS) {
         expiringSoon7Days++;
       }
     }
@@ -249,7 +251,7 @@ export function calculateSubscriptionStatus({
     status = 'FROZEN';
   } else if (daysRemaining <= 0) {
     status = 'EXPIRED';
-  } else if (daysRemaining <= 5) {
+  } else if (daysRemaining <= EXPIRING_SOON_DAYS) {
     status = 'EXPIRING_SOON';
     triggerRenewalRadar = true;
   }

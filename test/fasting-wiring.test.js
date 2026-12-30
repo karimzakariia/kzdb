@@ -90,7 +90,7 @@ test("wiring: active program response, coach save carry-over, client meals, swap
   const controller = read("src/api/controllers/program.controller.js");
   assert.match(controller, /fasting_context: await resolveClientFastingContext\(user, program\.program_data\)/);
   assert.match(controller, /program_data\.fasting_override = previousOverride/);
-  assert.match(read("src/api/routes/program.routes.js"), /router\.put\("\/fasting-override", requireAuth, setFastingOverride\)/);
+  assert.match(read("src/api/routes/program.routes.js"), /router\.put\("\/fasting-override", requireAuth, requireActiveSubscription, setFastingOverride\)/);
 
   const hook = read("frontend/src/pages/ClientInteractiveApp/hooks/useClientInteractiveData.js");
   assert.match(hook, /applyFastingToMeals\(meals, fastingContext/);

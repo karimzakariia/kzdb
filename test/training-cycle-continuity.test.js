@@ -115,12 +115,14 @@ test("the active program response carries the cycle, and the coach list names th
   }
 });
 
-test("a subscription about to run out is surfaced two weeks ahead, and an open one is never called expired", async () => {
+// Step 3: one "ending soon" threshold of 7 days across the system (was 14 here).
+test("a subscription about to run out is surfaced a week ahead, and an open one is never called expired", async () => {
   const { resolveSubscriptionState, SUBSCRIPTION_STATE } = await import("../src/api/services/trainingCycleService.js");
   const now = new Date("2026-09-20T06:00:00Z");
 
   assert.equal(resolveSubscriptionState({ subscription_end_date: "2026-12-01" }, now).status, SUBSCRIPTION_STATE.ACTIVE);
-  const soon = resolveSubscriptionState({ subscription_end_date: "2026-09-30" }, now);
+  assert.equal(resolveSubscriptionState({ subscription_end_date: "2026-09-30" }, now).status, SUBSCRIPTION_STATE.ACTIVE);
+  const soon = resolveSubscriptionState({ subscription_end_date: "2026-09-26" }, now);
   assert.equal(soon.status, SUBSCRIPTION_STATE.ENDING_SOON);
   assert.match(soon.message_ar, /كلّمه في التجديد/);
   assert.equal(resolveSubscriptionState({ subscription_end_date: "2026-09-01" }, now).status, SUBSCRIPTION_STATE.ENDED);

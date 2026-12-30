@@ -42,6 +42,7 @@ export default function ClientSlideOverDrawer({
   const [checkinData, setCheckinData] = useState(null);
   const [selectedPhoto, setSelectedPhoto] = useState(null);
   const [showResetPassword, setShowResetPassword] = useState(false);
+  const [reopenedId, setReopenedId] = useState(null);
 
   const cleanCode = client ? String(client.client_code || client.id || '').replace(/^client[-_]?/i, '') : '';
 
@@ -164,6 +165,26 @@ export default function ClientSlideOverDrawer({
 
   const isFrozen = client.subscription_status === 'FROZEN';
   const isExpired = client.subscription_status === 'EXPIRED';
+  const intakeOpen = Boolean(client.intake_reopened) || reopenedId === client.id;
+
+  const handleReopenIntake = async () => {
+    if (!window.confirm('فتح الاستمارة للمتدرب لتحديث بياناته؟ خطته الحالية تظل ظاهرة له.')) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/coach/reopen-intake`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: client.id })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.message || data.error || 'تعذر فتح الاستمارة');
+        return;
+      }
+      setReopenedId(client.id);
+    } catch {
+      alert('تعذر الاتصال بالخادم لفتح الاستمارة');
+    }
+  };
 
   const daysRemaining = client.days_remaining !== undefined ? client.days_remaining : client.daysRemaining;
 
@@ -270,7 +291,7 @@ export default function ClientSlideOverDrawer({
                   </span>
                 ) : (
                   <span style={{ fontSize: '10.5px', fontWeight: 800, padding: '2px 8px', borderRadius: '9999px', background: '#F0FDF4', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                    نشط {daysRemaining !== undefined ? `· ${daysRemaining} يوم متبقي` : ''}
+                    نشط {(daysRemaining ?? null) !== null ? `· ${daysRemaining} يوم متبقي` : ''}
                   </span>
                 )}
               </div>
@@ -477,6 +498,31 @@ export default function ClientSlideOverDrawer({
               <TrendingUp size={14} color="#673DE6" />
               <span>سجل التطور</span>
               <ExternalLink size={11} color="#94A3B8" />
+            </button>
+
+            {/* Reopen the intake form for this client */}
+            <button
+              type="button"
+              disabled={intakeOpen}
+              onClick={handleReopenIntake}
+              style={{
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '9px',
+                background: '#FFFFFF',
+                color: intakeOpen ? '#027A48' : '#344054',
+                border: '1px solid #D0D5DD',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: intakeOpen ? 'default' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px'
+              }}
+            >
+              <FileText size={14} />
+              <span>{intakeOpen ? 'الاستمارة مفتوحة للمتدرب' : 'فتح الاستمارة للتحديث'}</span>
             </button>
 
             {/* Action 7: Reset client password (Batch 37 item 1) */}
@@ -898,10 +944,10 @@ export default function ClientSlideOverDrawer({
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '9999px', padding: '10px' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 600, display: 'block' }}>البرنامج التدريبي:</span>
                 <strong style={{ fontSize: '12px', color: '#101828', display: 'block', marginTop: '2px' }}>
-                  {client.plan_summary?.trainingSplit || 'علوي / سفلي'}
+                  {client.plan_summary?.trainingSplit || (client.plan_summary?.trainingDays ? 'جدول مخصص' : 'لا توجد خطة منشورة')}
                 </strong>
                 <span style={{ fontSize: '10.5px', color: '#673DE6', fontWeight: 700 }}>
-                  {client.plan_summary?.trainingDays || 4} أيام / أسبوع
+                  {client.plan_summary?.trainingDays ? `${client.plan_summary.trainingDays} أيام / أسبوع` : ''}
                 </span>
               </div>
 
@@ -942,7 +988,7 @@ export default function ClientSlideOverDrawer({
               <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '9999px', padding: '10px' }}>
                 <span style={{ fontSize: '10.5px', color: '#64748B', fontWeight: 600, display: 'block' }}>الهدف المعتمد:</span>
                 <strong style={{ fontSize: '12px', color: '#673DE6', display: 'block', marginTop: '2px' }}>
-                  {client.plan_summary?.cleanGoal || 'تحسين اللياقة والكتلة'}
+                  {client.plan_summary?.cleanGoal || 'غير محدد'}
                 </strong>
                 {client.plan_summary?.hasMedical && (
                   <span style={{ fontSize: '10px', color: '#B42318', fontWeight: 700, display: 'block', marginTop: '1px' }}>

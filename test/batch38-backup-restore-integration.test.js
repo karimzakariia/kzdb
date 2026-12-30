@@ -97,7 +97,7 @@ test(
 
     await sequelize.sync();
     const srcTables = await tableCounts(conn, SRC);
-    assert.equal(Object.keys(srcTables).length, 13, "source schema has 13 tables");
+    assert.equal(Object.keys(srcTables).length, 14, "source schema has 14 tables");
 
     // ---- seed fake operational data in every table ----
     const user = await m.User.create({
@@ -262,7 +262,7 @@ test(
 
     const dstCounts = await tableCounts(conn, DST);
     console.log("B38 drill target counts:", JSON.stringify(dstCounts));
-    assert.equal(Object.keys(dstCounts).length, 13, "target schema has 13 tables");
+    assert.equal(Object.keys(dstCounts).length, 14, "target schema has 14 tables");
     assert.deepEqual(dstCounts, srcCounts, "every table row count matches source");
 
     const [[restoredUser]] = await conn.query(
@@ -356,7 +356,7 @@ test(
     await conn.query(`DROP DATABASE IF EXISTS ${DST2}`);
     await conn.end();
     console.log(
-      `B38 drill summary: tables 13/13, rows ${srcTotal}/${srcTotal}, ` +
+      `B38 drill summary: tables 14/14, rows ${srcTotal}/${srcTotal}, ` +
         `photos ${verifiedHashes}/${verifiedHashes} hashes, orphans 0, negatives 4/4`
     );
   }

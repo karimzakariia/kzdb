@@ -22,33 +22,28 @@ const swapReg = read('src/exercise-swap-engine/smart-exercise-swap-registry.js')
 const canonical = read('src/nutrition-food-catalog/canonical-food-table.js');
 const culinary = read('src/nutrition-meal-context-v2/build-culinary-meals.js');
 
-test('P2-C8: all three hub tabs carry the non-live tag', () => {
-  for (const label of [
-    'تخصيص وهوية الكوتش (System & Studio) — لسه مش مباشرة',
-    'باقات الاشتراك والأسعار (Packages) — لسه مش مباشرة',
-    'محرر استمارة الاشتراك (Intake Builder) — لسه مش مباشرة',
-  ]) {
-    assert.ok(hub.includes(label), `missing tag on tab: ${label}`);
-  }
+test('P2-C8: only the intake builder still carries the non-live tag', () => {
+  // Step 3: packages and the coach identity/payment details now reach clients.
+  assert.ok(hub.includes('محرر استمارة الاشتراك (Intake Builder) — لسه مش مباشرة'));
+  assert.ok(!hub.includes('(System & Studio) — لسه مش مباشرة'));
+  assert.ok(!hub.includes('(Packages) — لسه مش مباشرة'));
 });
 
-test('P2-C8: hub has a persistent non-live strip on every tab', () => {
-  assert.ok(hub.includes('لسه مش مباشرة — التعديل هنا يُحفظ في سجلات المنظومة لكنه لا يظهر للعملاء مباشرةً'));
+test('P2-C8: hub strip says what is live and what is not', () => {
+  assert.ok(hub.includes('الباقات والأسعار وبيانات التواصل والدفع تظهر للعملاء بعد الحفظ. محرر الاستمارة لسه مش مباشرة'));
 });
 
-test('P2-C8: packages false live claim is gone, honest banner is present', () => {
+test('P2-C8: packages banner says a price change keeps current clients prices', () => {
   assert.ok(!hub.includes('لتظهر في استمارة الاشتراك وعروض التجديد'), 'false claim still present');
-  assert.ok(hub.includes('صفحة الانضمام لا تعرض باقات'));
-  assert.ok(hub.includes('أسعار التجديد ثابتة في الكود'));
+  assert.ok(hub.includes('تعديل السعر لا يغيّر سعر المشتركين الحاليين'));
 });
 
 test('P2-C8: intake tab banner states the client form is static', () => {
   assert.ok(hub.includes('استمارة العميل الحالية ثابتة ولا تقرأ هذه الأسئلة'));
 });
 
-test('P2-C8: system tab banner states admin-only visibility, no payment publishing', () => {
-  assert.ok(hub.includes('يظهر للأدمن فقط'));
-  assert.ok(hub.includes('بيانات الدفع (إنستا باي/البنك) لا تُنشر أبدًا'));
+test('P2-C8: system tab banner states what clients and visitors see', () => {
+  assert.ok(hub.includes('الاسم والمسمى والواتساب وبيانات الدفع تظهر للعملاء والزوار'));
 });
 
 test('P2-C8: system save message no longer claims a live install', () => {
@@ -66,17 +61,16 @@ test('P2-C8: exercises stay WIRED — public list and swap engine read the setti
   assert.ok(swapReg.includes('data/settings/exercises_catalog.json'), 'swap engine must read settings file');
 });
 
-test('P2-C8: evidence pins — intake form hardcoded, join shows no packages, renewal hardcoded', () => {
+test('P2-C8: evidence pins — intake form hardcoded, join shows no packages, renewal reads live packages', () => {
   assert.ok(!intakeForm.includes('admin-settings/intake-schema'), 'intake form must not fetch admin schema');
   assert.ok(intakeForm.includes("from './FullIntakeForm.template.js'"), 'intake form stays hardcoded (local template module)');
   assert.ok(intakeForm.includes('EMPTY_MASTER_INTAKE'), 'intake form uses the hardcoded empty template');
   assert.ok(!join.includes('admin-settings/packages'), 'join page must not fetch packages');
-  // B16-1: renewal prices moved from an inline literal in this page into
-  // the single shared hardcoded table (frontend/src/config/renewalPricing.js).
-  // The pin's intent is unchanged — prices stay fixed in code, never fetched
-  // from admin settings — only the evidence location moved with the dedup.
-  assert.ok(renewal.includes("from '../config/renewalPricing'"), 'renewal prices come from the shared hardcoded table');
-  assert.ok(!renewal.includes('admin-settings'), 'renewal must not fetch prices from admin settings');
+  // Step 3: the coach edits packages and prices from the dashboard, so the
+  // renewal page reads them from the public settings, never from admin routes.
+  assert.ok(renewal.includes('usePublicSettings'), 'renewal prices come from the public settings');
+  assert.ok(!renewal.includes('admin-settings'), 'renewal must not call admin settings');
+  assert.ok(!renewal.includes('/api/v1/clients'), 'renewal must not call the staff client list');
   assert.ok(/router\.get\('\/system', requireAuth, requireAdmin/.test(routes), 'system sync stays admin-gated');
 });
 

@@ -4,6 +4,7 @@ import {
   saveDraftIntake,
   submitPublicIntake,
   getAllIntakeSubmissions,
+  getPendingIntakeSubmissions,
   getIntakeSubmission,
   verifyIntakePayment,
   generateDraftFromIntake,
@@ -24,6 +25,8 @@ router.post("/", intakeRateLimiter, submitPublicIntake);
 
 // Coach management endpoints
 router.get("/submissions", requireAuth, getAllIntakeSubmissions);
+// Declared before /:id, or "submissions/pending" would never be reached.
+router.get("/submissions/pending", requireAuth, requireAdmin, getPendingIntakeSubmissions);
 router.get("/:id", requireAuth, getIntakeSubmission);
 // Staff-only: payment confirmation, draft generation and publishing must never run as a client.
 router.post("/:submission_id/verify-payment", requireAuth, requireAdmin, verifyIntakePayment);

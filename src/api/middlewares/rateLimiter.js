@@ -167,6 +167,15 @@ export const csrfTokenRateLimiter = createRateLimiter({
   message: (remainingMins) => `تم تجاوز الحد الأقصى لطلبات توكن الحماية (60 طلب خلال 15 دقيقة). يرجى الانتظار لمدة ${remainingMins} دقيقة.`
 });
 
+// Public settings: read by every visitor page, so generous; it only stops a flood.
+export const publicSettingsRateLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  maxAttempts: 300,
+  keyPrefix: "public-settings",
+  countAllRequests: true,
+  message: (remainingMins) => `طلبات كثيرة جداً. حاول مرة أخرى بعد ${remainingMins} دقيقة.`
+});
+
 // 2. Upload Rate Limiter (Storage & DoS Protection for Photos and Exercise Images)
 export const uploadRateLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000, // 10 minutes

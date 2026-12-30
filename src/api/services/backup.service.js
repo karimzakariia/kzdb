@@ -18,7 +18,8 @@ import {
   WorkoutPlan,
   RateLimitLog,
   Notification,
-  DeviceToken
+  DeviceToken,
+  AppSetting
 } from "../models/index.js";
 import { BACKUP_ENCRYPTION_KEY_MIN_LENGTH } from "../config/productionSecretsGuard.js";
 import { getBackupsDir, getUploadsDir } from "../config/storagePaths.js";
@@ -68,6 +69,8 @@ export const BACKUP_TABLES = [
   { key: "notifications", tableName: "notifications", model: Notification },
   { key: "deviceTokens", tableName: "device_tokens", model: DeviceToken },
   { key: "rateLimits", tableName: "rate_limit_logs", model: RateLimitLog },
+  // Optional: backups made before this table existed restore without it and leave it untouched.
+  { key: "appSettings", tableName: "app_settings", model: AppSetting, optional: true },
 ];
 
 // التأكد من وجود مجلدات النسخ الاحتياطي

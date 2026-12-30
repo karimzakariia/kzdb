@@ -73,7 +73,7 @@ test("mobile_app Dart code points at the routes and fields the server serves", (
   const constants = read("mobile_app/lib/core/constants/api_constants.dart");
   assert.match(constants, /activeProgram = '\/api\/v1\/programs\/active';/);
   assert.match(constants, /submitCheckin = '\/api\/v1\/checkin';/);
-  assert.match(read("src/api/routes/program.routes.js"), /router\.get\("\/active", requireAuth, getMyActiveProgram\)/);
+  assert.match(read("src/api/routes/program.routes.js"), /router\.get\("\/active", requireAuth, requireActiveSubscription, getMyActiveProgram\)/);
 
   const hub = read("mobile_app/lib/features/home/screens/today_hub_screen.dart");
   assert.match(hub, /ApiClient\(widget\.storage\)\.get\(ApiConstants\.activeProgram\)/);

@@ -13,14 +13,18 @@ import {
   unlockClinicalSafety,
   openLateWindow,
   previewAdaptation,
+  getCheckinSchedule,
 } from "../controllers/checkin.controller.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
+import { requireActiveSubscription } from "../middlewares/requireActiveSubscription.js";
 import { checkinRateLimiter } from "../middlewares/rateLimiter.js";
 
 const router = express.Router();
 
-router.post("/", requireAuth, checkinRateLimiter, submitCheckin);
+router.post("/", requireAuth, requireActiveSubscription, checkinRateLimiter, submitCheckin);
 router.get("/digest", requireAuth, getCoachDigest);
+// The caller's own window (staff pass ?client_id=). Declared before the parameter routes.
+router.get("/schedule", requireAuth, getCheckinSchedule);
 router.post("/bulk-approve", requireAuth, bulkApproveCheckins);
 router.get("/user/:userId", requireAuth, getClientCheckins);
 router.get("/client/:userId", requireAuth, getClientCheckins);
@@ -35,10 +39,10 @@ router.post("/:checkinId/adaptation-preview", requireAuth, previewAdaptation);
 router.post("/:checkinId/deload-decision", requireAuth, decideDeload);
 router.post("/:checkinId/unlock-clinical-safety", requireAuth, unlockClinicalSafety);
 
-// P2-C4: GET /workout-logs/program/:programId and GET /schedule[/:userId]
-// are deleted (zero UI callers). Workout-log writes (POST /workout-logs)
+// P2-C4: GET /schedule/:userId stays deleted; the check-in form reads the
+// ownership-checked GET /schedule above. Workout-log writes (POST /workout-logs)
 // and the late-window POST stay wired.
-router.post("/workout-logs", requireAuth, logWorkout);
+router.post("/workout-logs", requireAuth, requireActiveSubscription, logWorkout);
 // B31-P7 (C45): completed-days read for the session counter. Scoped to
 // one program week, ownership-checked (unlike the deleted P2-C4 endpoint,
 // which had no ownership check at all).
@@ -47,6 +51,6 @@ router.get("/workout-logs/program/:programId", requireAuth, getCompletedWorkoutD
 // B2-SYNC: meal-completion writes (POST /meal-logs) — the server end of the
 // client offline queue. Mirrors POST /workout-logs (auth, ownership,
 // idempotent by actionId); see logMeal in checkin.controller.js.
-router.post("/meal-logs", requireAuth, logMeal);
+router.post("/meal-logs", requireAuth, requireActiveSubscription, logMeal);
 
 export default router;

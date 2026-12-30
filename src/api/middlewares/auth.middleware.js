@@ -31,7 +31,7 @@ export const requireAuth = async (req, res, next) => {
 
     if (decoded && decoded.id) {
       const user = await User.findByPk(decoded.id, {
-        attributes: ['id', 'role', 'subscription_status', 'token_version', 'must_change_password']
+        attributes: ['id', 'role', 'subscription_status', 'subscription_end_date', 'token_version', 'must_change_password']
       });
 
       if (!user) {

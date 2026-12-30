@@ -84,20 +84,26 @@ test('Server Deterministic Endpoints Logic Test Suite', async (t) => {
   });
 
   await t.test('7. Admin System Settings persistence logic test', async () => {
-    const { getSystemSettingsFile, saveSystemSettingsFile, DEFAULT_SYSTEM_SETTINGS } = await import('../src/api/controllers/admin-settings.controller.js');
+    // Step 3: the settings moved from a JSON file to the app_settings table.
+    const { DEFAULT_SYSTEM_SETTINGS, getSystemSettings, saveSystemSettings, loadAppSettings } = await import('../src/api/services/appSettings.service.js');
+    const { default: AppSetting } = await import('../src/api/models/AppSetting.js');
+    await AppSetting.sync();
+    const { default: sequelize } = await import('../src/api/config/database.js');
+    t.after(() => sequelize.close().catch(() => {}));
+    await loadAppSettings({ force: true });
     
     assert.ok(DEFAULT_SYSTEM_SETTINGS.coachName);
     assert.ok(DEFAULT_SYSTEM_SETTINGS.whatsappNumber);
 
-    const initial = getSystemSettingsFile();
+    const initial = getSystemSettings();
     assert.ok(initial.coachName);
 
     // Test updating settings
-    const updated = saveSystemSettingsFile({ coachTitle: 'كوتش معتمد ومبرمج أحمال' });
+    const updated = await saveSystemSettings({ coachTitle: 'كوتش معتمد ومبرمج أحمال' });
     assert.equal(updated.coachTitle, 'كوتش معتمد ومبرمج أحمال');
 
     // Restore default
-    saveSystemSettingsFile({ coachTitle: initial.coachTitle });
+    await saveSystemSettings({ coachTitle: initial.coachTitle });
   });
 
   await t.test('8. Client Feature Flags toggle logic test (Rest Timer & Weight Logging)', async () => {

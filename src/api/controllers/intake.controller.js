@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,9 +18,24 @@ import { recordFailedAttempt, recordIntakeSubmit } from "../middlewares/rateLimi
 import { assessServiceScope, outsideScopeResponse } from "../services/serviceScope.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { notifyProgramPublished } from "../services/notification.service.js";
-import { evaluateResourceOwnership } from "../../execution-engines/staff-role-governance-engine.js";
+import { compareCoachPriority } from "../../execution-engines/coach-priority.js";
+import { createClientWithNextCode } from "../services/clientCode.service.js";
+import { issueIntakeDraftToken, isValidIntakeDraftToken } from "../utils/intakeDraftToken.js";
+import { evaluateResourceOwnership, normalizeRole } from "../../execution-engines/staff-role-governance-engine.js";
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { isPurged } from "../services/deletionLifecycle.service.js";
+import { hasReopenTag, removeReopenTag } from "../utils/intakeReopen.js";
+import { loadAppSettings, resolvePackage } from "../services/appSettings.service.js";
+import { canonicalizePackageCode } from "../services/packageCatalog.js";
+import { applyFreezeResume } from "../../execution-engines/subscription-freeze-engine.js";
+import { freezeAllowanceFor } from "./subscription.controller.js";
+
+const INTAKE_LOCKED = {
+  code: "INTAKE_LOCKED",
+  error: "استمارتك معتمدة بالفعل. اطلب من الكوتش فتحها للتحديث.",
+};
+
+const hasActiveProgram = async (userId) => (await Program.count({ where: { user_id: userId, status: "ACTIVE" } })) > 0;
 
 const HEALTH_DATA_CONSENT_REQUIRED = Object.freeze({
   error: "يجب الموافقة على معالجة البيانات الصحية قبل حفظ أو إرسال الاستمارة",
@@ -220,7 +236,8 @@ const INTAKE_ALREADY_IN_PROCESS = Object.freeze({
 
 /**
  * Whether a client found by code may have their intake written with this phone: the phone on file
- * (same digits, or the same last 8 digits either way), or a draft still on a TEMP_ phone (none to check).
+ * (same digits, or the same last 8 digits either way). A TEMP_ account has no phone to check, see
+ * mayWriteTempAccount.
  */
 // Pre-launch item 5: the public intake form must never be filled from,
 // or bound to, a staff identity. Opening it without a client code while
@@ -253,7 +270,6 @@ async function isStaffIntakeIdentity(cleanClientCode, rawPhone) {
 
 function mayWriteIntake(user, rawPhone) {
   const onFileRaw = String(user?.phone_number || "");
-  if (onFileRaw.startsWith("TEMP_")) return true;
   const given = String(rawPhone || "").replace(/\D/g, "");
   const onFile = onFileRaw.replace(/\D/g, "");
   if (!given || !onFile) return false;
@@ -277,6 +293,15 @@ async function readOptionalSession(req) {
   const sink = { status() { return sink; }, json() { return sink; } };
   await requireAuth(probe, sink, () => { session = probe.dbUser || null; });
   return session;
+}
+
+const isTempAccount = (user) => String(user?.phone_number || "").startsWith("TEMP_");
+
+const newTempPhone = () => `TEMP_${String(crypto.randomInt(0, 100000000)).padStart(8, "0")}`;
+
+/** A TEMP_ account is written by whoever started its draft, by its own session or by staff: never by code alone. */
+async function mayWriteTempAccount(req, user, draftToken) {
+  return isValidIntakeDraftToken(user, draftToken) || mayAttachByPhone(req, user);
 }
 
 /** A phone alone never attaches to an existing client: only that account's own session, or staff. */
@@ -319,12 +344,18 @@ export const getClientIntakeDraft = async (req, res) => {
       return res.status(200).json({ user: null, submission: null });
     }
 
+    if (isTempAccount(user) && !(await mayWriteTempAccount(req, user, req.headers?.["x-intake-draft-token"]))) {
+      return res.status(200).json({ user: null, submission: null });
+    }
+
     const submission = await IntakeSubmission.findOne({
       where: { user_id: user.id },
       order: [["id", "DESC"]]
     });
 
-    const isSubmitted = submission && ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED", "APPROVED"].includes(submission.status);
+    // Reopened by the coach: the form opens again, prefilled with the last answers.
+    const reopened = hasReopenTag(user.notes);
+    const isSubmitted = !reopened && submission && ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED", "APPROVED"].includes(submission.status);
     const isApproved = submission && submission.status === "APPROVED";
 
     return res.status(200).json({
@@ -337,7 +368,8 @@ export const getClientIntakeDraft = async (req, res) => {
       },
       submission: submission ? formatSubmissionWithDecryptedAnswers(submission) : null,
       isSubmitted,
-      isApproved
+      isApproved: reopened ? false : isApproved,
+      reopened
     });
   } catch (err) {
     console.error("getClientIntakeDraft error:", err);
@@ -348,7 +380,7 @@ export const getClientIntakeDraft = async (req, res) => {
 // 1. Client saves in-progress draft (Auto-save)
 export const saveDraftIntake = async (req, res) => {
   try {
-    const { client_code, code, phone_number, phone, full_name, progress_percent = 50, ...intakePayload } = req.body;
+    const { client_code, code, phone_number, phone, full_name, progress_percent = 50, draft_token, ...intakePayload } = req.body;
 
     // Strict validation: reject impossible biometrics or invalid field values even in draft
     adaptIntakePayloadToCanonicalEngine(intakePayload);
@@ -357,7 +389,7 @@ export const saveDraftIntake = async (req, res) => {
     const rawCode = client_code || code || "";
     const cleanClientCode = String(rawCode).replace(/^#+/, '').trim();
     const rawPhone = phone_number || phone || intakePayload.personal?.phone || "";
-    const cleanPhone = rawPhone.trim() && rawPhone !== "01000000000" ? rawPhone.trim() : null;
+    const cleanPhone = rawPhone.trim() && rawPhone !== "01000000000" && !rawPhone.startsWith("TEMP_") ? rawPhone.trim() : null;
     // B26-C5: a name is only stored when one is actually supplied. A
     // generic placeholder is never persisted as the client's name: a
     // nameless client is stored with no name (null), and every display
@@ -369,45 +401,43 @@ export const saveDraftIntake = async (req, res) => {
     }
 
     let user = null;
+    let startedHere = false;
     if (cleanClientCode) {
       user = await User.findOne({ where: { client_code: cleanClientCode, role: 'CLIENT' } });
-      if (user && !mayWriteIntake(user, rawPhone)) {
+      if (user && isTempAccount(user)) {
+        // Without the draft's token the code is ignored: a new visitor, and this account is not touched.
+        if (!(await mayWriteTempAccount(req, user, draft_token))) user = null;
+      } else if (user && !mayWriteIntake(user, rawPhone)) {
         await recordFailedAttempt(requestIp(req), cleanClientCode);
         return res.status(403).json(CLIENT_PHONE_MISMATCH);
       }
     }
     if (!user && cleanPhone) {
       user = await User.findOne({ where: { phone_number: cleanPhone, role: 'CLIENT' } });
-      if (user && !(await mayAttachByPhone(req, user))) {
+      if (user && !(await mayWriteTempAccount(req, user, draft_token))) {
         await recordFailedAttempt(requestIp(req), cleanClientCode);
         return res.status(403).json(INTAKE_LINK_REQUIRED);
       }
     }
 
     if (!user) {
-      // Find highest numerical code among CLIENTS (base offset 1000)
-      const allClients = await User.findAll({ where: { role: 'CLIENT' }, attributes: ['client_code'] });
-      let maxCode = 1000;
-      for (const c of allClients) {
-        const num = parseInt(c.client_code, 10);
-        if (!isNaN(num) && num > maxCode) maxCode = num;
-      }
-      const nextCode = (maxCode + 1).toString();
-
-      user = await User.create({
-        client_code: nextCode,
-        phone_number: cleanPhone || `TEMP_${Date.now().toString().slice(-8)}`,
+      user = await createClientWithNextCode({
+        phone_number: cleanPhone || newTempPhone(),
         full_name: suppliedName || null,
-        role: 'CLIENT',
         payment_status: 'PENDING',
         plan_approval_status: 'PENDING_COACH_REVIEW'
       });
+      await user.reload();
+      startedHere = true;
     }
 
     let submission = await IntakeSubmission.findOne({
       where: { user_id: user.id },
       order: [["id", "DESC"]]
     });
+
+    // A reopened form drafts into a new row; the submitted one stays as it was.
+    if (submission && submission.status !== "IN_PROGRESS" && hasReopenTag(user.notes)) submission = null;
 
     if (submission && ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED", "APPROVED"].includes(submission.status)) {
       // If already submitted or approved, do NOT overwrite answers via background auto-save
@@ -436,6 +466,7 @@ export const saveDraftIntake = async (req, res) => {
 
     return res.status(200).json({
       message: "تم حفظ مسودة الاستمارة تلقائياً",
+      ...(startedHere || isValidIntakeDraftToken(user, draft_token) ? { draft_token: issueIntakeDraftToken(user) } : {}),
       client_code: user.client_code,
       submission_id: submission.id,
       progress_percent: submission.progress_percent
@@ -458,7 +489,7 @@ export const saveDraftIntake = async (req, res) => {
 // 2. Client completes and submits intake form publicly to coach review queue
 export const submitPublicIntake = async (req, res) => {
   try {
-    const { client_code, code, phone_number, phone, full_name, ...intakePayload } = req.body;
+    const { client_code, code, phone_number, phone, full_name, draft_token, ...intakePayload } = req.body;
 
     // P1-B12: EVERY public submit counts (success or failure), so the
     // public form cannot be flooded with successful submissions. This
@@ -473,7 +504,7 @@ export const submitPublicIntake = async (req, res) => {
     const rawCode = client_code || code || "";
     const cleanClientCode = String(rawCode).replace(/^#+/, '').trim();
     const rawPhone = phone_number || phone || intakePayload.personal?.phone || "";
-    const cleanPhone = rawPhone.trim() && rawPhone !== "01000000000" ? rawPhone.trim() : null;
+    const cleanPhone = rawPhone.trim() && rawPhone !== "01000000000" && !rawPhone.startsWith("TEMP_") ? rawPhone.trim() : null;
     // B26-C5: a name is only stored when one is actually supplied. A
     // generic placeholder is never persisted as the client's name: a
     // nameless client is stored with no name (null), and every display
@@ -487,7 +518,10 @@ export const submitPublicIntake = async (req, res) => {
     let user = null;
     if (cleanClientCode) {
       user = await User.findOne({ where: { client_code: cleanClientCode, role: 'CLIENT' } });
-      if (user && !mayWriteIntake(user, rawPhone)) {
+      if (user && isTempAccount(user)) {
+        // Without the draft's token the code is ignored: a new visitor, and this account is not touched.
+        if (!(await mayWriteTempAccount(req, user, draft_token))) user = null;
+      } else if (user && !mayWriteIntake(user, rawPhone)) {
         // Already counted once at submit entry (recordIntakeSubmit above);
         // counting again here would double-count one submit.
         return res.status(403).json(CLIENT_PHONE_MISMATCH);
@@ -496,13 +530,14 @@ export const submitPublicIntake = async (req, res) => {
     if (!user && cleanPhone) {
       user = await User.findOne({ where: { phone_number: cleanPhone, role: 'CLIENT' } });
       // Already counted once at submit entry (recordIntakeSubmit above).
-      if (user && !(await mayAttachByPhone(req, user))) {
+      if (user && !(await mayWriteTempAccount(req, user, draft_token))) {
         return res.status(403).json(INTAKE_LINK_REQUIRED);
       }
     }
 
     // Refuse before anything is written, the user row included.
-    if (user) {
+    const reopened = Boolean(user) && hasReopenTag(user.notes);
+    if (user && !reopened) {
       const latest = await IntakeSubmission.findOne({
         where: { user_id: user.id },
         order: [["id", "DESC"]],
@@ -511,23 +546,16 @@ export const submitPublicIntake = async (req, res) => {
       if (["PAYMENT_CONFIRMED", "DRAFT_GENERATED"].includes(latest?.status)) {
         return res.status(409).json(INTAKE_ALREADY_IN_PROCESS);
       }
+      // An approved form is closed until the coach reopens it.
+      if (latest?.status === "APPROVED") {
+        return res.status(409).json(INTAKE_LOCKED);
+      }
     }
 
     if (!user) {
-      // Find highest numerical code among CLIENTS (base offset 1000)
-      const allClients = await User.findAll({ where: { role: 'CLIENT' }, attributes: ['client_code'] });
-      let maxCode = 1000;
-      for (const c of allClients) {
-        const num = parseInt(c.client_code, 10);
-        if (!isNaN(num) && num > maxCode) maxCode = num;
-      }
-      const nextCode = (maxCode + 1).toString();
-
-      user = await User.create({
-        client_code: nextCode,
-        phone_number: cleanPhone || `TEMP_${Date.now().toString().slice(-8)}`,
+      user = await createClientWithNextCode({
+        phone_number: cleanPhone || newTempPhone(),
         full_name: suppliedName || null,
-        role: 'CLIENT',
         payment_status: 'PENDING',
         plan_approval_status: 'PENDING_COACH_REVIEW'
       });
@@ -541,7 +569,9 @@ export const submitPublicIntake = async (req, res) => {
       if (cleanPhone && user.phone_number.startsWith('TEMP_')) {
         user.phone_number = cleanPhone;
       }
-      user.plan_approval_status = 'PENDING_COACH_REVIEW';
+      // A client training on a published plan keeps seeing it while the coach reviews.
+      if (!(await hasActiveProgram(user.id))) user.plan_approval_status = 'PENDING_COACH_REVIEW';
+      if (reopened) user.notes = removeReopenTag(user.notes);
       await user.save();
     }
 
@@ -550,7 +580,7 @@ export const submitPublicIntake = async (req, res) => {
       order: [["id", "DESC"]]
     });
 
-    if (!submission || submission.status === 'APPROVED') {
+    if (!submission || submission.status === 'APPROVED' || (reopened && submission.status !== 'IN_PROGRESS')) {
       submission = await IntakeSubmission.create({
         user_id: user.id,
         answers: { _isEncrypted: true, data: encryptMedicalData(intakePayload) },
@@ -616,11 +646,34 @@ export const getAllIntakeSubmissions = async (req, res) => {
   }
 };
 
+// The coach's waiting list (sidebar badge): only the forms still awaiting a decision, without
+// any health answers.
+const AWAITING_COACH_STATUSES = ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED"];
+
+export const getPendingIntakeSubmissions = async (req, res) => {
+  try {
+    const role = req.dbUser?.role;
+    if (role !== "ADMIN" && role !== "COACH") {
+      return res.status(403).json({ error: "الاطلاع على كافة الاستمارات مقصور على الكوتش والإدارة" });
+    }
+    const rows = await IntakeSubmission.findAll({
+      where: { status: AWAITING_COACH_STATUSES },
+      attributes: ["id", "user_id", "status", "createdAt"],
+      include: [{ model: User, as: "user", attributes: ["id", "client_code", "full_name", "subscription_package"] }],
+    });
+    const submissions = rows.map((row) => row.toJSON()).sort(compareCoachPriority);
+    return res.status(200).json({ submissions });
+  } catch (err) {
+    console.error("getPendingIntakeSubmissions error:", err);
+    return res.status(500).json({ error: "فشل استرجاع الاستمارات" });
+  }
+};
+
 // 4. Coach verifies payment details
 export const verifyIntakePayment = async (req, res) => {
   try {
     const { submission_id } = req.params;
-    const { subscription_package, subscription_price, payment_method, duration_months = 3 } = req.body;
+    const { subscription_package, subscription_price, payment_method, duration_months } = req.body;
 
     const submission = await IntakeSubmission.findByPk(submission_id, {
       include: [{ model: User, as: "user" }]
@@ -631,18 +684,29 @@ export const verifyIntakePayment = async (req, res) => {
     }
 
     const startDate = new Date();
-    const endDate = new Date();
-    endDate.setMonth(endDate.getMonth() + (Number(duration_months) || 3));
-
     const user = submission.user;
     if (isPurged(user)) {
       return res.status(410).json({ error: "تم مسح هذا الحساب نهائياً ولا يمكن تعديله." });
     }
     if (user) {
+      await loadAppSettings();
+      const pkg = resolvePackage(canonicalizePackageCode(subscription_package || user.subscription_package));
+      // A frozen account closes its freeze before the new period replaces the old one.
+      if (user.subscription_status === "FROZEN") {
+        user.notes = applyFreezeResume({
+          client: user,
+          now: startDate,
+          options: { reason: "تأكيد دفع جديد", performedBy: req.user?.email || "COACH", allowanceDays: freezeAllowanceFor(user.subscription_package) }
+        }).updated_notes;
+      }
+      const endDate = new Date(startDate);
+      if (Number(duration_months) > 0) endDate.setMonth(endDate.getMonth() + Number(duration_months));
+      else endDate.setDate(endDate.getDate() + pkg.total_days);
+
       user.payment_status = "PAID";
       user.payment_method = payment_method || "INSTAPAY";
-      user.subscription_package = subscription_package || "3_MONTHS_MAX";
-      user.subscription_price = Number(subscription_price) || 2500;
+      user.subscription_package = pkg.id;
+      user.subscription_price = Number(subscription_price) || pkg.price_egp;
       user.subscription_start_date = startDate;
       user.subscription_end_date = endDate;
       user.subscription_status = "ACTIVE";
@@ -779,7 +843,8 @@ export const generateDraftFromIntake = async (req, res) => {
     submission.reviewed_at = new Date();
     await submission.save();
 
-    if (submission.user) {
+    // With a published plan still running, the client keeps seeing it until the new one is published.
+    if (submission.user && !(await hasActiveProgram(submission.user_id))) {
       submission.user.plan_approval_status = "DRAFT";
       await submission.user.save();
     }
@@ -975,10 +1040,12 @@ export const getIntakeSubmission = async (req, res) => {
     if (!submission) return res.status(404).json({ error: "Submission not found" });
 
     if (req.user) {
+      // The token carries no role: it is read from the database row requireAuth loaded, so a
+      // role claimed by the client is never trusted.
       const ownership = evaluateResourceOwnership({
-        requestingUser: req.user,
+        requestingUser: { id: req.user.id, role: req.dbUser?.role },
         targetClientId: submission.user_id,
-        action: "READ_OWN_PROGRAM"
+        action: normalizeRole(req.dbUser?.role) === "CLIENT" ? "READ_OWN_PROGRAM" : "READ_ALL_CLIENTS"
       });
       if (!ownership.is_authorized) {
         return res.status(ownership.status_code || 403).json({ error: ownership.message_ar });

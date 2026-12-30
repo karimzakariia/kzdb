@@ -2,15 +2,25 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, CheckCircle2, MessageCircle, Copy, Check, Edit3, AlertCircle, UserPlus } from 'lucide-react';
 import { API_BASE } from '../../config/api';
-import { SUBSCRIPTION_TIERS } from '../../config/subscription-tiers';
+import { usePublicSettings } from '../../pages/ClientInteractiveApp/utils/publicSettings';
 import { PAYMENT_CHANNELS, paymentChannelLabel } from '../../config/payment-channels';
 import { copyToClipboard } from '../../utils/clipboardUtils';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
 
-export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }) {
+const monthsLabel = (months) => (months === 1 ? 'شهر واحد' : months === 2 ? 'شهرين' : `${months} شهور`);
+
+// Mounted only while open, so the coach's latest packages are read each time.
+export default function NewClientQuickModal(props) {
+  if (!props.isOpen) return null;
+  return <NewClientForm {...props} />;
+}
+
+function NewClientForm({ onClose, onClientCreated }) {
   const navigate = useNavigate();
   const [tier, setTier] = useState('MAX'); // 'ELITE' | 'MAX'
-  const [durationKey, setDurationKey] = useState('FOUR_MONTHS'); // 'FOUR_MONTHS' | 'EIGHT_MONTHS'
+  const [chosenId, setChosenId] = useState(null);
+  const [typedPrice, setTypedPrice] = useState(null); // the coach's final price
+  const settings = usePublicSettings();
   const [bonusWeeks, setBonusWeeks] = useState(0); // 0, 1, 2, 3 أسابيع إضافية
   const [bonusMonths, setBonusMonths] = useState(0); // 0, 1, 2 شهور إضافية
   // B28 (P13 / K4): creating the code means the client paid, so the channel
@@ -23,17 +33,16 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
-  if (!isOpen) return null;
-
-  const currentTierData = SUBSCRIPTION_TIERS[tier] || SUBSCRIPTION_TIERS.MAX;
-  const currentDurationData = currentTierData.durations[durationKey] || currentTierData.durations.FOUR_MONTHS;
-  const baseDays = currentDurationData.totalDays;
+  const tierPackages = (settings?.packages || []).filter((p) => p.tier === tier);
+  const selected = tierPackages.find((p) => p.id === chosenId)
+    || tierPackages.find((p) => p.is_featured)
+    || tierPackages[0]
+    || null;
+  const price = typedPrice ?? selected?.price_egp ?? '';
   const extraDays = (bonusWeeks * 7) + (bonusMonths * 30);
-  const finalTotalDays = baseDays + extraDays;
-  const packageCode = `${tier}_${currentDurationData.id}`;
+  const finalTotalDays = (selected?.total_days || 0) + extraDays;
 
-  const baseMonths = durationKey === 'FOUR_MONTHS' ? 4 : 8;
-  let durationText = `${baseMonths} شهور`;
+  let durationText = selected ? monthsLabel(selected.duration_months + selected.free_months) : '';
   if (bonusMonths > 0) durationText += ` + ${bonusMonths} شهر`;
   if (bonusWeeks > 0) durationText += ` + ${bonusWeeks} أسبوع`;
 
@@ -41,7 +50,8 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
     setClientPhone('');
     setClientName('');
     setTier('MAX');
-    setDurationKey('FOUR_MONTHS');
+    setChosenId(null);
+    setTypedPrice(null);
     setBonusWeeks(0);
     setBonusMonths(0);
     setPaymentChannel('INSTAPAY');
@@ -58,6 +68,15 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
       return;
     }
 
+    if (!selected) {
+      setError('تعذر تحميل الباقات. أغلق النافذة وأعد المحاولة.');
+      return;
+    }
+    if (!(Number(price) > 0)) {
+      setError('أدخل سعر الاشتراك');
+      return;
+    }
+
     try {
       setLoading(true);
       setError('');
@@ -67,8 +86,8 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
         body: JSON.stringify({
           phone_number: clientPhone.trim(),
           full_name: clientName.trim() || undefined,
-          subscription_package: packageCode,
-          subscription_price: currentDurationData.priceEgp,
+          subscription_package: selected.id,
+          subscription_price: Number(price),
           subscription_duration_days: finalTotalDays,
           payment_method: paymentChannel
         })
@@ -304,8 +323,8 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                   <div 
                     role="button"
                     tabIndex={0}
-                    onClick={() => setTier('ELITE')}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setTier('ELITE'); }}
+                    onClick={() => { setTier('ELITE'); setChosenId(null); setTypedPrice(null); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setTier('ELITE'); setChosenId(null); setTypedPrice(null); } }}
                     style={{ 
                       cursor: 'pointer',
                       padding: '12px 14px',
@@ -325,7 +344,7 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                       {tier === 'ELITE' && <CheckCircle2 size={16} color="#673DE6" />}
                     </div>
                     <div style={{ fontSize: '11px', color: tier === 'ELITE' ? '#5025D1' : '#667085', fontWeight: 600 }}>
-                      متابعة نصف شهرية (كل 14 يوماً)
+                      متابعة كل {(settings?.packages || []).find((p) => p.tier === 'ELITE')?.checkin_interval_days || 14} يوماً
                     </div>
                   </div>
 
@@ -333,8 +352,8 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                   <div 
                     role="button"
                     tabIndex={0}
-                    onClick={() => setTier('MAX')}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setTier('MAX'); }}
+                    onClick={() => { setTier('MAX'); setChosenId(null); setTypedPrice(null); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { setTier('MAX'); setChosenId(null); setTypedPrice(null); } }}
                     style={{ 
                       cursor: 'pointer',
                       padding: '12px 14px',
@@ -354,7 +373,7 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                       {tier === 'MAX' && <CheckCircle2 size={16} color="#673DE6" />}
                     </div>
                     <div style={{ fontSize: '11px', color: tier === 'MAX' ? '#5025D1' : '#667085', fontWeight: 600 }}>
-                      متابعة أسبوعية دقيقة (كل 7 أيام)
+                      متابعة كل {(settings?.packages || []).find((p) => p.tier === 'MAX')?.checkin_interval_days || 7} أيام
                     </div>
                   </div>
                 </div>
@@ -365,6 +384,11 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                 <label style={{ fontSize: '12px', fontWeight: 700, color: '#344054', marginBottom: '6px', display: 'block' }}>
                   مدة الاشتراك الأساسية
                 </label>
+                {settings?.error && (
+                  <div role="alert" style={{ fontSize: '11.5px', color: '#B42318', marginBottom: '6px' }}>
+                    تعذر تحميل الباقات. أغلق النافذة وأعد المحاولة.
+                  </div>
+                )}
                 <div style={{ 
                   display: 'grid', 
                   gridTemplateColumns: '1fr 1fr', 
@@ -374,52 +398,43 @@ export default function NewClientQuickModal({ isOpen, onClose, onClientCreated }
                   borderRadius: '10px',
                   border: '1px solid #EAECF0'
                 }}>
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setDurationKey('FOUR_MONTHS')}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setDurationKey('FOUR_MONTHS'); }}
-                    style={{
-                      height: '34px',
-                      borderRadius: '9999px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: durationKey === 'FOUR_MONTHS' ? '#673DE6' : 'transparent',
-                      color: durationKey === 'FOUR_MONTHS' ? '#FFFFFF' : '#475467',
-                      boxShadow: durationKey === 'FOUR_MONTHS' ? '0 1px 3px rgba(103, 61, 230, 0.25)' : 'none',
-                      transition: 'all 0.12s ease'
-                    }}
-                  >
-                    4 شهور (3 + 1 هدية)
-                  </div>
-
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setDurationKey('EIGHT_MONTHS')}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setDurationKey('EIGHT_MONTHS'); }}
-                    style={{
-                      height: '34px',
-                      borderRadius: '9999px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background: durationKey === 'EIGHT_MONTHS' ? '#673DE6' : 'transparent',
-                      color: durationKey === 'EIGHT_MONTHS' ? '#FFFFFF' : '#475467',
-                      boxShadow: durationKey === 'EIGHT_MONTHS' ? '0 1px 3px rgba(103, 61, 230, 0.25)' : 'none',
-                      transition: 'all 0.12s ease'
-                    }}
-                  >
-                    8 شهور (6 + 2 هدية)
-                  </div>
+                  {tierPackages.map((pkg) => {
+                    const isSel = selected?.id === pkg.id;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        aria-pressed={isSel}
+                        onClick={() => { setChosenId(pkg.id); setTypedPrice(null); }}
+                        style={{
+                          minHeight: '34px',
+                          border: 'none',
+                          borderRadius: '9999px',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          fontFamily: 'Cairo, sans-serif',
+                          cursor: 'pointer',
+                          background: isSel ? '#673DE6' : 'transparent',
+                          color: isSel ? '#FFFFFF' : '#475467',
+                          boxShadow: isSel ? '0 1px 3px rgba(103, 61, 230, 0.25)' : 'none',
+                          transition: 'all 0.12s ease'
+                        }}
+                      >
+                        {pkg.offer_label || monthsLabel(pkg.duration_months + pkg.free_months)}
+                      </button>
+                    );
+                  })}
                 </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '10px', fontSize: '12px', fontWeight: 700, color: '#344054' }}>
+                  <span>السعر المتفق عليه (ج.م)</span>
+                  <input
+                    type="number"
+                    min="1"
+                    value={price}
+                    onChange={(e) => setTypedPrice(e.target.value)}
+                    style={{ width: '130px', height: '34px', borderRadius: '9999px', border: '1px solid #D0D5DD', padding: '0 12px', fontSize: '13px', fontWeight: 800 }}
+                  />
+                </label>
               </div>
 
               {/* 4. Bonus Gift Section */}

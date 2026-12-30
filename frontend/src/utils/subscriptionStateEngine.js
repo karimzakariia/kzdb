@@ -33,6 +33,51 @@ export const PAYMENT_LIFECYCLE_STATUS = Object.freeze({
   REFUNDED: "REFUNDED"
 });
 
+/** One "ending soon" threshold for the whole system. */
+export const EXPIRING_SOON_DAYS = 7;
+
+const CAIRO_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
+
+const cairoDayNumber = (date) => {
+  const [y, m, d] = CAIRO_DAY.format(date).split("-").map(Number);
+  return Date.UTC(y, m - 1, d) / 86400000;
+};
+
+/**
+ * Whole Cairo calendar days from today to the end date: 0 on the last day, negative once it has
+ * passed. Null when there is no usable end date.
+ */
+export function daysUntilEnd(endDate, now = new Date()) {
+  if (!endDate) return null;
+  const end = new Date(endDate);
+  if (Number.isNaN(end.getTime())) return null;
+  return cairoDayNumber(end) - cairoDayNumber(now instanceof Date ? now : new Date(now));
+}
+
+/**
+ * The subscription as it stands now, whatever the stored status says. A missing end date never
+ * locks anyone, and the last day itself still works.
+ */
+export function resolveEffectiveSubscription(user, now = new Date()) {
+  const stored = String(user?.subscription_status || "").toUpperCase();
+  const days = daysUntilEnd(user?.subscription_end_date, now);
+  const end_date = days === null ? null : new Date(user.subscription_end_date).toISOString();
+
+  if (stored === "DEACTIVATED" || stored === "PERMANENTLY_PURGED") {
+    return { status: stored, days_remaining: days, end_date };
+  }
+  if (stored === CLIENT_LIFECYCLE_STATUS.FROZEN) {
+    return { status: stored, days_remaining: days === null ? null : Math.max(0, days), end_date };
+  }
+
+  let status = CLIENT_LIFECYCLE_STATUS.ACTIVE;
+  if (days !== null && stored !== "ACTIVE_VIP") {
+    if (days < 0) status = CLIENT_LIFECYCLE_STATUS.EXPIRED;
+    else if (days <= EXPIRING_SOON_DAYS) status = CLIENT_LIFECYCLE_STATUS.EXPIRING_SOON;
+  }
+  return { status, days_remaining: days, end_date };
+}
+
 /**
  * Resolves decoupled operational states for a trainee without terminology collision.
  */
@@ -56,16 +101,14 @@ export function resolveTraineeOverallState({
   if (subscription_status === CLIENT_LIFECYCLE_STATUS.FROZEN) {
     clientLifecycle = CLIENT_LIFECYCLE_STATUS.FROZEN;
     if (hasValidEnd) {
-      const end = new Date(subscription_end_date);
-      daysRemaining = Math.max(0, Math.ceil((end.getTime() - nowDate.getTime()) / (1000 * 3600 * 24)));
+      daysRemaining = Math.max(0, daysUntilEnd(subscription_end_date, nowDate));
     }
   } else if (hasValidStart && hasValidEnd) {
-    const end = new Date(subscription_end_date);
-    daysRemaining = Math.ceil((end.getTime() - nowDate.getTime()) / (1000 * 3600 * 24));
+    daysRemaining = daysUntilEnd(subscription_end_date, nowDate);
 
-    if (daysRemaining > 7) {
+    if (daysRemaining > EXPIRING_SOON_DAYS) {
       clientLifecycle = CLIENT_LIFECYCLE_STATUS.ACTIVE;
-    } else if (daysRemaining > 0 && daysRemaining <= 7) {
+    } else if (daysRemaining >= 0) {
       clientLifecycle = CLIENT_LIFECYCLE_STATUS.EXPIRING_SOON;
     } else {
       clientLifecycle = CLIENT_LIFECYCLE_STATUS.EXPIRED;

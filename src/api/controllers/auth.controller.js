@@ -11,6 +11,8 @@ import { generateCsrfToken } from "../middlewares/csrfProtection.js";
 import { serializeUserUnitPreferences, parseUserUnitPreferences } from "../../../frontend/src/utils/unitConverter.js";
 import { restoreClientAccountService, isPurged } from "../services/deletionLifecycle.service.js";
 import { isCoachEntryAllowed, COACH_ENTRY_COOKIE, coachEntryCookieOptions } from "../utils/coachEntry.js";
+import { loadAppSettings, resolvePackage } from "../services/appSettings.service.js";
+import { resolveEffectiveSubscription } from "../../execution-engines/subscription-state-engine.js";
 
 // Compared when there is no hash to check, so every refused email login does
 // the same work. Same cost (10) as the stored password hashes.
@@ -583,7 +585,18 @@ export const getProfile = async (req, res) => {
     const user = await User.findByPk(req.user.id);
     if (!user) return res.status(404).json({ error: "User not found" });
 
-    return res.status(200).json({ user });
+    await loadAppSettings();
+    const pkg = resolvePackage(user.subscription_package);
+    return res.status(200).json({
+      user,
+      // The subscription as it stands now; the client app locks its screens by this.
+      subscription: {
+        ...resolveEffectiveSubscription(user),
+        package_code: user.subscription_package || null,
+        package_name: pkg.name_ar,
+        tier: pkg.tier,
+      },
+    });
   } catch (err) {
     console.error("getProfile error:", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -675,9 +688,38 @@ export const restoreClientAccount = async (req, res) => {
 /**
  * تسجيل خروج الكوتش/الإدارة ومسح كوكيز الجلسة المحمية
  */
+// Signing out also ends the staff session on the server: a copied token or a
+// second coach_token cookie must stop working. Only a token that is still the
+// current one counts, so a replayed old token cannot sign the coach out again.
+const revokeStaffSessions = async (req) => {
+  const candidates = [];
+  const auth = req.headers?.authorization;
+  if (auth && auth.startsWith('Bearer ')) candidates.push(auth.slice(7));
+  const cookie = req.headers?.cookie?.match(/(?:^|;\s*)coach_token=([^;]+)/);
+  if (cookie) candidates.push(decodeURIComponent(cookie[1]));
+
+  const revoked = new Set();
+  for (const token of candidates) {
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch {
+      continue;
+    }
+    if (!decoded?.id || revoked.has(decoded.id)) continue;
+    const user = await User.findByPk(decoded.id, { attributes: ['id', 'role', 'token_version'] });
+    if (!user || (user.role !== 'ADMIN' && user.role !== 'COACH')) continue;
+    if (decoded.token_version !== user.token_version) continue;
+    await user.update({ token_version: (user.token_version || 1) + 1 });
+    revoked.add(user.id);
+    recordAuditEvent({ event: 'LOGOUT', req, status: 'SUCCESS', userId: user.id });
+  }
+};
+
 export const logout = async (req, res) => {
   try {
     clearCoachCookies(res);
+    await revokeStaffSessions(req);
     return res.status(200).json({ success: true, message: "تم تسجيل الخروج بنجاح." });
   } catch (err) {
     console.error("logout error:", err);

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { addReopenTag } from "../src/api/utils/intakeReopen.js";
 import assert from "node:assert/strict";
 
 import { submitPublicIntake, generateDraftFromIntake, approveAndPublishIntake } from "../src/api/controllers/intake.controller.js";
@@ -102,6 +103,9 @@ test("intake drafts inherit a monotonically increasing version per client", asyn
       const approve = mockRes();
       await approveAndPublishIntake({ params: { submission_id: first.id }, body: { medical_review_confirmed: true } }, approve.res);
       assert.equal(approve.out.status, 200, `approve failed: ${JSON.stringify(approve.out.body)}`);
+      // Step 3: an approved form is closed until the coach reopens it.
+      const owner = await User.findByPk(first.user_id);
+      await owner.update({ notes: addReopenTag(owner.notes) });
 
       const { program } = await submitAndDraft();
       assert.equal(program.version, 2);

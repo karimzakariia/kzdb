@@ -2,11 +2,13 @@
  * Subscription Freeze Governance Engine (V2)
  *
  * Implements strict, auditable subscription freezing policies:
- * 1. Package-based freeze allowances (14 days for 4M, 28 days for 8M, 45 days for 12M).
+ * 1. Package-based freeze allowances (none for 1M, 14 days for 2M/4M, 28 days for 8M, 45 days for 12M).
  * 2. Same-day ceil rounding (at least 1 compensatory day to preserve trainee rights).
  * 3. Immutable structured freeze ledger (records, timestamps, reasons, and actors).
  * 4. Allowance exhaustion checks and remaining balance calculation.
  */
+
+import { resolveEffectiveSubscription } from "./subscriptionStateEngine.js";
 
 export const FREEZE_POLICIES = Object.freeze({
   ALLOWANCE_BY_PACKAGE: Object.freeze({
@@ -17,6 +19,14 @@ export const FREEZE_POLICIES = Object.freeze({
     MAX_YEARLY: 45,
     ELITE_YEARLY: 45,
     MAX_1M_TRIAL: 0,
+    MAX_1M: 0,
+    ELITE_1M: 0,
+    MAX_2M: 14,
+    ELITE_2M: 14,
+    MAX_4M: 14,
+    ELITE_4M: 14,
+    MAX_8M: 28,
+    ELITE_8M: 28,
     MAX: 14,
     ELITE: 14,
     DEFAULT: 14
@@ -32,6 +42,63 @@ export function getFreezeAllowanceForPackage(packageCode) {
   if (!packageCode) return FREEZE_POLICIES.ALLOWANCE_BY_PACKAGE.DEFAULT;
   const clean = String(packageCode).trim().toUpperCase();
   return FREEZE_POLICIES.ALLOWANCE_BY_PACKAGE[clean] ?? FREEZE_POLICIES.ALLOWANCE_BY_PACKAGE.DEFAULT;
+}
+
+/** The allowance for a package length, for packages the coach defines. */
+export function freezeAllowanceForDays(totalDays) {
+  const days = Number(totalDays);
+  if (!Number.isFinite(days) || days <= 0) return FREEZE_POLICIES.ALLOWANCE_BY_PACKAGE.DEFAULT;
+  if (days < 45) return 0;
+  if (days <= 150) return 14;
+  if (days <= 300) return 28;
+  return 45;
+}
+
+const HISTORY_PREFIX = "[FREEZE_HISTORY:";
+// What the old pattern-based removal left behind: everything after the first "}]" of a block.
+const BROKEN_HISTORY_TAIL = /,"used_days":\d+(?:\.\d+)?,"last_updated":"[^"]*"\}\]/g;
+
+/** The first history block: its start, the end of its JSON and of the whole tag. Null if none. */
+function findHistoryBlock(notes, from = 0) {
+  const start = notes.indexOf(HISTORY_PREFIX, from);
+  if (start === -1) return null;
+  const jsonStart = start + HISTORY_PREFIX.length;
+  let depth = 0;
+  let inString = false;
+  for (let i = jsonStart; i < notes.length; i++) {
+    const ch = notes[i];
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0) {
+        const jsonEnd = i + 1;
+        return { start, jsonStart, jsonEnd, end: notes[jsonEnd] === "]" ? jsonEnd + 1 : jsonEnd };
+      }
+    }
+  }
+  return null;
+}
+
+/** The notes without any freeze history, broken leftovers included; everything else is kept. */
+function stripFreezeHistory(notes) {
+  let out = String(notes || "");
+  for (let block = findHistoryBlock(out); block; block = findHistoryBlock(out)) {
+    out = out.slice(0, block.start) + out.slice(block.end);
+  }
+  return out.replace(BROKEN_HISTORY_TAIL, "").replace(/\n{2,}/g, "\n");
+}
+
+/** Notes with one intact history block and no leftovers from the old removal. */
+function repairFreezeNotes(notes) {
+  const history = findHistoryBlock(notes) ? parseFreezeHistory(notes) : null;
+  const rest = stripFreezeHistory(notes).trim();
+  return history ? `${rest}\n${serializeFreezeHistory(history)}`.trim() : rest;
 }
 
 /**
@@ -51,32 +118,16 @@ export function parseFreezeHistory(notes = "") {
   let state = { ...defaultState };
 
   // 1. Look for structured JSON block: [FREEZE_HISTORY:{...}]
-  const prefix = "[FREEZE_HISTORY:";
-  const idx = notes.indexOf(prefix);
-  if (idx !== -1) {
-    const after = notes.slice(idx + prefix.length);
-    let depth = 0;
-    let endIdx = -1;
-    for (let i = 0; i < after.length; i++) {
-      if (after[i] === "{") depth++;
-      else if (after[i] === "}") {
-        depth--;
-        if (depth === 0) {
-          endIdx = i + 1;
-          break;
-        }
+  const block = findHistoryBlock(notes);
+  if (block) {
+    try {
+      const parsed = JSON.parse(notes.slice(block.jsonStart, block.jsonEnd));
+      if (parsed && typeof parsed === "object") {
+        state.records = Array.isArray(parsed.records) ? parsed.records : [];
+        state.used_days = Number(parsed.used_days) || state.records.reduce((sum, r) => sum + (Number(r.days) || 0), 0);
       }
-    }
-    if (endIdx !== -1) {
-      try {
-        const parsed = JSON.parse(after.slice(0, endIdx));
-        if (parsed && typeof parsed === "object") {
-          state.records = Array.isArray(parsed.records) ? parsed.records : [];
-          state.used_days = Number(parsed.used_days) ?? state.records.reduce((sum, r) => sum + (Number(r.days) || 0), 0);
-        }
-      } catch {
-        // Fallback
-      }
+    } catch {
+      // Unreadable history: keep the empty state.
     }
   }
 
@@ -132,19 +183,31 @@ export function calculateFreezeDays(startDate, endDate = new Date()) {
 /**
  * Evaluates whether a client is eligible to initiate a new freeze.
  */
-export function evaluateFreezeEligibility({ packageCode, notes = "", requestedDays = 1, currentStatus = "ACTIVE" }) {
+export function evaluateFreezeEligibility({ packageCode, notes = "", requestedDays = 1, currentStatus = "ACTIVE", endDate = null, now = new Date(), allowanceDays = null }) {
+  const allowance = allowanceDays ?? getFreezeAllowanceForPackage(packageCode);
   if (currentStatus === "FROZEN") {
     return {
       eligible: false,
       reason_code: "ALREADY_FROZEN",
       message_ar: "الاشتراك مجمد بالفعل، يجب الاستئناف أولاً قبل تجميد جديد",
       remaining_days: 0,
-      total_allowance: getFreezeAllowanceForPackage(packageCode),
+      total_allowance: allowance,
       used_days: 0
     };
   }
 
-  const totalAllowance = getFreezeAllowanceForPackage(packageCode);
+  if (resolveEffectiveSubscription({ subscription_status: currentStatus, subscription_end_date: endDate }, now).status === "EXPIRED") {
+    return {
+      eligible: false,
+      reason_code: "SUBSCRIPTION_EXPIRED",
+      message_ar: "الاشتراك منتهي؛ جدّده أولاً قبل التجميد",
+      remaining_days: 0,
+      total_allowance: allowance,
+      used_days: 0
+    };
+  }
+
+  const totalAllowance = allowance;
   const history = parseFreezeHistory(notes);
   const usedDays = history.used_days;
   const remainingDays = Math.max(0, totalAllowance - usedDays);
@@ -184,12 +247,15 @@ export function evaluateFreezeEligibility({ packageCode, notes = "", requestedDa
 /**
  * Initiates a freeze action, updating notes and setting subscription_status to FROZEN.
  */
-export function applyFreezeStart({ client, reason = FREEZE_POLICIES.DEFAULT_REASON, performedBy = "COACH", now = new Date() }) {
+export function applyFreezeStart({ client, reason = FREEZE_POLICIES.DEFAULT_REASON, performedBy = "COACH", now = new Date(), allowanceDays = null }) {
   const currentNotes = client.notes || "";
   const eligibility = evaluateFreezeEligibility({
     packageCode: client.subscription_package || client.package_tier,
     notes: currentNotes,
-    currentStatus: client.subscription_status
+    currentStatus: client.subscription_status,
+    endDate: client.subscription_end_date,
+    now,
+    allowanceDays
   });
 
   if (!eligibility.eligible) {
@@ -201,7 +267,8 @@ export function applyFreezeStart({ client, reason = FREEZE_POLICIES.DEFAULT_REAS
   }
 
   const startDateIso = (now instanceof Date ? now : new Date(now)).toISOString();
-  let updatedNotes = currentNotes;
+  // Notes a previous version broke are repaired on the way through.
+  let updatedNotes = repairFreezeNotes(currentNotes);
 
   // Clean old active marker if present
   updatedNotes = updatedNotes.replace(/\[FREEZE_START:.*?\]/g, "").trim();
@@ -229,7 +296,7 @@ export function applyFreezeResume({ client, now = new Date(), options = {} }) {
   const startDateStr = history.active_freeze_start || options.freezeStartDate;
   if (!startDateStr) {
     // If no explicit start date recorded, fallback safely to activating without extension
-    let cleanNotes = currentNotes.replace(/\[FREEZE_START:.*?\]/g, "").trim();
+    let cleanNotes = repairFreezeNotes(currentNotes).replace(/\[FREEZE_START:.*?\]/g, "").trim();
     return {
       success: true,
       subscription_status: "ACTIVE",
@@ -241,7 +308,7 @@ export function applyFreezeResume({ client, now = new Date(), options = {} }) {
   }
 
   const calculatedDays = calculateFreezeDays(startDateStr, nowDate);
-  const totalAllowance = getFreezeAllowanceForPackage(client.subscription_package || client.package_tier);
+  const totalAllowance = options.allowanceDays ?? getFreezeAllowanceForPackage(client.subscription_package || client.package_tier);
   const remainingBefore = Math.max(0, totalAllowance - history.used_days);
 
   // Cap added days to remaining allowance if enforced
@@ -266,9 +333,8 @@ export function applyFreezeResume({ client, now = new Date(), options = {} }) {
   const newUsedDays = history.used_days + effectiveDaysAdded;
 
   // Build clean notes with updated history block
-  let cleanNotes = currentNotes
+  let cleanNotes = stripFreezeHistory(currentNotes)
     .replace(/\[FREEZE_START:.*?\]/g, "")
-    .replace(/\[FREEZE_HISTORY:\{[\s\S]*?\}\]/g, "")
     .trim();
 
   const serializedHistory = serializeFreezeHistory({

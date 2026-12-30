@@ -39,7 +39,7 @@ test("B38: backup registry covers every Sequelize model table, meal logs include
   const backupTables = BACKUP_TABLES.map((t) => t.tableName).sort();
   assert.deepEqual(backupTables, uniqueModelTables);
   assert.ok(backupTables.includes("meal_logs"), "meal_logs must be backed up");
-  assert.equal(BACKUP_TABLES.length, 13);
+  assert.equal(BACKUP_TABLES.length, 14); // step 3 added app_settings
 });
 
 test("B38: a failing table fails the whole collection loudly, naming the table", async () => {

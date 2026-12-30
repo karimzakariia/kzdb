@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { submitPublicIntake, generateDraftFromIntake, approveAndPublishIntake } from "../src/api/controllers/intake.controller.js";
 import { resolveCountryFromPhone } from "../src/api/controllers/program.controller.js";
 import { User, IntakeSubmission, Program } from "../src/api/models/index.js";
+import { addReopenTag } from "../src/api/utils/intakeReopen.js";
 import sequelize from "../src/api/config/database.js";
 import { toEngineInput } from "../src/intake-decision-engine/adapters/engine-input.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
@@ -110,6 +111,9 @@ async function cleanup() {
 }
 
 async function submitAndDraft(answers) {
+  // Step 3: an approved form is closed until the coach reopens it.
+  const owner = await User.findOne({ where: { client_code: CODE } });
+  if (owner) await owner.update({ notes: addReopenTag(owner.notes) });
   const submit = mockRes();
   await submitPublicIntake({ body: { client_code: CODE, phone_number: PHONE, answers } }, submit.res);
   assert.equal(submit.out.status, 201, `submit failed: ${JSON.stringify(submit.out.body)}`);

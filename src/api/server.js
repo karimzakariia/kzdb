@@ -31,7 +31,7 @@ import { getPrivacyPolicy, getTermsOfService, getDeleteAccountPage } from "./con
 import { requireAuth, requireAdmin } from "./middlewares/auth.middleware.js";
 import { securityHeaders } from "./middlewares/securityHeaders.js";
 import { csrfProtection, isTrustedOrigin } from "./middlewares/csrfProtection.js";
-import { exportRateLimiter, engineCalculatorRateLimiter } from "./middlewares/rateLimiter.js";
+import { exportRateLimiter, engineCalculatorRateLimiter, publicSettingsRateLimiter } from "./middlewares/rateLimiter.js";
 import { recordAuditEvent, readRecentAuditEvents } from "./services/auditLog.service.js";
 import { assessServiceScope, outsideScopeResponse } from "./services/serviceScope.js";
 import { User } from "./models/index.js";
@@ -40,6 +40,15 @@ import { requirePdfExportOwnership } from "./utils/pdfExportAccess.js";
 import { UPLOADS_DIR } from "./config/storagePaths.js";
 import { isCoachEntryPath, coachEntryCookieValue, coachEntryCookieOptions, COACH_ENTRY_COOKIE } from "./utils/coachEntry.js";
 import { applyFreezeStart, applyFreezeResume } from "../execution-engines/subscription-freeze-engine.js";
+import { resolveEffectiveSubscription, daysUntilEnd } from "../execution-engines/subscription-state-engine.js";
+import { freezeAllowanceFor } from "./controllers/subscription.controller.js";
+import { getPublicSettings } from "./controllers/admin-settings.controller.js";
+import { requireActiveSubscription } from "./middlewares/requireActiveSubscription.js";
+import { loadAppSettings, getPackages, resolvePackage } from "./services/appSettings.service.js";
+import { canonicalizePackageCode } from "./services/packageCatalog.js";
+import { initDailySubscriptionSync } from "./services/subscriptionSync.service.js";
+import { healExpiredStatus } from "./utils/healExpiredStatus.js";
+import { addReopenTag } from "./utils/intakeReopen.js";
 
 // Deterministic Clinical Execution Engines
 import { getPrehabRoutine } from "../execution-engines/postural-prehab-engine.js";
@@ -53,6 +62,7 @@ import { evaluateDailyHabits, calculateStreakStatus, correlateHabitsWithWeightCh
 // remain in coach-triage-engine.js, covered by tests, for C5 to decide on.
 import { calculateWarmupLadder } from "../execution-engines/warmup-ladder-engine.js";
 import { generatePrintablePlanHTML } from "../utils/pdf-plan-exporter.js";
+import { buildClientsCsv } from "./services/clientsCsv.service.js";
 
 dotenv.config();
 
@@ -200,7 +210,10 @@ app.post("/api/v1/engines/habits/evaluate-daily", engineCalculatorRateLimiter, (
 // canonical check-in engine (evaluateCheckin), reached via the check-in
 // submit route.
 
-app.post("/api/v1/pdf/export", engineCalculatorRateLimiter, requireAuth, requirePdfExportOwnership, (req, res) => {
+// Identity, payment details and active packages for visitors and clients.
+app.get("/api/v1/public/settings", publicSettingsRateLimiter, getPublicSettings);
+
+app.post("/api/v1/pdf/export", engineCalculatorRateLimiter, requireAuth, requireActiveSubscription, requirePdfExportOwnership, (req, res) => {
   try {
     const html = generatePrintablePlanHTML(req.body);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -236,31 +249,18 @@ app.post('/api/v1/coach/update-client', requireAuth, requireAdmin, async (req, r
 // Coach CSV Export Endpoint
 app.get("/api/v1/coach/export-clients-csv", requireAuth, requireAdmin, exportRateLimiter, async (req, res) => {
   try {
-    const clients = await User.findAll({ order: [['createdAt', 'DESC']] });
-
-    const headers = ['ID', 'الاسم', 'الهاتف', 'الهدف', 'الوزن الحالي', 'السعرات المستهدفة', 'حالة الاشتراك'];
-    const csvRows = clients.map(c => [
-      c.id,
-      `"${(c.full_name || c.name || '').replace(/"/g, '""')}"`,
-      `"${c.phone_number || ''}"`,
-      c.goal || '',
-      c.current_weight_kg || c.starting_weight_kg || '',
-      c.target_calories || '',
-      c.subscription_status || 'ACTIVE'
-    ].join(','));
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...csvRows].join('\n');
+    const csv = await buildClientsCsv();
 
     recordAuditEvent({
       event: 'EXPORT_CLIENTS_CSV',
       req,
       status: 'SUCCESS',
-      details: { endpoint: '/api/v1/coach/export-clients-csv', count: clients.length }
+      details: { endpoint: '/api/v1/coach/export-clients-csv', count: csv.count }
     });
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename=antigravity_clients.csv');
-    res.send(csvContent);
+    res.send(csv.content);
   } catch (err) {
     recordAuditEvent({
       event: 'EXPORT_CLIENTS_CSV',
@@ -275,32 +275,18 @@ app.get("/api/v1/coach/export-clients-csv", requireAuth, requireAdmin, exportRat
 // CSV Export Endpoint for Clients
 app.get("/api/v1/clients/export/csv", requireAuth, requireAdmin, exportRateLimiter, async (req, res) => {
   try {
-    const clientsData = await User.findAll({ order: [['createdAt', 'DESC']] });
-
-    const headers = ['المعرف', 'الاسم', 'الهاتف', 'النوع', 'الهدف', 'الوزن الحالي (كجم)', 'السعرات المستهدفة', 'حالة الاشتراك'];
-    const rows = clientsData.map((c) => [
-      c.id,
-      `"${(c.full_name || c.name || '').replace(/"/g, '""')}"`,
-      c.phone_number || '',
-      c.gender || '',
-      c.goal || '',
-      c.current_weight_kg || c.starting_weight_kg || '',
-      c.target_calories || '',
-      c.subscription_status || 'ACTIVE'
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csv = await buildClientsCsv();
 
     recordAuditEvent({
       event: 'EXPORT_CLIENTS_CSV',
       req,
       status: 'SUCCESS',
-      details: { endpoint: '/api/v1/clients/export/csv', count: clientsData.length }
+      details: { endpoint: '/api/v1/clients/export/csv', count: csv.count }
     });
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="clients_export.csv"');
-    res.send(csvContent);
+    res.send(csv.content);
   } catch (err) {
     recordAuditEvent({
       event: 'EXPORT_CLIENTS_CSV',
@@ -327,11 +313,25 @@ app.post('/api/v1/coach/add-gift-days', requireAuth, requireAdmin, async (req, r
     if (!user) return res.status(404).json({ success: false, message: 'المشترك غير موجود' });
     if (isPurged(user)) return res.status(410).json({ success: false, message: 'تم مسح هذا الحساب نهائياً ولا يمكن تعديله.' });
 
-    const currentEnd = user.subscription_end_date ? new Date(user.subscription_end_date) : new Date();
-    currentEnd.setDate(currentEnd.getDate() + Number(days));
-    await user.update({ subscription_end_date: currentEnd });
+    const giftDays = Number(days);
+    if (!Number.isInteger(giftDays) || giftDays < 1 || giftDays > 365) {
+      return res.status(400).json({ success: false, message: 'عدد الأيام يجب أن يكون رقماً صحيحاً من 1 إلى 365' });
+    }
 
-    res.json({ success: true, message: `تمت إضافة ${days} يوماً مجانية بنجاح` });
+    // An expired subscription counts the gift from today, otherwise the days would land in the past.
+    const left = daysUntilEnd(user.subscription_end_date);
+    const expired = user.subscription_status !== 'FROZEN' && left !== null && left < 0;
+    const currentEnd = user.subscription_end_date && !expired ? new Date(user.subscription_end_date) : new Date();
+    currentEnd.setDate(currentEnd.getDate() + giftDays);
+    user.subscription_end_date = currentEnd;
+    healExpiredStatus(user);
+    await user.save();
+
+    res.json({
+      success: true,
+      message: `تمت إضافة ${giftDays} يوماً مجانية بنجاح`,
+      subscription: resolveEffectiveSubscription(user)
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -363,9 +363,13 @@ app.post('/api/v1/coach/toggle-freeze', requireAuth, requireAdmin, async (req, r
     const newStatus = status === 'FROZEN' ? 'FROZEN' : 'ACTIVE';
     const now = new Date();
 
+    await loadAppSettings();
+    const allowanceDays = freezeAllowanceFor(user.subscription_package);
+
     if (newStatus === 'FROZEN') {
       const freezeResult = applyFreezeStart({
         client: user,
+        allowanceDays,
         reason: req.body.reason || 'طلب المشترك',
         performedBy: req.user?.email || 'COACH',
         now
@@ -407,6 +411,7 @@ app.post('/api/v1/coach/toggle-freeze', requireAuth, requireAdmin, async (req, r
         client: user,
         now,
         options: {
+          allowanceDays,
           reason: req.body.reason || 'استئناف الاشتراك',
           performedBy: req.user?.email || 'COACH'
         }
@@ -453,18 +458,70 @@ app.post('/api/v1/coach/toggle-freeze', requireAuth, requireAdmin, async (req, r
 // 3. Adjust Tier & Package
 app.post('/api/v1/coach/adjust-package', requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { client_id, tier, duration_months } = req.body;
+    const { client_id, package_code, tier, duration_months } = req.body;
     if (!client_id) return res.status(400).json({ success: false, message: 'Client ID required' });
 
     const user = await User.findByPk(client_id);
     if (!user) return res.status(404).json({ success: false, message: 'المشترك غير موجود' });
+    if (isPurged(user)) return res.status(410).json({ success: false, message: 'تم مسح هذا الحساب نهائياً ولا يمكن تعديله.' });
 
-    const updates = {};
-    if (tier) updates.tier = tier;
-    if (duration_months) updates.subscription_duration_months = duration_months;
-    await user.update(updates);
+    await loadAppSettings();
+    const months = duration_months === undefined || duration_months === null || duration_months === '' ? null : Number(duration_months);
+    const packages = getPackages();
+    let pkg = null;
+    if (package_code) {
+      const code = canonicalizePackageCode(package_code);
+      pkg = packages.find((p) => p.id === code) || null;
+    } else if (tier) {
+      const wantedTier = String(tier).toUpperCase();
+      const length = months === null ? resolvePackage(user.subscription_package).total_days : null;
+      pkg = packages.find((p) => p.tier === wantedTier && p.active
+        && (months === null ? p.total_days === length : p.duration_months + p.free_months === months)) || null;
+    }
+    if (!pkg) return res.status(400).json({ success: false, message: 'الباقة المطلوبة غير معروفة' });
 
-    res.json({ success: true, message: 'تم تحديث باقة المشترك بنجاح' });
+    // The price the client pays is never changed here.
+    user.subscription_package = pkg.id;
+    if (months !== null) {
+      const end = new Date(user.subscription_start_date || Date.now());
+      end.setDate(end.getDate() + pkg.total_days);
+      user.subscription_end_date = end;
+      healExpiredStatus(user);
+    }
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'تم تحديث باقة المشترك بنجاح',
+      package_code: pkg.id,
+      subscription: resolveEffectiveSubscription(user)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Lets the client fill the intake form again (prefilled). The current plan stays visible.
+app.post('/api/v1/coach/reopen-intake', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { client_id } = req.body;
+    if (!client_id) return res.status(400).json({ success: false, message: 'Client ID required' });
+
+    const user = await User.findByPk(client_id);
+    if (!user || user.role !== 'CLIENT') return res.status(404).json({ success: false, message: 'المشترك غير موجود' });
+    if (isPurged(user)) return res.status(410).json({ success: false, message: 'تم مسح هذا الحساب نهائياً ولا يمكن تعديله.' });
+
+    await user.update({ notes: addReopenTag(user.notes) });
+    recordAuditEvent({
+      event: 'INTAKE_REOPENED',
+      req,
+      status: 'SUCCESS',
+      userId: req.user?.id,
+      userRole: req.user?.role,
+      details: { client_id: user.id }
+    });
+
+    res.json({ success: true, message: 'تم فتح الاستمارة للمتدرب لتحديثها' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -630,6 +687,8 @@ const startServer = async () => {
     console.log("Database connection established successfully.");
     await sequelize.sync();
     console.log("Database synced.");
+    // Seeds the settings and packages table on the first boot only.
+    await loadAppSettings({ force: true });
     // P2-C7: one-time migration of the pre-C7 JSON notification store into
     // the database. Guarded: a failure logs and never blocks boot.
     try {
@@ -639,6 +698,7 @@ const startServer = async () => {
     }
     initDailyBackupScheduler();
     initDailyCycleScheduler();
+    initDailySubscriptionSync();
     // Purge needs a live database, so it starts only here (success path),
     // never in the mock-persistence fallback below.
     initDailyPurgeScheduler();

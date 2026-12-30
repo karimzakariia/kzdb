@@ -11,6 +11,21 @@ import {
   handleConditionalGet,
   getCacheStats
 } from '../services/catalogCache.service.js';
+import {
+  DEFAULT_SYSTEM_SETTINGS,
+  getPackages,
+  getSystemSettings,
+  loadAppSettings,
+  saveSystemSettings,
+  updatePackages
+} from '../services/appSettings.service.js';
+import {
+  PACKAGE_CODE_ALIASES,
+  PackageValidationError,
+  normalizePackage,
+  publicPackage
+} from '../services/packageCatalog.js';
+import { User } from '../models/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,7 +34,6 @@ const SETTINGS_DIR = path.join(__dirname, '../../../data/settings');
 const INTAKE_QUESTIONS_FILE = path.join(SETTINGS_DIR, 'intake_questions.json');
 const EXERCISES_CATALOG_FILE = path.join(SETTINGS_DIR, 'exercises_catalog.json');
 const FOODS_CATALOG_FILE = path.join(SETTINGS_DIR, 'foods_catalog.json');
-const SYSTEM_SETTINGS_FILE = path.join(SETTINGS_DIR, 'system_settings.json');
 
 // Helper to ensure settings directory exists
 function ensureSettingsDir() {
@@ -456,161 +470,52 @@ export const deleteAdminExercise = (req, res) => {
 };
 
 // ----------------------------------------------------
-// SUBSCRIPTION PACKAGES MANAGEMENT
+// SUBSCRIPTION PACKAGES MANAGEMENT (stored in app_settings)
 // ----------------------------------------------------
-const PACKAGES_FILE = path.join(SETTINGS_DIR, 'subscription_packages.json');
+const listResponse = (extra = {}) => ({ success: true, ...extra, packages: getPackages() });
 
-const DEFAULT_PACKAGES = [
-  {
-    id: "MAX_4M",
-    name_ar: "باقة MAX (4 شهور)",
-    name_en: "MAX (4 Months)",
-    badge_ar: "4 شهور",
-    duration_months: 4,
-    free_months: 0,
-    total_months: 4,
-    price_egp: 2800,
-    features: [
-      "متابعة دورية مباشرة عبر الواتساب",
-      "خطة تغذية مخصصة وتعديل دوري",
-      "برنامج تدريبي كامل للجيم والبيت",
-      "تحليل مقاطع الفيديو والتكنيك"
-    ],
-    active: true,
-    is_featured: true,
-    order: 1
-  },
-  {
-    id: "MAX_6M",
-    name_ar: "باقة MAX (6 شهور)",
-    name_en: "MAX (6 Months)",
-    badge_ar: "6 شهور",
-    duration_months: 6,
-    free_months: 0,
-    total_months: 6,
-    price_egp: 4200,
-    features: [
-      "متابعة دورية مباشرة عبر الواتساب",
-      "خطة تغذية وتعديل مستمر",
-      "برمجة تدريبية لميزوسايكلز متعددة",
-      "تحليل حركي وتكنيك مستمر"
-    ],
-    active: true,
-    is_featured: false,
-    order: 2
-  },
-  {
-    id: "ELITE_4M",
-    name_ar: "باقة إيليت (4 شهور)",
-    name_en: "ELITE (4 Months)",
-    badge_ar: "4 شهور",
-    duration_months: 4,
-    free_months: 0,
-    total_months: 4,
-    price_egp: 3800,
-    features: [
-      "متابعة وتدريب شخصي مخصص",
-      "تعديل فوري للماكروز والدايت",
-      "تحليل حركي متقدم وبروتوكول استشفاء",
-      "دعم سريري وإصابات كامل"
-    ],
-    active: true,
-    is_featured: true,
-    order: 3
-  },
-  {
-    id: "ELITE_6M",
-    name_ar: "باقة إيليت (6 شهور)",
-    name_en: "ELITE (6 Months)",
-    badge_ar: "6 شهور",
-    duration_months: 6,
-    free_months: 0,
-    total_months: 6,
-    price_egp: 5800,
-    features: [
-      "متابعة وتدريب شخصي مخصص",
-      "تعديل فوري للماكروز والدايت",
-      "تحليل حركي متقدم وبروتوكول استشفاء",
-      "دعم سريري وإصابات كامل"
-    ],
-    active: true,
-    is_featured: false,
-    order: 4
-  }
-];
-
-export function getPackagesFile() {
-  ensureSettingsDir();
-  if (!fs.existsSync(PACKAGES_FILE)) {
-    fs.writeFileSync(PACKAGES_FILE, JSON.stringify(DEFAULT_PACKAGES, null, 2), 'utf8');
-    return DEFAULT_PACKAGES;
-  }
+export const getSubscriptionPackages = async (req, res) => {
   try {
-    const raw = fs.readFileSync(PACKAGES_FILE, 'utf8');
-    return JSON.parse(raw);
-  } catch (e) {
-    return DEFAULT_PACKAGES;
-  }
-}
-
-export function savePackagesFile(packages) {
-  ensureSettingsDir();
-  fs.writeFileSync(PACKAGES_FILE, JSON.stringify(packages, null, 2), 'utf8');
-}
-
-export const getSubscriptionPackages = (req, res) => {
-  try {
-    const packages = getPackagesFile();
-    return res.status(200).json({ success: true, packages });
+    await loadAppSettings({ force: true });
+    return res.status(200).json(listResponse());
   } catch (err) {
     return res.status(500).json({ error: "فشل استرجاع الباقات", details: err.message });
   }
 };
 
-export const saveSubscriptionPackage = (req, res) => {
+export const saveSubscriptionPackage = async (req, res) => {
   try {
-    const pkgData = req.body;
-    let packages = getPackagesFile();
-
-    const pkgId = pkgData.id || `PKG_${Date.now()}`;
-    const idx = packages.findIndex(p => p.id === pkgId);
-
-    const fullPackage = {
-      id: pkgId,
-      name_ar: pkgData.name_ar || "باقة جديدة",
-      name_en: pkgData.name_en || "New Package",
-      badge_ar: pkgData.badge_ar || "",
-      duration_months: Number(pkgData.duration_months) || 3,
-      free_months: Number(pkgData.free_months) || 0,
-      total_months: (Number(pkgData.duration_months) || 3) + (Number(pkgData.free_months) || 0),
-      price_egp: Number(pkgData.price_egp) || 2500,
-      features: Array.isArray(pkgData.features) ? pkgData.features : (typeof pkgData.features === 'string' ? pkgData.features.split('\n').filter(Boolean) : []),
-      active: pkgData.active !== undefined ? pkgData.active : true,
-      is_featured: Boolean(pkgData.is_featured),
-      order: Number(pkgData.order) || (packages.length + 1)
-    };
-
-    if (idx === -1) {
-      packages.push(fullPackage);
-    } else {
-      packages[idx] = { ...packages[idx], ...fullPackage };
-    }
-
-    savePackagesFile(packages);
-    return res.status(200).json({ success: true, message: "تم حفظ بيانات الباقة بنجاح", package: fullPackage, packages });
+    const input = req.body || {};
+    let saved;
+    await updatePackages((packages) => {
+      const id = String(input.id || "").trim().toUpperCase();
+      const existing = packages.find((p) => p.id === id) || null;
+      saved = normalizePackage(input, existing, packages);
+      return existing ? packages.map((p) => (p.id === saved.id ? saved : p)) : [...packages, saved];
+    });
+    return res.status(200).json(listResponse({ message: "تم حفظ بيانات الباقة بنجاح", package: saved }));
   } catch (err) {
+    if (err instanceof PackageValidationError) return res.status(400).json({ error: err.message });
+    console.error("saveSubscriptionPackage error:", err);
     return res.status(500).json({ error: "فشل حفظ الباقة", details: err.message });
   }
 };
 
-export const deleteSubscriptionPackage = (req, res) => {
+export const deleteSubscriptionPackage = async (req, res) => {
   try {
-    const { id } = req.params;
-    let packages = getPackagesFile();
-    packages = packages.filter(p => p.id !== id);
-    savePackagesFile(packages);
-    return res.status(200).json({ success: true, message: "تم حذف الباقة بنجاح", packages });
+    const id = String(req.params.id || "").trim().toUpperCase();
+    const codes = [id, ...Object.keys(PACKAGE_CODE_ALIASES).filter((k) => PACKAGE_CODE_ALIASES[k] === id)];
+    const users = await User.count({ where: { subscription_package: codes } });
+    if (users > 0) {
+      return res.status(409).json({
+        code: "PACKAGE_IN_USE",
+        error: `لا يمكن حذف باقة مسجل عليها ${users} مشترك. أخفِ الباقة بدلاً من حذفها.`,
+      });
+    }
+    await updatePackages((packages) => packages.filter((p) => p.id !== id));
+    return res.status(200).json(listResponse({ message: "تم حذف الباقة بنجاح" }));
   } catch (err) {
+    console.error("deleteSubscriptionPackage error:", err);
     return res.status(500).json({ error: "فشل حذف الباقة", details: err.message });
   }
 };
@@ -719,76 +624,43 @@ export const deleteAdminFood = (req, res) => {
 };
 
 // ----------------------------------------------------
-// GLOBAL SYSTEM & COACH SETTINGS CONTROLLERS
+// GLOBAL SYSTEM & COACH SETTINGS CONTROLLERS (stored in app_settings)
 // ----------------------------------------------------
-export const DEFAULT_SYSTEM_SETTINGS = {
-  // Brand & Theme
-  primaryColor: '#0F172A',
-  hoverColor: '#334155',
-  paletteId: 'slate-navy',
+export { DEFAULT_SYSTEM_SETTINGS };
 
-  // Coach Business & Client-facing Info
-  coachName: 'Karim Zakaria',
-  coachTitle: 'أخصائي تغذية رياضية وإعداد بدني معتمد',
-  brandTitle: 'Z COACHING',
-  phone: '01001060503',
-  whatsappNumber: '201001060503',
-  instapayAddress: 'karim@instapay',
-  bankDetails: 'بنك CIB - حساب: 1000XXXXXXXX',
-  instagramUrl: 'https://instagram.com/zcoaching',
-  welcomeMessage: 'أهلاً بك في عائلة Z Coaching! تم تجهيز وتخصيص خطتك التدريبية والغذائية بعناية فائقة لتناسب أهدافك الحيوية.',
-  signatureText: 'معاً نحو نسختك الأقوى • كابتن Karim Zakaria',
-
-  // System Clinical Defaults
-  defaultDailySteps: 8000,
-  defaultWaterLiters: 3.5,
-  defaultRIR: 2,
-  smartAdaptationEnabled: true,
-  autoSaveIntake: true
-};
-
-export function getSystemSettingsFile() {
-  ensureSettingsDir();
-  if (!fs.existsSync(SYSTEM_SETTINGS_FILE)) {
-    try {
-      fs.writeFileSync(SYSTEM_SETTINGS_FILE, JSON.stringify(DEFAULT_SYSTEM_SETTINGS, null, 2), 'utf8');
-      return { ...DEFAULT_SYSTEM_SETTINGS };
-    } catch (e) {
-      return { ...DEFAULT_SYSTEM_SETTINGS };
-    }
-  }
+export const getAdminSystemSettings = async (req, res) => {
   try {
-    const raw = fs.readFileSync(SYSTEM_SETTINGS_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return { ...DEFAULT_SYSTEM_SETTINGS, ...parsed };
-  } catch (e) {
-    return { ...DEFAULT_SYSTEM_SETTINGS };
-  }
-}
-
-export function saveSystemSettingsFile(settings) {
-  ensureSettingsDir();
-  const current = getSystemSettingsFile();
-  const updated = { ...current, ...settings };
-  fs.writeFileSync(SYSTEM_SETTINGS_FILE, JSON.stringify(updated, null, 2), 'utf8');
-  return updated;
-}
-
-export const getAdminSystemSettings = (req, res) => {
-  try {
-    const settings = getSystemSettingsFile();
-    return res.status(200).json({ success: true, settings });
+    await loadAppSettings({ force: true });
+    return res.status(200).json({ success: true, settings: getSystemSettings() });
   } catch (err) {
     return res.status(500).json({ error: "فشل استرجاع إعدادات المنظومة", details: err.message });
   }
 };
 
-export const saveAdminSystemSettings = (req, res) => {
+export const saveAdminSystemSettings = async (req, res) => {
   try {
-    const updated = saveSystemSettingsFile(req.body);
-    return res.status(200).json({ success: true, message: "تم حفظ وتحديث إعدادات المنظومة بنجاح", settings: updated });
+    const settings = await saveSystemSettings(req.body);
+    return res.status(200).json({ success: true, message: "تم حفظ وتحديث إعدادات المنظومة بنجاح", settings });
   } catch (err) {
+    console.error("saveAdminSystemSettings error:", err);
     return res.status(500).json({ error: "فشل حفظ إعدادات المنظومة", details: err.message });
   }
 };
 
+/** What a visitor or a client may see: identity, payment details and the active packages. */
+export const getPublicSettings = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  await loadAppSettings();
+  const s = getSystemSettings();
+  return res.status(200).json({
+    success: true,
+    brandTitle: s.brandTitle,
+    coachName: s.coachName,
+    coachTitle: s.coachTitle,
+    whatsappNumber: s.whatsappNumber,
+    instapayAddress: s.instapayAddress,
+    bankDetails: s.bankDetails,
+    paymentInstructions: s.paymentInstructions,
+    packages: getPackages().filter((p) => p.active).map(publicPackage),
+  });
+};

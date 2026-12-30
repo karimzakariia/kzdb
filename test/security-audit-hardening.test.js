@@ -313,6 +313,7 @@ test('Security Audit & Hardening Suite (IDOR, Ownership, Router Coverage & DB Pa
       'program:POST:/swap-food': 'محرك التبديل الغذائي المكافئ لحساب مقادير الأطعمة البديلة',
 
       // Direct server.js routes
+      'server:GET:/api/v1/public/settings': 'اسم الكوتش وبيانات الدفع والباقات المعروضة للزوار، بلا أي بيانات عملاء',
       'server:GET:/api/v1/health': 'نقطة التحقق العامة من سلامة السيرفر وجاهزية الخدمات',
       'server:POST:/api/v1/engines/onboarding/generate-plan': 'محرك الحساب الرياضي لتوليد الخطة الأولى للمتدرب الجديد',
       'server:POST:/api/v1/engines/training/evaluate-progression': 'محرك حساب التدرج الرياضي والحمل الدوري للتمارين',

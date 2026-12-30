@@ -73,10 +73,14 @@ export default function MasterSettingsHub() {
     setSaving(true);
     try {
       const saved = saveCoachConfig(coachConfig);
-      await persistCoachConfigToServer(coachConfig);
+      const stored = await persistCoachConfigToServer(coachConfig);
+      if (!stored) {
+        alert('تعذر حفظ الإعدادات على الخادم. حاول مرة أخرى.');
+        return;
+      }
       if (saved) {
         setCoachConfig(saved);
-        setSaveSuccessMsg('تم حفظ الإعدادات بنجاح (ملحوظة: لسه مش مباشرة — لا تظهر للعملاء مباشرةً).');
+        setSaveSuccessMsg('تم حفظ الإعدادات بنجاح.');
         setTimeout(() => setSaveSuccessMsg(null), 3500);
       }
     } catch (err) {
@@ -108,28 +112,42 @@ export default function MasterSettingsHub() {
     try {
       const res = await fetch(`${API_BASE}/api/v1/admin-settings/packages`);
       const data = await res.json();
-      if (Array.isArray(data)) setPackages(data);
+      if (Array.isArray(data.packages)) setPackages(data.packages);
     } catch (e) {
       console.error('fetchPackages error:', e);
     }
   };
 
-  const handleSavePackage = async (pkgData) => {
+  // Returns whether the server accepted the change; its reason is shown when it did not.
+  const sendPackageRequest = async (path, options, failureText) => {
     try {
       setSaving(true);
-      const res = await fetch(`${API_BASE}/api/v1/admin-settings/packages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(pkgData)
-      });
-      const data = await res.json();
-      if (Array.isArray(data)) setPackages(data);
-      setPackageModalOpen(false);
-      setEditingPackage(null);
+      const res = await fetch(`${API_BASE}/api/v1/admin-settings/packages${path}`, options);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || failureText);
+        return false;
+      }
+      if (Array.isArray(data.packages)) setPackages(data.packages);
+      return true;
     } catch (err) {
-      alert('خطأ أثناء حفظ الباقة: ' + err.message);
+      alert(`${failureText}: ${err.message}`);
+      return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSavePackage = async (pkgData) => {
+    const saved = await sendPackageRequest('', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pkgData)
+    }, 'تعذر حفظ الباقة');
+    // A refused form stays open so nothing typed is lost.
+    if (saved) {
+      setPackageModalOpen(false);
+      setEditingPackage(null);
     }
   };
 
@@ -137,44 +155,10 @@ export default function MasterSettingsHub() {
     handleSavePackage({ ...pkg, active: !pkg.active });
   };
 
-  // P1-B11: impact check before a destructive delete. The old code
-  // asked only "are you sure" — with no hint how many clients sit on
-  // the package. The count is fetched on demand (the hub never loads
-  // clients otherwise) and embedded in the confirm; if it cannot be
-  // computed, the delete refuses rather than deleting blind.
+  // The server refuses to delete a package that clients are on, and says how many.
   const handleDeletePackage = async (id) => {
-    const pkg = (packages || []).find((item) => item.id === id);
-    let impactText = 'تعذر حساب عدد المتأثرين.';
-    try {
-      const res = await fetch(`${API_BASE}/api/v1/clients`);
-      if (!res.ok) throw new Error('clients fetch failed');
-      const data = await res.json();
-      const clients = Array.isArray(data.clients) ? data.clients : [];
-      const needles = [String(id), pkg?.name_ar ? String(pkg.name_ar) : null].filter(Boolean).map((s) => s.toUpperCase());
-      const affected = clients.filter((c) => {
-        const stored = String(c?.subscription_package || '').toUpperCase();
-        return stored && needles.some((n) => stored.includes(n));
-      }).length;
-      impactText = affected === 0
-        ? 'لا يوجد متدرب مسجل على هذه الباقة حسب البيانات الحالية.'
-        : `يوجد ${affected} متدرب مسجل على هذه الباقة حسب البيانات الحالية — حذفها سيؤثر عليهم.`;
-    } catch {
-      alert('تعذر حساب عدد المتأثرين بحذف الباقة — لم يتم الحذف، حاول مرة أخرى.');
-      return;
-    }
-    if (!window.confirm(`هل أنت متأكد من رغبتك في حذف هذه الباقة؟\n\n${impactText}`)) return;
-    try {
-      setSaving(true);
-      const res = await fetch(`${API_BASE}/api/v1/admin-settings/packages/${id}`, {
-        method: 'DELETE'
-      });
-      const data = await res.json();
-      if (Array.isArray(data)) setPackages(data);
-    } catch (err) {
-      alert('خطأ أثناء حذف الباقة: ' + err.message);
-    } finally {
-      setSaving(false);
-    }
+    if (!window.confirm('هل أنت متأكد من رغبتك في حذف هذه الباقة؟')) return;
+    await sendPackageRequest(`/${id}`, { method: 'DELETE' }, 'تعذر حذف الباقة');
   };
 
   const fetchIntakeSchema = async () => {
@@ -303,8 +287,8 @@ export default function MasterSettingsHub() {
           {/* Main Tabs */}
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             {[
-              { id: 'system', label: 'تخصيص وهوية الكوتش (System & Studio) — لسه مش مباشرة', icon: User },
-              { id: 'packages', label: 'باقات الاشتراك والأسعار (Packages) — لسه مش مباشرة', icon: CreditCard },
+              { id: 'system', label: 'تخصيص وهوية الكوتش (System & Studio)', icon: User },
+              { id: 'packages', label: 'باقات الاشتراك والأسعار (Packages)', icon: CreditCard },
               { id: 'intake', label: 'محرر استمارة الاشتراك (Intake Builder) — لسه مش مباشرة', icon: Layers },
             ].map(tab => {
               const Icon = tab.icon;
@@ -419,7 +403,7 @@ export default function MasterSettingsHub() {
             fontSize: '13px'
           }}
         >
-          تنبيه: التعديلات في هذه الصفحة لسه مش مباشرة — التعديل هنا يُحفظ في سجلات المنظومة لكنه لا يظهر للعملاء مباشرةً. التفاصيل تحت كل تاب.
+          تنبيه: الباقات والأسعار وبيانات التواصل والدفع تظهر للعملاء بعد الحفظ. محرر الاستمارة لسه مش مباشرة.
         </div>
 
         {/* ================= TAB 1: INTAKE BUILDER ================= */}
@@ -682,8 +666,8 @@ export default function MasterSettingsHub() {
         {/* ================= TAB 2: PACKAGES ================= */}
         {activeTab === 'packages' && (
           <FormSection
-            title="باقات الاشتراك والأسعار — لسه مش مباشرة"
-            description="إدارة الباقات والعروض والشهور المجانية والمميزات. ملحوظة: لسه مش مباشرة — صفحة الانضمام لا تعرض باقات، وأسعار التجديد ثابتة في الكود، فالتعديل هنا لا يظهر للعملاء حاليًا."
+            title="باقات الاشتراك والأسعار"
+            description="هذه الباقات تُستخدم في تسجيل المشتركين والتجديد. تعديل السعر لا يغيّر سعر المشتركين الحاليين، والباقة المخفية لا تظهر للاختيار."
           >
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px', marginTop: '10px' }}>
               {packages.map((pkg) => (
@@ -704,7 +688,7 @@ export default function MasterSettingsHub() {
                 >
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      {pkg.badge_ar ? (
+                      {pkg.offer_label ? (
                         <span style={{
                           background: '#F4F0FD',
                           border: '1px solid #DDD6FE',
@@ -714,7 +698,7 @@ export default function MasterSettingsHub() {
                           fontSize: '11px',
                           fontWeight: 700
                         }}>
-                          {pkg.badge_ar}
+                          {pkg.offer_label}
                         </span>
                       ) : <span />}
                       <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
@@ -730,8 +714,8 @@ export default function MasterSettingsHub() {
                     </h4>
 
                     <span style={{ color: '#667085', fontSize: '11.5px', display: 'block', marginBottom: '10px' }}>
-                      المدة: {pkg.total_months || (Number(pkg.duration_months || 0) + Number(pkg.free_months || 0))} شهور 
-                      {pkg.free_months > 0 ? ` (${pkg.duration_months} أساسي + ${pkg.free_months} مجاناً)` : ''}
+                      {pkg.tier} | {pkg.total_days} يوم | متابعة كل {pkg.checkin_interval_days} يوم
+                      {pkg.renewal_price_egp ? ` | التجديد ${pkg.renewal_price_egp} ج.م` : ''}
                     </span>
                     
                     <ul style={{ margin: 0, padding: '0 18px', fontSize: '12px', color: '#475467', lineHeight: 1.7 }}>
@@ -749,7 +733,7 @@ export default function MasterSettingsHub() {
                         onChange={() => handleTogglePackageActive(pkg)} 
                         style={{ width: '15px', height: '15px', accentColor: '#673DE6' }}
                       />
-                      <span>{pkg.active ? 'باقة نشطة' : 'معطلة'}</span>
+                      <span>{pkg.active ? 'ظاهرة للعملاء' : 'مخفية'}</span>
                     </label>
 
                     <div style={{ display: 'flex', gap: '6px' }}>
@@ -812,7 +796,7 @@ export default function MasterSettingsHub() {
                 fontSize: '13px'
               }}
             >
-              ملحوظة: لسه مش مباشرة — التعديل هنا يظهر للأدمن فقط؛ أجهزة العملاء تعرض الهوية الافتراضية، لأن مزامنة العملاء من السيرفر مقصورة على الأدمن. بيانات الدفع (إنستا باي/البنك) لا تُنشر أبدًا.
+              الاسم والمسمى والواتساب وبيانات الدفع تظهر للعملاء والزوار. إذا تركت بيانات الدفع فارغة يظهر لهم التواصل عبر الواتساب فقط.
             </div>
 
             {/* Feedback Alert if saved */}
@@ -910,6 +894,27 @@ export default function MasterSettingsHub() {
                   />
                 </div>
 
+              </div>
+            </FormSection>
+
+            <FormSection title="بيانات الدفع (تظهر للعملاء في صفحة التجديد)">
+              <div style={{ display: 'grid', gap: '12px', marginTop: '4px' }}>
+                {[
+                  { key: 'instapayAddress', label: 'عنوان إنستا باي', dir: 'ltr' },
+                  { key: 'bankDetails', label: 'بيانات التحويل البنكي', dir: 'rtl' },
+                  { key: 'paymentInstructions', label: 'تعليمات الدفع', dir: 'rtl' }
+                ].map(({ key, label, dir }) => (
+                  <label key={key} style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#344054' }}>
+                    <span style={{ display: 'block', marginBottom: '4px' }}>{label}</span>
+                    <input
+                      type="text"
+                      dir={dir}
+                      value={coachConfig[key] || ''}
+                      onChange={(e) => setCoachConfig({ ...coachConfig, [key]: e.target.value })}
+                      style={{ width: '100%', height: '42px', borderRadius: '12px', border: '1px solid #D0D5DD', padding: '0 14px', fontSize: '13px', outline: 'none', boxSizing: 'border-box', background: '#FFFFFF', color: '#101828' }}
+                    />
+                  </label>
+                ))}
               </div>
             </FormSection>
 

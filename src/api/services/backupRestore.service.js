@@ -76,6 +76,9 @@ export function decryptAndParseBackup(encryptedBuffer, { key } = {}) {
   if (!payload || typeof payload !== "object" || !payload.data) {
     throw new Error("Backup payload is missing its data section");
   }
+  for (const t of BACKUP_TABLES) {
+    if (t.optional && payload.data[t.key] === undefined) payload.data[t.key] = [];
+  }
   const missing = BACKUP_TABLES.filter((t) => !Array.isArray(payload.data[t.key])).map(
     (t) => t.key
   );
@@ -115,7 +118,8 @@ export async function restoreBackupData(payload, { sequelize, models, allowNonEm
   const counts = {};
   await sequelize.transaction(async (transaction) => {
     if (!allowNonEmpty) {
-      for (const t of BACKUP_TABLES) {
+      // Settings are seeded by any boot, so their rows do not make a target "in use".
+      for (const t of BACKUP_TABLES.filter((x) => !x.optional)) {
         const existing = await models[t.key].count({ transaction });
         if (existing > 0) {
           throw new Error(
@@ -127,6 +131,10 @@ export async function restoreBackupData(payload, { sequelize, models, allowNonEm
     }
     for (const t of BACKUP_TABLES) {
       const rows = payload.data[t.key];
+      if (t.optional && rows.length > 0) {
+        // The backup's settings replace the seeded ones; a backup without any leaves them alone.
+        await models[t.key].destroy({ where: { key: rows.map((r) => r.key) }, transaction });
+      }
       if (rows.length > 0) {
         await models[t.key].bulkCreate(rows, { transaction, validate: false });
       }

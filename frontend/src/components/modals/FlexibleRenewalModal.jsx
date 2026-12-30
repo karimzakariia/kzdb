@@ -8,13 +8,14 @@ import {
   Check
 } from 'lucide-react';
 import { API_BASE } from '../../config/api';
-import { RENEWAL_PRICING_MATRIX } from '../../config/renewalPricing';
+import { usePublicSettings } from '../../pages/ClientInteractiveApp/utils/publicSettings';
 import { PAYMENT_CHANNELS, paymentChannelLabel } from '../../config/payment-channels';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
+import { daysUntilEnd } from '../../utils/subscriptionStateEngine';
 
-// Renewal prices live in the single shared table (B16-1); re-exported here
-// so any existing importer of this module keeps working.
-export { RENEWAL_PRICING_MATRIX };
+// Packages and renewal prices are the ones the coach saved in the settings page.
+const renewalPrice = (pkg) => pkg?.renewal_price_egp ?? pkg?.price_egp ?? '';
+const monthsOf = (pkg) => (Number(pkg.duration_months) || 0) + (Number(pkg.free_months) || 0);
 
 // مقصود: ثابت أو دالة مشتركة بجوار المكوّن. تحذير Fast Refresh في بيئة التطوير فقط ولا أثر له على الإنتاج.
 // eslint-disable-next-line react/only-export-components
@@ -50,24 +51,44 @@ function formatArabicDate(isoDateStr) {
   return isoDateStr;
 }
 
-export default function FlexibleRenewalModal({ 
-  isOpen, 
+export default function FlexibleRenewalModal(props) {
+  if (!props.isOpen || !props.client) return null;
+  return <RenewalForm {...props} />;
+}
+
+function RenewalForm({ 
   onClose, 
   client, 
   onSuccess 
 }) {
   const currentTier = String(client?.package || client?.subscription_package || client?.package_tier || '').toUpperCase().includes('MAX') ? 'MAX' : 'ELITE';
 
-  // Form State
-  const [durationPreset, setDurationPreset] = useState('4_MONTHS'); // 4_MONTHS | 2_MONTHS | 1_MONTH | CUSTOM
-  const [targetTier, setTargetTier] = useState(currentTier); // MAX | ELITE
+  const settings = usePublicSettings();
+  const packages = settings?.packages || [];
+
+  // Form State. A null choice follows the client's current package and its renewal price.
+  const [chosenTier, setChosenTier] = useState(null); // MAX | ELITE
+  const [chosenId, setChosenId] = useState(null);
+  const [isCustom, setIsCustom] = useState(false);
   const [customDays, setCustomDays] = useState(120);
-  const [startMode, setStartMode] = useState('AFTER_REMAINING'); // AFTER_REMAINING | FROM_TODAY
-  const [amountEgp, setAmountEgp] = useState(RENEWAL_PRICING_MATRIX['4_MONTHS'].MAX);
+  const [chosenStartMode, setStartMode] = useState(null); // AFTER_REMAINING | FROM_TODAY
+  const [typedAmount, setTypedAmount] = useState(null); // the coach's final price
   const [currency, setCurrency] = useState('EGP'); // EGP | SAR | AED | KWD | USD
   const [paymentMethod, setPaymentMethod] = useState('INSTAPAY'); // CASH | VCASH | INSTAPAY | VISA — the four canonical channels (B28 P13)
   const [paymentType, _setPaymentType] = useState('FULL'); // FULL | DEPOSIT
+  const [reopenIntake, setReopenIntake] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  const targetTier = chosenTier || currentTier;
+  const tierPackages = packages.filter((p) => p.tier === targetTier);
+  const selected = tierPackages.find((p) => p.id === chosenId)
+    || tierPackages.find((p) => p.id === client.subscription_package)
+    || tierPackages.find((p) => p.is_featured)
+    || tierPackages[0]
+    || null;
+  const custom = isCustom || !selected;
+  const amountEgp = typedAmount ?? renewalPrice(selected);
 
   // Custom Dropdowns State
   const [isCurrencyOpen, setIsCurrencyOpen] = useState(false);
@@ -88,19 +109,6 @@ export default function FlexibleRenewalModal({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useEffect(() => {
-    if (client) {
-      const cDays = Number(client.daysRemaining ?? client.days_remaining ?? 0);
-      setStartMode(cDays > 0 ? 'AFTER_REMAINING' : 'FROM_TODAY');
-      const initialTier = String(client.package || client.subscription_package || client.package_tier || '').toUpperCase().includes('MAX') ? 'MAX' : 'ELITE';
-      setTargetTier(initialTier);
-      const initialPrice = RENEWAL_PRICING_MATRIX['4_MONTHS']?.[initialTier] || client.price || (initialTier === 'MAX' ? RENEWAL_PRICING_MATRIX['4_MONTHS'].MAX : RENEWAL_PRICING_MATRIX['4_MONTHS'].ELITE);
-      setAmountEgp(initialPrice);
-    }
-  }, [client]);
-
-  if (!isOpen || !client) return null;
-
   const clientName = client.full_name || client.name || `مشترك #${client.client_code || client.id}`;
   const cleanCode = String(client.client_code || client.id || '1').replace(/^client[-_]?/i, '').replace('#', '');
   const phone = client.phone_number || '';
@@ -109,31 +117,23 @@ export default function FlexibleRenewalModal({
   const isGenericName = !clientName || clientName.includes('متدرب جديد') || clientName.includes('قيد التعبئة') || clientName.toLowerCase().includes('client');
   const greetingText = isGenericName ? 'أهلاً بحضرتك يا فندم،' : `أهلاً بحضرتك يا أستاذ ${clientName.split(' ')[0]}،`;
 
-  // Handler for changing target tier
   const handleSelectTier = (newTier) => {
-    setTargetTier(newTier);
-    if (durationPreset !== 'CUSTOM' && RENEWAL_PRICING_MATRIX[durationPreset]?.[newTier]) {
-      setAmountEgp(RENEWAL_PRICING_MATRIX[durationPreset][newTier]);
-    }
+    setChosenTier(newTier);
+    setChosenId(null);
+    setTypedAmount(null);
   };
 
-  // Handler for changing duration preset
-  const handleSelectPreset = (presetId) => {
-    setDurationPreset(presetId);
-    if (presetId !== 'CUSTOM' && RENEWAL_PRICING_MATRIX[presetId]?.[targetTier]) {
-      setAmountEgp(RENEWAL_PRICING_MATRIX[presetId][targetTier]);
-    }
+  const handleSelectPackage = (id) => {
+    setChosenId(id);
+    setTypedAmount(null);
   };
 
   // Days remaining
   const currentDays = Number(client.daysRemaining ?? client.days_remaining ?? 0);
   const currentEndDate = client.end_date || client.subscription_end_date || '';
 
-  // Compute total added days
-  const addedDays = durationPreset === '4_MONTHS' ? 120 :
-                    durationPreset === '2_MONTHS' ? 60 :
-                    durationPreset === '1_MONTH' ? 30 :
-                    Math.max(1, Number(customDays) || 30);
+  const startMode = chosenStartMode || (currentDays > 0 ? 'AFTER_REMAINING' : 'FROM_TODAY');
+  const addedDays = custom ? Math.max(1, Math.round(Number(customDays)) || 30) : selected.total_days;
 
   // Compute new end date
   const computeNewDate = () => {
@@ -150,13 +150,8 @@ export default function FlexibleRenewalModal({
 
   const newEndDate = computeNewDate();
   const displayEndDate = formatArabicDate(newEndDate);
-  const totalDaysResult = (startMode === 'AFTER_REMAINING' && currentDays > 0) ? (currentDays + addedDays) : addedDays;
 
-  // Duration label
-  const durationLabel = durationPreset === '4_MONTHS' ? '4 شهور (الباقة الأساسية)' :
-                        durationPreset === '2_MONTHS' ? 'شهرين (60 يوماً)' :
-                        durationPreset === '1_MONTH' ? 'شهر واحد (30 يوماً)' :
-                        `${addedDays} يوماً`;
+  const durationLabel = custom ? `${addedDays} يوماً` : (selected.offer_label || `${monthsOf(selected)} شهور`);
 
   const currencySymbol = currency === 'SAR' ? 'ر.س' : 
                          currency === 'AED' ? 'د.إ' : 
@@ -165,36 +160,44 @@ export default function FlexibleRenewalModal({
 
   const methodLabel = paymentChannelLabel(paymentMethod);
 
-  // Clean WhatsApp confirmation text
-  const waMessage = `${greetingText}\nتم تأكيد استلام تحويلك بنجاح لمبلغ ${Number(amountEgp).toLocaleString('en-US')} ${currencySymbol} عن طريق ${methodLabel}.\nتم تفعيل اشتراكك في المنظومة التدريبية (باقة ${targetTier}) لمدة ${durationLabel} حتى ${displayEndDate}.\nبالتوفيق ومستمرون معاً لتحقيق أفضل نتيجة.\nكابتن كريم زكريا.`;
+  // Clean WhatsApp confirmation text, with the end date the server saved
+  const waMessage = (endDateText) => `${greetingText}\nتم تأكيد استلام تحويلك بنجاح لمبلغ ${Number(amountEgp).toLocaleString('en-US')} ${currencySymbol} عن طريق ${methodLabel}.\nتم تفعيل اشتراكك في المنظومة التدريبية (باقة ${targetTier}) لمدة ${durationLabel} حتى ${endDateText}.\nبالتوفيق ومستمرون معاً لتحقيق أفضل نتيجة.\nكابتن كريم زكريا.`;
 
   const handleSave = async (openWhatsApp = false) => {
+    if (amountEgp === '' || !(Number(amountEgp) >= 0)) {
+      setSaveError('أدخل المبلغ المسدد');
+      return;
+    }
     setSaving(true);
+    setSaveError('');
     try {
-      const payload = {
-        client_code: cleanCode,
-        duration_days: addedDays,
-        new_end_date: newEndDate,
-        amount_paid_egp: Number(amountEgp) || 0,
-        payment_method: paymentMethod,
-        payment_type: paymentType,
-        package_code: targetTier
-      };
-
-      // Call renew API
-      try {
-        await fetch(`${API_BASE}/api/v1/subscriptions/renew/${cleanCode}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-      } catch {
-        console.log('Renew API call finished');
+      const res = await fetch(`${API_BASE}/api/v1/subscriptions/renew/${cleanCode}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_code: cleanCode,
+          duration_days: addedDays,
+          start_mode: startMode,
+          amount_paid_egp: Number(amountEgp),
+          payment_method: paymentMethod,
+          payment_type: paymentType,
+          package_code: selected?.id || targetTier,
+          reopen_intake: reopenIntake
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setSaveError(data.error || data.message || 'لم يتم حفظ التجديد');
+        return;
       }
+
+      const saved = data.user || {};
+      const savedEnd = String(saved.subscription_end_date || newEndDate).split('T')[0];
+      const daysLeft = daysUntilEnd(saved.subscription_end_date || newEndDate);
 
       if (openWhatsApp && phone) {
         const cleanPhone = formatWhatsAppPhone(phone);
-        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage)}`, '_blank');
+        window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(waMessage(formatArabicDate(savedEnd)))}`, '_blank');
       }
 
       if (onSuccess) {
@@ -203,12 +206,13 @@ export default function FlexibleRenewalModal({
           status: 'ACTIVE',
           subscription_status: 'ACTIVE',
           package_tier: targetTier,
-          subscription_package: targetTier,
+          subscription_package: saved.subscription_package || selected?.id || targetTier,
           pkgLabel: targetTier,
           isMax: targetTier === 'MAX',
-          days_remaining: totalDaysResult,
-          daysRemaining: totalDaysResult,
-          end_date: newEndDate,
+          days_remaining: daysLeft,
+          daysRemaining: daysLeft,
+          end_date: savedEnd,
+          subscription_end_date: saved.subscription_end_date || savedEnd,
           price: Number(amountEgp)
         });
       }
@@ -216,6 +220,7 @@ export default function FlexibleRenewalModal({
       onClose();
     } catch (e) {
       console.error('Renewal save error:', e);
+      setSaveError('تعذر الاتصال بالخادم، لم يتم حفظ التجديد');
     } finally {
       setSaving(false);
     }
@@ -386,7 +391,7 @@ export default function FlexibleRenewalModal({
                   {targetTier === 'ELITE' && <CheckCircle2 size={15} color="#673DE6" />}
                 </div>
                 <div style={{ fontSize: '10.5px', color: '#64748B', lineHeight: '1.4' }}>
-                  متابعة نصف شهرية كل 14 يوماً
+                  متابعة كل {packages.find((p) => p.tier === 'ELITE')?.checkin_interval_days || 14} يوماً
                 </div>
               </button>
 
@@ -414,7 +419,7 @@ export default function FlexibleRenewalModal({
                   {targetTier === 'MAX' && <CheckCircle2 size={15} color="#673DE6" />}
                 </div>
                 <div style={{ fontSize: '10.5px', color: '#64748B', lineHeight: '1.4' }}>
-                  متابعة أسبوعية دقيقة كل 7 أيام
+                  متابعة كل {packages.find((p) => p.tier === 'MAX')?.checkin_interval_days || 7} أيام
                 </div>
               </button>
             </div>
@@ -428,7 +433,7 @@ export default function FlexibleRenewalModal({
               </label>
               <button
                 type="button"
-                onClick={() => setDurationPreset(durationPreset === 'CUSTOM' ? '4_MONTHS' : 'CUSTOM')}
+                onClick={() => setIsCustom(!custom)}
                 style={{
                   background: 'none',
                   border: 'none',
@@ -439,23 +444,30 @@ export default function FlexibleRenewalModal({
                   padding: 0
                 }}
               >
-                {durationPreset === 'CUSTOM' ? 'الرجوع للمدد الجاهزة' : 'تحديد أيام يدوياً'}
+                {custom ? 'الرجوع للباقات' : 'تحديد أيام يدوياً'}
               </button>
             </div>
 
-            {durationPreset !== 'CUSTOM' ? (
+            {settings?.error && (
+              <div role="alert" style={{ fontSize: '11.5px', color: '#B42318', marginBottom: '6px' }}>
+                تعذر تحميل الباقات. أعد فتح النافذة أو سجّل الأيام والمبلغ يدوياً.
+              </div>
+            )}
+
+            {!custom ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', width: '100%', boxSizing: 'border-box' }}>
-                {[
-                  { id: '4_MONTHS', label: '4 شهور', sub: '120 يوماً' },
-                  { id: '2_MONTHS', label: 'شهرين', sub: '60 يوماً' },
-                  { id: '1_MONTH', label: 'شهر واحد', sub: '30 يوماً' },
-                ].map(preset => {
-                  const isActive = durationPreset === preset.id;
+                {tierPackages.map((pkg) => ({
+                  id: pkg.id,
+                  label: monthsOf(pkg) === 1 ? 'شهر واحد' : monthsOf(pkg) === 2 ? 'شهرين' : `${monthsOf(pkg)} شهور`,
+                  sub: `${Number(renewalPrice(pkg)).toLocaleString('en-US')} ج.م`,
+                })).map(preset => {
+                  const isActive = selected.id === preset.id;
                   return (
                     <button
                       key={preset.id}
                       type="button"
-                      onClick={() => handleSelectPreset(preset.id)}
+                      aria-pressed={isActive}
+                      onClick={() => handleSelectPackage(preset.id)}
                       style={{
                         width: '100%',
                         padding: '8px 6px',
@@ -556,7 +568,8 @@ export default function FlexibleRenewalModal({
                   type="number"
                   className="renewal-num-input"
                   value={amountEgp}
-                  onChange={(e) => setAmountEgp(e.target.value)}
+                  aria-label="المبلغ المسدد"
+                  onChange={(e) => setTypedAmount(e.target.value)}
                   placeholder="0"
                   style={{
                     flex: 1,
@@ -859,6 +872,18 @@ export default function FlexibleRenewalModal({
             </div>
           </div>
 
+        </div>
+
+        <div style={{ padding: '0 20px 10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#0F172A', cursor: 'pointer' }}>
+            <input type="checkbox" checked={reopenIntake} onChange={(e) => setReopenIntake(e.target.checked)} />
+            <span>فتح الاستمارة للمتدرب لتحديثها مع التجديد</span>
+          </label>
+          {saveError && (
+            <div role="alert" style={{ fontSize: '12px', fontWeight: 700, color: '#B42318', background: '#FEF3F2', border: '1px solid #FECDCA', borderRadius: '10px', padding: '8px 10px' }}>
+              {saveError}
+            </div>
+          )}
         </div>
 
         {/* Modal Footer Actions */}
