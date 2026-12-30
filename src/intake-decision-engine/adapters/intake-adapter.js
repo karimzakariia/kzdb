@@ -4,6 +4,7 @@
  * Guarantees zero schema validation errors while preserving 100% of user safety & decision data.
  */
 
+import { unwrapAnswers } from "./engine-input.js";
 import { normalizeTrainingAge, experienceForTrainingAge, trainingAgeForExperience } from "../../training-engine-v2/training-age.js";
 import { resolveDailySteps } from "../../steps-source/resolve-daily-steps.js";
 import { IntakeValidationError } from "../validation/intake-validation-error.js";
@@ -27,6 +28,14 @@ function normalizeMedicationList(list, freeText) {
   String(freeText || "").split(/[,;،\n]+/).forEach(push);
   return out;
 }
+
+// Form ticks that are supplements, not drugs: they are kept in their own list (still screened by the
+// supplement safety rules) and do not raise the medication hold. Anything else, including free
+// text, stays a medication.
+export const SUPPLEMENT_TICKS = Object.freeze([
+  "CREATINE", "WHEY_PROTEIN", "OMEGA3", "VITAMIN_D", "MULTIVITAMIN", "MAGNESIUM", "PRE_WORKOUT",
+]);
+const isSupplementTick = (value) => SUPPLEMENT_TICKS.includes(String(value ?? "").trim().toUpperCase());
 
 export function parseCleanNumber(val, fallback = null) {
   if (val === null || val === undefined || val === '') return fallback;
@@ -65,7 +74,7 @@ export function deriveWakeTime(bedtime, hours) {
 export function adaptIntakePayloadToCanonicalEngine(raw) {
   if (!raw || typeof raw !== 'object') return {};
 
-  const base = (raw.answers && typeof raw.answers === 'object') ? { ...raw.answers, ...raw } : raw;
+  const base = raw.answers && typeof raw.answers === 'object' ? unwrapAnswers(raw) : raw;
   const intake = JSON.parse(JSON.stringify(base));
 
   // =========================================================================
@@ -367,6 +376,8 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       '6_7': 6.5,
       '7_8': 7.5,
       more_8: 8.5,
+      less_than_6: 5.5,
+      more_than_8: 8.5,
       // Deep intake form v2 pill-select values
       LESS_5: 4.5,
       HOURS_5_6: 5.5,
@@ -466,7 +477,8 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
       spine_back: 'LOWER_BACK',
       knee: 'KNEE',
       shoulder: 'SHOULDER',
-      core: 'LOWER_BACK',
+      core: 'ABDOMINAL_WALL',
+      ABDOMINAL_WALL: 'ABDOMINAL_WALL',
       other_joints: 'ELBOW_WRIST',
       elbow: 'ELBOW',
       wrist: 'WRIST',
@@ -988,10 +1000,30 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     }
   }
 
+  const reportedMeds = normalizeMedicationList(medical.medications, intake.current_meds_supplements);
+  const medications = reportedMeds.filter((m) => !isSupplementTick(m));
+  const supplements = normalizeMedicationList(
+    [...(Array.isArray(medical.supplements) ? medical.supplements : []), ...reportedMeds.filter(isSupplementTick)],
+    "",
+  );
+
+  // The generic "diabetes medication or insulin" tick does not say which. Treat the client as
+  // diabetic (never as insulin-dependent from this tick alone); the coach is asked which it is.
+  if (medications.some((m) => m.toUpperCase() === "DIABETES_MEDS")
+    && !conditions.some((c) => ["DIABETES", "TYPE_1_DIABETES", "INSULIN_DEPENDENT_DIABETES"].includes(c.conditionCode))) {
+    conditions.push({
+      conditionCode: "DIABETES",
+      stability: "STABLE",
+      otherConditionText: null,
+      physicianInstructions: [],
+    });
+  }
+
   const canonicalMedical = {
     conditions,
     dangerousSymptoms,
-    medications: normalizeMedicationList(medical.medications, intake.current_meds_supplements),
+    medications,
+    ...(supplements.length > 0 ? { supplements } : {}),
     // B23-24: smoking. The form sends smoking_status (no / ex-smoker /
     // current) + cigarettes_per_day; a canonical producer sends
     // medical.smokingStatus (NEVER / EX_SMOKER / CURRENT). Cigarettes per
@@ -1016,7 +1048,11 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
     // whitelisting them away to NOT_PREGNANT erased both gates.
     pregnancyStatus: ["NOT_APPLICABLE", "NOT_PREGNANT", "PREGNANT", "POSSIBLY_PREGNANT", "POSTPARTUM", "BREASTFEEDING", "UNKNOWN"].includes(medical.pregnancyStatus) ? medical.pregnancyStatus : "NOT_PREGNANT",
     menstrualStatus: ["REGULAR", "IRREGULAR", "ABSENT", "NOT_APPLICABLE"].includes(medical.menstrualStatus) ? medical.menstrualStatus : (canonicalPersonal.sex === "FEMALE" ? "REGULAR" : "NOT_APPLICABLE"),
-    unclassifiedText: unclassifiedConditions
+    // Kept across a second adaptation (the engine re-adapts the canonical intake).
+    unclassifiedText: [...new Set([
+      ...(Array.isArray(medical.unclassifiedText) ? medical.unclassifiedText : []),
+      ...unclassifiedConditions,
+    ])]
   };
 
   // 6. Nutrition
@@ -1296,6 +1332,7 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
   const combinedInjuryPool = [...rawTrainingInjuriesList, ...detectedMedicalInjuries, ...rawMedicalInjuries];
 
   const INJURY_MOVEMENT_MAP = {
+    ABDOMINAL_WALL: ["HINGE"],
     LOWER_BACK: ["HINGE"],
     SPINE: ["HINGE"],
     LUMBAR: ["HINGE"],
@@ -1308,6 +1345,11 @@ export function adaptIntakePayloadToCanonicalEngine(raw) {
 
   const normalizeInjuryArea = (raw) => {
     const s = String(raw).toUpperCase();
+    // An abdominal-wall injury keeps the hinge restriction it always carried (heavy bracing) and
+    // gets its own area so the training engine can ban loaded trunk flexion as well.
+    if (s === 'CORE' || s.includes('ABDOMINAL')) {
+      return { area: "ABDOMINAL_WALL", movements: ["HINGE"] };
+    }
     if (['DISC', 'HERNIATION', 'LUMBAR', 'L4', 'L5', 'S1', 'LOWER_BACK', 'BACK', 'SPINE'].some(k => s.includes(k))) {
       return { area: "LOWER_BACK", movements: ["HINGE"] };
     }

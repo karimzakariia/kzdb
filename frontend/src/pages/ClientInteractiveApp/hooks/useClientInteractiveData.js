@@ -286,7 +286,7 @@ export function useClientInteractiveData() {
 
       const takesThyroidMed = allClinicalStrings.some(s => {
         const u = s.toUpperCase();
-        return u.includes('ELTROXIN') || u.includes('THYROX') || u.includes('LEVOTHYROXINE') ||
+        return u.includes('ELTROXIN') || u.includes('THYROX') || u.includes('LEVOTHYROXINE') || u.includes('THYROID_MEDS') ||
                s.includes('التروكسين') || s.includes('الغدة الدرقية') || s.includes('كسل الغدة');
       });
 

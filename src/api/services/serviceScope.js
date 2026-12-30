@@ -1,3 +1,5 @@
+import { unwrapAnswers } from "../../intake-decision-engine/adapters/engine-input.js";
+
 /**
  * Who this service plans for. Pregnancy, breastfeeding, an eating-disorder
  * history and kidney disease are followed by the client's own doctor,
@@ -19,7 +21,7 @@
 /** The raw intake answers, whichever wrapper they arrive in. */
 function answersOf(intake) {
   const raw = intake && typeof intake === "object" ? intake : {};
-  return raw.answers && typeof raw.answers === "object" ? { ...raw.answers, ...raw } : raw;
+  return raw.answers && typeof raw.answers === "object" ? unwrapAnswers(raw) : raw;
 }
 
 const listOf = (value) => (Array.isArray(value) ? value : []).map((item) => String(item).trim().toLowerCase());

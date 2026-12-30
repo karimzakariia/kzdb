@@ -68,6 +68,81 @@ export function calculateCaffeineCutoffWindow({
   };
 }
 
+// Food examples rebuilt for a client who cannot have part of the default text. Each option lists the
+// restrictions that remove it; with nothing restricted the default wording is used unchanged.
+const PHASE_FOOD_OPTIONS = {
+  PRE_WORKOUT_MAIN_MEAL: [
+    ['صدر دجاج مشوي مع أرز بسمتي وخضار خفيف', ['poultry']],
+    ['سمك أبيض مشوي مع أرز بسمتي وخضار خفيف', ['fish']],
+    ['جبن قريش مع بطاطس مسلوقة', ['dairy']],
+    ['عدس مطبوخ مع أرز بسمتي وخضار خفيف', ['legumes']],
+  ],
+  POST_WORKOUT_ANABOLIC_WINDOW: [
+    ['صدر دجاج مع أرز أو بطاطس', ['poultry']],
+    ['سمك أبيض مع أرز أو بطاطس', ['fish']],
+    ['سكوب واي أيزوليت مع بطاطس مسلوقة', ['dairy']],
+    ['عدس أو حمص مطبوخ مع أرز', ['legumes']],
+  ],
+  PRE_BED_NOCTURNAL_RECOVERY: [
+    ['جبن قريش مع زيت زيتون', ['dairy']],
+    ['زبادي يوناني', ['dairy']],
+    ['بياض بيض مسلوق مع خضار', ['eggs']],
+    ['صدر دجاج مع خضار', ['poultry']],
+    ['عدس أو ترمس مع خضار', ['legumes']],
+  ],
+};
+
+function restrictionsOf(flags) {
+  const out = new Set();
+  if (flags.isDairyExcluded || flags.isVegan) out.add('dairy');
+  if (flags.isEggsExcluded || flags.isVegan) out.add('eggs');
+  if (flags.isFishExcluded || flags.isVegan) out.add('fish');
+  if (flags.isPoultryExcluded || flags.isVegan) out.add('poultry');
+  if (flags.isRedMeatExcluded || flags.isVegan) out.add('red_meat');
+  if (flags.isNutsExcluded) out.add('nuts');
+  if (flags.isGlutenExcluded) out.add('gluten');
+  if (flags.isLegumesExcluded || flags.isFavism || flags.isGout) out.add('legumes');
+  if (flags.isDiabetic || flags.isDumpingSyndrome) out.add('fast_sugar');
+  return out;
+}
+
+function phaseFoodText(phase, restrictions, defaultText) {
+  if (restrictions.size === 0) return defaultText;
+  if (phase === 'PRE_WORKOUT_GLYCOGEN_PRIMER') {
+    return restrictions.has('fast_sugar')
+      ? 'ثمرة تفاح صغيرة أو جوافة مع رشفات ماء (من غير تمر أو موز أو سكريات سريعة).'
+      : defaultText;
+  }
+  // The default texts of the other phases name animal, dairy, nut and gluten foods.
+  const affected = ['dairy', 'eggs', 'fish', 'poultry', 'nuts', 'gluten'].some((r) => restrictions.has(r));
+  if (!affected) return defaultText;
+  const options = (PHASE_FOOD_OPTIONS[phase] || [])
+    .filter(([, needs]) => !needs.some((need) => restrictions.has(need)))
+    .map(([text]) => text)
+    .slice(0, 2);
+  return options.length > 0 ? options.join('، أو ') + '.' : 'وجبة بروتين ونشويات من أصناف خطتك المسموحة.';
+}
+
+// No food time outside the eating window: a meal falling outside moves to the nearer edge (the last
+// hour-quarter before the window closes), and the optional primer is dropped.
+function fitTimelineToWindow(timeline, window) {
+  const start = parseTimeToMinutes(window.start);
+  const length = (parseTimeToMinutes(window.end) - start + 1440) % 1440;
+  if (!length) return timeline;
+  return timeline.flatMap((entry) => {
+    if (entry.timing_phase === 'INTRA_WORKOUT_HYDRATION') return [entry];
+    const offset = (parseTimeToMinutes(entry.time_24h) - start + 1440) % 1440;
+    if (offset <= length) return [entry];
+    if (entry.timing_phase === 'PRE_WORKOUT_GLYCOGEN_PRIMER') return [];
+    const minutes = offset - length < 1440 - offset ? start + length - 15 : start;
+    return [{
+      ...entry,
+      time_24h: formatMinutesToTime24(minutes),
+      window_ar: 'ضمن نافذة الأكل (' + formatMinutesToDisplayAr(minutes) + ')',
+    }];
+  });
+}
+
 export function generatePeriWorkoutNutrientTimingSchedule({
   workout_time = '17:00',
   workout_duration_minutes = 60,
@@ -78,6 +153,8 @@ export function generatePeriWorkoutNutrientTimingSchedule({
   daily_carbs_g = 200,
   daily_fat_g = 60,
   meal_count = 4,
+  food_flags = null,
+  eating_window = null,
 } = {}) {
   const workoutMin = parseTimeToMinutes(workout_time);
   const workoutDuration = Number(workout_duration_minutes) || 60;
@@ -166,13 +243,20 @@ export function generatePeriWorkoutNutrientTimingSchedule({
     }
   ];
 
+  const restrictions = restrictionsOf(food_flags || {});
+  const suitedTimeline = timeline.map((entry) => (entry.recommended_foods_ar
+    ? { ...entry, recommended_foods_ar: phaseFoodText(entry.timing_phase, restrictions, entry.recommended_foods_ar) }
+    : entry));
+
   return {
     workout_time,
     bedtime,
     wake_time,
     caffeine_cutoff: caffeineWindow,
     peri_workout_total_carbs_g: periWorkoutTotalCarbs,
-    timeline,
+    timeline: eating_window?.start && eating_window?.end
+      ? fitTimelineToWindow(suitedTimeline, eating_window)
+      : suitedTimeline,
     circadian_summary_ar: 'تمت مزامنة جدول وجباتك بدقة حول موعد تمرينك (' + formatMinutesToDisplayAr(workoutMin) + ') مع إيقاف الكافيين في موعد صارم (' + caffeineWindow.caffeine_cutoff_display_ar + ') لضمان أقصى طاقة في التمرين ونوم عميق للاستشفاء.'
   };
 }

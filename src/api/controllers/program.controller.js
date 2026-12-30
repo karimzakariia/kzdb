@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engine/adapters/intake-adapter.js";
+import { toEngineInput, unwrapAnswers } from "../../intake-decision-engine/adapters/engine-input.js";
 import { evaluateIntake } from "z-coaching-intake-decision-engine";
 import { buildMasterEngineV2 } from "../../../src/master-engine-v2/index.js";
 import { buildAdaptedPlan } from "../../../src/adaptation-engine/index.js";
@@ -171,7 +172,7 @@ export const generateProgram = async (req, res) => {
 
     // 3. Build Master Engine V2
     const masterProgram = buildMasterEngineV2({
-      intake: canonicalIntake,
+      intake: toEngineInput(canonicalIntake, intakePayload),
       evaluationContext,
       nutritionFoodCatalog: catalog,
       options: {
@@ -631,7 +632,7 @@ export const generateProgramPreview = async (req, res) => {
 
     const catalog = await loadFoodCatalog();
     const masterProgram = buildMasterEngineV2({
-      intake: canonicalIntake,
+      intake: toEngineInput(canonicalIntake, intakePayload),
       evaluationContext,
       nutritionFoodCatalog: catalog,
       options: options || {}
@@ -747,7 +748,7 @@ export const generateAndSaveProgram = async (req, res) => {
     }
     const catalog = await loadFoodCatalog();
     const masterProgram = buildMasterEngineV2({
-      intake: canonicalIntake,
+      intake: toEngineInput(canonicalIntake, intakePayload),
       evaluationContext,
       nutritionFoodCatalog: catalog,
       options: {
@@ -1677,7 +1678,7 @@ export async function loadLatestIntakeAnswers(userId) {
   if (typeof stored === "string") stored = JSON.parse(stored);
   if (stored && stored._isEncrypted && stored.data) stored = decryptMedicalData(stored.data);
   if (!stored || typeof stored !== "object") return null;
-  return stored.answers && typeof stored.answers === "object" ? { ...stored, ...stored.answers } : stored;
+  return stored.answers && typeof stored.answers === "object" ? unwrapAnswers(stored) : stored;
 }
 
 /**
@@ -1698,7 +1699,7 @@ export async function loadIntakeAnswersBySubmissionId(userId, submissionId) {
   if (typeof stored === "string") stored = JSON.parse(stored);
   if (stored && stored._isEncrypted && stored.data) stored = decryptMedicalData(stored.data);
   if (!stored || typeof stored !== "object") return null;
-  return stored.answers && typeof stored.answers === "object" ? { ...stored, ...stored.answers } : stored;
+  return stored.answers && typeof stored.answers === "object" ? unwrapAnswers(stored) : stored;
 }
 
 /** True when the latest intake says the client is female (User has no sex column). */
@@ -1819,7 +1820,7 @@ export function deriveClinicalConstraints(answers) {
     is_g6pd: selected.has("favism_g6pd") || med.favism_g6pd === true,
     is_gout: selected.has("gout") || med.gout === true,
     is_celiac: allergies.includes("gluten_celiac"),
-    is_lactose_intolerant: allergies.includes("dairy_lactose"),
+    is_lactose_intolerant: allergies.includes("dairy_lactose") || allergies.includes("lactose_intolerance"),
     is_diabetic: selected.has("diabetes") || med.diabetes?.uses_insulin === true,
     is_insulin_resistant: selected.has("insulin_resistance"),
     is_ibs: selected.has("gi_tract"),
@@ -2035,7 +2036,7 @@ export const prepareNextCycle = async (req, res) => {
     // error) and blocks auto-publish through medical_review_required.
     const [progression, checkins, medicalReview, clinicalLockout, publishReview] = await Promise.all([
       loadProgressionState(user.id),
-      CheckinSubmission.findAll({ where: { user_id: user.id }, order: [["id", "DESC"]], limit: 4, attributes: ["analysis_output", "createdAt"] }),
+      CheckinSubmission.findAll({ where: { user_id: user.id }, order: [["id", "DESC"]], limit: 4, attributes: ["analysis_output", "pain_reports", "createdAt"] }),
       resolveIntakeMedicalReview(user.id).catch(() => ({ required: false })),
       getActiveClinicalLockout(user.id),
       resolvePublishMedicalReview(user.id).catch(() => ({ blocked: false })),
@@ -3652,7 +3653,7 @@ export const updateCustomProgram = async (req, res) => {
       // the program (target syncs, cycle stamps), so the build is cloned
       // into a plain JSON object, exactly as it will be stored.
       const rebuiltProgram = JSON.parse(JSON.stringify(buildMasterEngineV2({
-        intake: { ...rebuildCanonical, client_country: resolveCountryFromPhone(user.phone_number) },
+        intake: toEngineInput(rebuildCanonical, rebuildAnswers, resolveCountryFromPhone(user.phone_number)),
         evaluationContext: rebuildContext,
         nutritionFoodCatalog: catalog,
         options: {},
@@ -3799,9 +3800,8 @@ export const updateCustomProgram = async (req, res) => {
         });
       }
 
-      const bannedList = CLINICAL_GUIDELINES?.HYPERTENSION?.CONTRAINDICATED_EXERCISES || [
-        "LEG_PRESS_MACHINE", "INCLINE_LEG_PRESS", "DECLINE_CRUNCH", "DECLINE_BENCH_PRESS", "INVERTED_BODYWEIGHT_ROW"
-      ];
+      // The guideline list plus the short catalog code of the hack squat.
+      const bannedList = [...CLINICAL_GUIDELINES.HYPERTENSION.CONTRAINDICATED_EXERCISES, "HACK_SQUAT"];
 
       const foundBanned = allExercises.filter(e => {
         const code = String(e.code || e.exercise_code || '');

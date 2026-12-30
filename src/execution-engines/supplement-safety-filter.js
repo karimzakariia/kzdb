@@ -128,3 +128,67 @@ export function filterSupplementRecommendationsBySafety({
     caution_supplements: cautionSupplements,
   };
 }
+
+// The client's own declared supplements (form ticks), mapped to registry codes. multivitamin has no
+// registry entry.
+const DECLARED_SUPPLEMENT_CODES = Object.freeze({
+  CREATINE: 'CREATINE',
+  WHEY_PROTEIN: 'WHEY_PROTEIN',
+  OMEGA3: 'HIGH_DOSE_OMEGA3',
+  VITAMIN_D: 'VITAMIN_D3_K2',
+  MAGNESIUM: 'MAGNESIUM_GLYCINATE',
+  PRE_WORKOUT: 'HIGH_STIM_PREWORKOUT',
+});
+
+// Canonical condition codes the registry spells differently.
+const REGISTRY_CONDITION_ALIASES = Object.freeze({
+  HEART_CONDITION: ['HEART_DISEASE'],
+  KIDNEY_CONDITION: ['CHRONIC_KIDNEY_DISEASE', 'RENAL_INSUFFICIENCY'],
+});
+
+/**
+ * Screen what the client says he already takes against his conditions, medications, allergies and
+ * bloodwork. Returns only the findings (contraindicated / caution), in the plan's record shape.
+ */
+export function screenDeclaredSupplements({
+  supplements = [],
+  medicalConditions = [],
+  activeMedications = [],
+  allergySubstances = [],
+  biomarkers = {},
+} = {}) {
+  const declared = (Array.isArray(supplements) ? supplements : [])
+    .map((s) => String(s || '').trim().toUpperCase())
+    .filter((s) => DECLARED_SUPPLEMENT_CODES[s]);
+  const conditions = [];
+  for (const entry of Array.isArray(medicalConditions) ? medicalConditions : []) {
+    const code = String(typeof entry === 'string' ? entry : entry?.conditionCode || entry?.code || entry?.name || '').toUpperCase();
+    if (code) conditions.push(code, ...(REGISTRY_CONDITION_ALIASES[code] || []));
+  }
+  if ((Array.isArray(allergySubstances) ? allergySubstances : []).some((a) => String(a).toUpperCase() === 'MILK')) {
+    conditions.push('SEVERE_MILK_ANAPHYLAXIS');
+  }
+  const meds = (Array.isArray(activeMedications) ? activeMedications : []).map((m) => String(m || '').trim()).filter(Boolean);
+  const safety = evaluateClinicalSupplementSafety({
+    supplements: declared.map((s) => DECLARED_SUPPLEMENT_CODES[s]),
+    medicalConditions: conditions,
+    activeMedications: meds,
+    biomarkers: normalizeBiomarkersForSupplementSafety(biomarkers),
+  });
+  const findings = { contraindicated: [], caution: [] };
+  safety.evaluations.forEach((evaluation, index) => {
+    const bucket = evaluation.safety_status === 'CONTRAINDICATED' ? findings.contraindicated
+      : evaluation.safety_status === 'CAUTION' ? findings.caution : null;
+    if (!bucket) return;
+    bucket.push({
+      supplement: declared[index],
+      supplement_code: evaluation.supplement_code,
+      safety_status: evaluation.safety_status,
+      source: 'CLIENT_DECLARED',
+      reason_ar: evaluation.clinical_rationale_ar,
+      trigger_factors: evaluation.trigger_factors || [],
+      action_required_ar: evaluation.action_required_ar,
+    });
+  });
+  return findings;
+}

@@ -311,6 +311,7 @@ function validateMedical(input, issues) {
       "conditions",
       "dangerousSymptoms",
       "medications",
+      "supplements",
       "eatingDisorderHistory",
       "pregnancyStatus",
       "menstrualStatus",
@@ -426,6 +427,7 @@ function validateMedical(input, issues) {
     );
   }
   stringArray(medical.medications, "medical.medications", issues);
+  if (medical.supplements !== undefined) stringArray(medical.supplements, "medical.supplements", issues);
   enumValue(medical.eatingDisorderHistory, EatingDisorderHistory, "medical.eatingDisorderHistory", issues);
   enumValue(medical.pregnancyStatus, PregnancyStatus, "medical.pregnancyStatus", issues);
   enumValue(medical.menstrualStatus, MenstrualStatus, "medical.menstrualStatus", issues);

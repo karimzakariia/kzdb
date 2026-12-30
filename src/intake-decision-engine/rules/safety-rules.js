@@ -1,3 +1,4 @@
+import { screenDeclaredSupplements } from "../../execution-engines/supplement-safety-filter.js";
 import {
   EatingDisorderHistory,
   PlanStatus,
@@ -819,6 +820,36 @@ export function evaluateUnclassifiedTextAndMedication(input) {
         Scope.GLOBAL,
         "An insulin pump prevents automatic approval until a coach reviews the pump plan.",
       ),
+    );
+  }
+  const ticked = (code) => input.medical.medications.some((m) => String(m || "").trim().toUpperCase() === code);
+  const coachFlag = (code, message, path = "medical.medications") => {
+    result.statusCandidates.push(statusCandidate(PlanStatus.COACH_REVIEW_REQUIRED, code));
+    result.reviewFlags.push(reviewFlag(code, Scope.GLOBAL, ReviewLevel.COACH, message, path));
+  };
+  if (ticked("DIABETES_MEDS")) {
+    coachFlag(
+      "DIABETES_MEDICATION_CONFIRM_INSULIN_OR_ORAL",
+      "العميل علّم على أدوية السكر أو الإنسولين من غير تحديد. اسأله: إنسولين ولا أقراص، واسم الدواء، قبل الاعتماد. الخطة اتعاملت معاه كمريض سكري بحماية الهبوط وأرضية كارب 130 جم.",
+    );
+  }
+  if (ticked("THYROID_MEDS")) {
+    coachFlag(
+      "THYROID_MEDICATION_CONFIRM_DRUG",
+      "العميل علّم على علاج الغدة الدرقية من غير اسم الدواء. الخطة منعت الألبان في الفطار احتياطياً (كأنه ليفوثيروكسين). أكّد اسم الدواء قبل الاعتماد.",
+    );
+  }
+  const declaredSupplements = screenDeclaredSupplements({
+    supplements: input.medical.supplements,
+    medicalConditions: input.medical.conditions,
+    activeMedications: input.medical.medications,
+    allergySubstances: (input.nutrition?.allergies || []).map((a) => a?.substance),
+  });
+  if (declaredSupplements.contraindicated.length > 0) {
+    coachFlag(
+      "CLIENT_SUPPLEMENT_CONTRAINDICATED",
+      `مكمل بياخده العميل متعارض مع حالته: ${declaredSupplements.contraindicated.map((f) => `${f.supplement} (${f.trigger_factors.join("، ")})`).join(" | ")}. لازم يوقفه أو يراجع طبيبه.`,
+      "medical.supplements",
     );
   }
   if (input.medical.medications.length > 0) {

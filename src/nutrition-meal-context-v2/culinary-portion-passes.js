@@ -11,9 +11,8 @@ import { FOOD_SWAP_DATABASE, isFoodClinicallySafe, PROTEIN_PORTION_CAPS_G, MAX_O
 const GRAMS_PER_WHOLE_EGG = 55;
 const EGGS_OMELETTE = "EGGS_OMELETTE";
 const SHAKSHOUKA_EGGS = "SHAKSHOUKA_EGGS";
-// Both whole-egg codes (the codebase's own EGG_CODES set in
-// derive-plate-flags.js) draw from the same cholesterol budget.
-const WHOLE_EGG_CODES = new Set([EGGS_OMELETTE, SHAKSHOUKA_EGGS]);
+// Every whole-egg code draws from the same cholesterol budget (egg whites carry no yolk).
+const WHOLE_EGG_CODES = new Set([EGGS_OMELETTE, SHAKSHOUKA_EGGS, "EGG_WHOLE_HARD_BOILED"]);
 const OLIVE_OIL = "OLIVE_OIL";
 const CHICKEN_BREAST = "CHICKEN_BREAST";
 const SWEET_POTATO = "SWEET_POTATO";

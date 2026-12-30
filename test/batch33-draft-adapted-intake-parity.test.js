@@ -8,6 +8,7 @@ import { submitPublicIntake, generateDraftFromIntake, approveAndPublishIntake } 
 import { resolveCountryFromPhone } from "../src/api/controllers/program.controller.js";
 import { User, IntakeSubmission, Program } from "../src/api/models/index.js";
 import sequelize from "../src/api/config/database.js";
+import { toEngineInput } from "../src/intake-decision-engine/adapters/engine-input.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engine/adapters/intake-adapter.js";
 
@@ -129,13 +130,13 @@ async function submitAndDraft(answers) {
 function adaptedGenerationTargets(answers, assessmentDate) {
   const canonical = adaptIntakePayloadToCanonicalEngine(structuredClone(answers));
   const withCountry = buildMasterEngineV2({
-    intake: { ...canonical, client_country: resolveCountryFromPhone(PHONE) },
+    intake: toEngineInput(canonical, answers, resolveCountryFromPhone(PHONE)),
     evaluationContext: { system_time: new Date(`${assessmentDate}T08:00:00.000Z`).toISOString(), assessmentDate },
     nutritionFoodCatalog: CATALOG,
     options: {},
   }).nutrition_program.macro_targets;
   const plain = buildMasterEngineV2({
-    intake: canonical,
+    intake: toEngineInput(canonical, answers),
     evaluationContext: { system_time: new Date(`${assessmentDate}T08:00:00.000Z`).toISOString(), assessmentDate },
     nutritionFoodCatalog: CATALOG,
     options: {},
@@ -171,21 +172,22 @@ test("B33: saved drafts compute from the adapted intake (draft == published gene
         [withCountry.calories_kcal, withCountry.protein_g, withCountry.carbohydrate_g ?? withCountry.carb_g, withCountry.fat_g],
         "draft targets must equal the adapted generation targets on every key"
       );
-      // Absolute pin (adapted values, proven by probe): the old raw draft
+      // Absolute pin (step 2): neck + waist now reach generation on every path (Katch-McArdle), so
+      // all paths give 2533 / 180 / 314 / 62. Before the step, the old raw draft
       // gave 2533 / 180 / 314 / 62. The fix moves a new draft to the
       // adapted numbers — the same numbers the review panel and the
       // regeneration path already show for this persona.
       assert.deepEqual(
         [draftTargets.calories, draftTargets.protein, draftTargets.carbs, draftTargets.fats],
-        [2562, 202, 297, 63],
-        "draft targets for the trial persona must be the adapted 2562 / 202 / 297 / 63, not the old raw 2533 / 180 / 314 / 62"
+        [2533, 180, 314, 62],
+        "draft targets for the trial persona must be 2533 / 180 / 314 / 62 (Katch-McArdle from the tape measures)"
       );
       // The saved row carries the same numbers the response carried.
       const stored = program.program_data?.nutrition?.targets;
       assert.deepEqual(
         [stored?.calories, stored?.protein, stored?.carbs, stored?.fats],
-        [2562, 202, 297, 63],
-        "the saved draft row must store the adapted targets"
+        [2533, 180, 314, 62],
+        "the saved draft row must store the same targets"
       );
       assert.equal(program.status, "DRAFT");
     });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
+import { toEngineInput } from "../src/intake-decision-engine/adapters/engine-input.js";
 import { generateSmartSwaps, buildAllergenContext } from "../src/nutrition-meal-context-v2/index.js";
 
 /**
@@ -64,6 +65,11 @@ test("generate-draft tells the engine the client's country", () => {
   // the phone number it is handed; generate-draft hands it the
   // submission user's phone. Same wiring, two source pins.
   const src = fs.readFileSync("src/api/controllers/intake.controller.js", "utf8");
-  assert.match(src, /client_country: resolveCountryFromPhone\(phoneNumber\)/);
+  // Step 2: the country travels through toEngineInput, the object generation builds from.
+  assert.match(src, /toEngineInput\(canonicalIntake, intakePayload, resolveCountryFromPhone\(phoneNumber\)\)/);
   assert.match(src, /phoneNumber: submission\.user\?\.phone_number/);
+  const context = buildAllergenContext({}, toEngineInput({}, {}, "EG"));
+  const fish = generateSmartSwaps("PROTEIN", 160, "CHICKEN_BREAST", "LUNCH", 10, context);
+  assert.deepEqual(codes(fish), codes(generateSmartSwaps("PROTEIN", 160, "CHICKEN_BREAST", "LUNCH", 10, buildAllergenContext({}, { client_country: "EG" }))));
+  assert.notDeepEqual(codes(fish), codes(generateSmartSwaps("PROTEIN", 160, "CHICKEN_BREAST", "LUNCH", 10, buildAllergenContext({}, {}))), "the country changes the order");
 });

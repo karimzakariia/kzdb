@@ -7,6 +7,7 @@ import { isEquivalentSwap, sharesSwapFamily, isNoSwapFood, NO_SWAP_NOTE_AR } fro
 import { canonicalMacros } from "../nutrition-food-catalog/canonical-food-table.js";
 import { isLevothyroxineMedicationList } from "../execution-engines/drug-interaction-firewall.js";
 import { ErgonomicPortionCaps } from "./domain/enums.js";
+import { isAllowedForCooking, readCookingAbility, COOKING_SLOT_NOTE_AR } from "./domain/cooking-ability.js";
 
 /**
  * Advanced Contextual Culinary Meal Archetype, Dynamic Fat Offset & Extreme Edge-Case Engine
@@ -96,6 +97,7 @@ const FOOD_SWAP_DATABASE_ENTRIES = {
   },
   COTTAGE_CHEESE: {
     code: "COTTAGE_CHEESE",
+    is_low_lactose: true,
     // P1-B7: was "with Olive Oil" in both names, but the macros are plain cottage
     // (F 2.3, matching the base table 2.27); oil is added separately as an exchange.
     name_ar: "جبن قريش طبيعي",
@@ -177,6 +179,7 @@ const FOOD_SWAP_DATABASE_ENTRIES = {
   },
   GREEK_YOGURT: {
     code: "GREEK_YOGURT",
+    is_low_lactose: true,
     name_ar: "زبادي يوناني طبيعي عالي البروتين",
     name_en: "Non-fat Greek Yogurt",
     fat_tier: FoodFatTier.LEAN,
@@ -190,6 +193,7 @@ const FOOD_SWAP_DATABASE_ENTRIES = {
   },
   WHEY_PROTEIN: {
     code: "WHEY_PROTEIN",
+    is_low_lactose: true,
     name_ar: "سكوب واي بروتين معزول (Whey Isolate)",
     name_en: "Whey Protein Isolate Scoop",
     fat_tier: FoodFatTier.LEAN,
@@ -946,6 +950,10 @@ export function isFoodClinicallySafe(foodCode, allergenContext = {}, mealContext
 
   if (allergenContext.isVegan && !food.is_vegan) return false;
   if (allergenContext.isDairyExcluded && food.is_dairy) return false;
+  // Lactose intolerance alone keeps the genuinely low-lactose dairy (strained yogurt, quraish,
+  // whey isolate, lactose-free milk); a milk allergy takes the full exclusion above.
+  if (allergenContext.isLactoseIntolerant && food.is_dairy && !food.is_low_lactose) return false;
+  if (allergenContext.cookingAbility && !isAllowedForCooking(foodCode, allergenContext.cookingAbility)) return false;
   // Levothyroxine breakfast lock: the morning dose is taken on an empty
   // stomach and dairy/calcium must stay 4 hours away from it, so a dairy
   // food is refused at breakfast for a client on the drug — and only at
@@ -1010,6 +1018,7 @@ export function generateSmartSwaps(category, baseGrams, baseFoodCode, mealContex
 }
 
 // USDA FoodData Central medium sizes: baked potato ~173 g, baked sweet potato ~114 g.
+const DAIRY_DRINK_BASES = new Set(["GREEK_YOGURT", "LABAN_RAYEB_LOWFAT"]);
 const MEDIUM_POTATO_G = 173;
 const MEDIUM_SWEET_POTATO_G = 114;
 /** Number of medium pieces in a portion, to the nearest half (at least a half). */
@@ -1096,7 +1105,16 @@ function buildSmartSwapCandidates(category, baseGrams, baseFoodCode, mealContext
       if (!isFoodClinicallySafe(code, allergenContext, mealContext)) continue;
       if (allergenContext.isLowBudget && !candidate.is_economic) continue;
 
-      const equivGrams = Math.round((baseProtein / candidate.protein_per_100g) * 100);
+      let equivGrams = Math.round((baseProtein / candidate.protein_per_100g) * 100);
+      // Strained yogurt and laban are too dilute / lean to match another food on protein and stay
+      // within the energy gap: the portion is pulled to within 20% of the energy, and the swap is
+      // offered only if it still carries at least 70% of the protein.
+      if (DAIRY_DRINK_BASES.has(baseFoodCode)) {
+        const kcalOf = (f) => ((f.protein_per_100g || 0) * 4 + (f.carb_per_100g || 0) * 4 + (f.fat_per_100g || 0) * 9) / 100;
+        const baseEnergy = baseGrams * kcalOf(baseFood);
+        equivGrams = Math.round(Math.min(Math.max(equivGrams, (0.8 * baseEnergy) / kcalOf(candidate)), (1.2 * baseEnergy) / kcalOf(candidate)));
+        if ((equivGrams / 100) * candidate.protein_per_100g < 0.7 * baseProtein) continue;
+      }
       const candidateProtein = Math.round((equivGrams / 100) * candidate.protein_per_100g);
       const candidateCarbs = Math.round((equivGrams / 100) * candidate.carb_per_100g);
       const candidateFat = Math.round((equivGrams / 100) * candidate.fat_per_100g);
@@ -1215,6 +1233,8 @@ function buildSmartSwapCandidates(category, baseGrams, baseFoodCode, mealContext
         "FRESH_GUAVA",
         "ORANGE_FRESH",
         "STRAWBERRY_FRESH",
+        "AIR_POPPED_POPCORN",
+        "RICE_CAKES",
       ];
     }
 
@@ -2013,11 +2033,14 @@ export function buildAllergenContext(canonicalIntake = {}, rawIntake = {}) {
   const isDairyExcluded =
     excludedFoods.has("DAIRY") ||
     excludedFoods.has("MILK") ||
-    excludedFoods.has("LACTOSE") ||
+    excludedFoods.has("MILK_ALLERGY") ||
     excludedFoods.has("CHEESE") ||
     excludedFoods.has("YOGURT") ||
     excludedFoods.has("WHEY") ||
     excludedFoods.has("DAIRY_LACTOSE");
+
+  const isLactoseIntolerant = !isDairyExcluded
+    && (excludedFoods.has("LACTOSE") || excludedFoods.has("LACTOSE_INTOLERANCE"));
 
   const isEggsExcluded =
     excludedFoods.has("EGGS") ||
@@ -2141,6 +2164,8 @@ export function buildAllergenContext(canonicalIntake = {}, rawIntake = {}) {
     isVegan,
     isGlutenExcluded,
     isDairyExcluded,
+    isLactoseIntolerant,
+    cookingAbility: readCookingAbility(effectiveRaw.food_prep_ability),
     isLevothyroxineBreakfastDairyLocked,
     isEggsExcluded,
     isFishExcluded,
@@ -6008,6 +6033,9 @@ export function enforceClinicalSafety(meals = [], allergenContext = {}) {
     // Disliked but clinically fine: replaced when an alternative exists, otherwise kept with a coach note.
     const withoutDislikes = { ...allergenContext, dislikedFoodCodes: undefined };
     const onlyDisliked = (code) => isFoodClinicallySafe(code, withoutDislikes, mealContext);
+    const withoutCooking = { ...allergenContext, cookingAbility: undefined };
+    const onlyCooking = (code) => Boolean(allergenContext.cookingAbility)
+      && isFoodClinicallySafe(code, withoutCooking, mealContext);
 
     const items = meal.items || [];
     if (!items.some((item) => unsafe(item.food_code))) return meal;
@@ -6041,6 +6069,25 @@ export function enforceClinicalSafety(meals = [], allergenContext = {}) {
               || (foreignFoodRank(a.food_code, allergenContext.country) - foreignFoodRank(b.food_code, allergenContext.country))
               || (Math.abs(a.calories_kcal - kcal) - Math.abs(b.calories_kcal - kcal)));
           chosen = pick(swaps);
+        }
+        // A cooked salad side has a ready cold one.
+        if (!chosen && item.food_code === "SAUTEED_VEGGIES" && !unsafe("MEDITERRANEAN_SALAD")) {
+          const salad = FOOD_SWAP_DATABASE.MEDITERRANEAN_SALAD;
+          const grams = Number(item.portion_g) || 100;
+          chosen = {
+            food_code: "MEDITERRANEAN_SALAD",
+            name_ar: salad.name_ar,
+            name_en: salad.name_en,
+            equivalent_grams: grams,
+            household_desc: `${grams} جم`,
+            protein_g: Math.round(grams * (salad.protein_per_100g || 0) / 100),
+            carb_g: Math.round(grams * (salad.carb_per_100g || 0) / 100),
+            fat_g: Math.round(grams * (salad.fat_per_100g || 0) / 100),
+            calories_kcal: Math.round(grams * ((salad.protein_per_100g || 0) * 4 + (salad.carb_per_100g || 0) * 4 + (salad.fat_per_100g || 0) * 9) / 100),
+          };
+        }
+        if (!chosen && onlyCooking(item.food_code)) {
+          return { ...item, cooking_note_ar: COOKING_SLOT_NOTE_AR };
         }
         if (!chosen && onlyDisliked(item.food_code)) {
           return {

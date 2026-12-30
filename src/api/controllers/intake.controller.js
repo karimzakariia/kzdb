@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { evaluateIntake } from "z-coaching-intake-decision-engine";
 import { adaptIntakePayloadToCanonicalEngine } from "../../intake-decision-engine/adapters/intake-adapter.js";
+import { toEngineInput, unwrapAnswers } from "../../intake-decision-engine/adapters/engine-input.js";
 import { resolveDailySteps, stepsActivityFactor } from "../../steps-source/resolve-daily-steps.js";
 import { IntakeValidationError } from "../../intake-decision-engine/validation/intake-validation-error.js";
 import { buildMasterEngineV2 } from "../../../src/master-engine-v2/index.js";
@@ -56,9 +57,7 @@ function formatSubmissionWithDecryptedAnswers(submissionInstance) {
 
 // Helper: Build Explainable AI Safety & Rationale Audit
 function generateAiRationaleAudit(intakePayload, masterProgram) {
-  const base = (intakePayload?.answers && typeof intakePayload.answers === 'object')
-    ? { ...intakePayload.answers, ...intakePayload }
-    : (intakePayload || {});
+  const base = unwrapAnswers(intakePayload);
   const personal = base.personal || base.client || {};
   const training = base.training || {};
   const medical = base.medical || {};
@@ -674,7 +673,7 @@ async function buildDraftMasterProgram({ intakePayload, phoneNumber, medicalRevi
   // document every later step mutates (cycle stamps, target syncs), so
   // the build is cloned into a plain object here, once.
   const rawProgram = JSON.parse(JSON.stringify(buildMasterEngineV2({
-    intake: { ...canonicalIntake, client_country: resolveCountryFromPhone(phoneNumber) },
+    intake: toEngineInput(canonicalIntake, intakePayload, resolveCountryFromPhone(phoneNumber)),
     evaluationContext,
     nutritionFoodCatalog: catalog,
     options: {}

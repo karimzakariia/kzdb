@@ -16,7 +16,7 @@ export function evaluateCardioModality(optionId, profile = {}) {
   const injuries = profile.injuries || [];
   const conditions = profile.conditions || [];
   const knee = has(injuries, /knee|ركب/i);
-  const back = has(injuries, /back|spine|disc|ظهر|فقر|ديسك/i);
+  const back = has(injuries, /back|spine|disc|ظهر|فقر|ديسك|^core$|abdom|بطن/i);
   const shoulder = has(injuries, /shoulder|كتف/i);
   const asthma = profile.hiit_banned === true || has(conditions, /asthma|respirat|ربو|تنفس/i);
   const heart = has(conditions, /hypertension|heart|cardiac|ضغط|قلب/i);
