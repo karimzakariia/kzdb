@@ -100,9 +100,11 @@ export default function FinancialsRenewalsDashboard() {
         if (data.clients) {
           const enriched = data.clients.map((c) => {
             const isMax = getClientTier(c) === 'MAX';
-            const monthlyFee = c.subscription_price ? (c.subscription_price / (c.package_details?.duration_days / 30 || 1)) : (isMax ? 2500 : 1600);
+            // No stored price means no revenue to count, never an assumed one.
+            const monthlyFee = c.subscription_price ? (c.subscription_price / (c.package_details?.duration_days / 30 || 1)) : 0;
             
-            let daysRemaining = c.days_remaining || 0;
+            // Null when the account has no end date.
+            let daysRemaining = c.days_remaining ?? null;
             let status = c.status || 'INACTIVE';
 
             if (c.subscription_status === 'FROZEN') {
@@ -114,9 +116,7 @@ export default function FinancialsRenewalsDashboard() {
                daysRemaining = 30;
             }
 
-            const expiryDate = c.subscription_end_date 
-              ? new Date(c.subscription_end_date) 
-              : new Date(Date.now() + daysRemaining * 86400000);
+            const expiryDate = new Date(c.subscription_end_date || NaN);
             const monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
             const formattedExpiry = !isNaN(expiryDate.getTime())
               ? `${expiryDate.getDate()} ${monthsAr[expiryDate.getMonth()]} ${expiryDate.getFullYear()}`
@@ -127,7 +127,7 @@ export default function FinancialsRenewalsDashboard() {
               checkinHistory: c.checkinSubmissions || c.checkins || [],
               subscription: {
                 end_date: c.subscription_end_date,
-                days_left: daysRemaining
+                days_left: daysRemaining ?? undefined
               },
               currentWeekNumber: 4
             });
@@ -176,7 +176,7 @@ export default function FinancialsRenewalsDashboard() {
       checkinHistory: c.checkinSubmissions || c.checkins || [],
       subscription: {
         end_date: c.subscription_end_date,
-        days_left: c.daysRemaining
+        days_left: c.daysRemaining ?? undefined
       },
       currentWeekNumber: 4
     })));
@@ -190,28 +190,28 @@ export default function FinancialsRenewalsDashboard() {
   // Calculations & Executive KPIs
   const totalMRR = useMemo(() => {
     return financialsData
-      .filter(c => c.status !== 'OVERDUE')
+      .filter(c => c.status !== 'EXPIRED')
       .reduce((acc, c) => acc + c.monthlyFee, 0);
   }, [financialsData]);
 
   const maxTierRevenue = useMemo(() => {
     return financialsData
-      .filter(c => c.isMax && c.status !== 'OVERDUE')
+      .filter(c => c.isMax && c.status !== 'EXPIRED')
       .reduce((acc, c) => acc + c.monthlyFee, 0);
   }, [financialsData]);
 
   const eliteTierRevenue = useMemo(() => {
     return financialsData
-      .filter(c => !c.isMax && c.status !== 'OVERDUE')
+      .filter(c => !c.isMax && c.status !== 'EXPIRED')
       .reduce((acc, c) => acc + c.monthlyFee, 0);
   }, [financialsData]);
 
   const urgentRenewals = useMemo(() => {
-    return financialsData.filter(c => c.daysRemaining > 0 && c.daysRemaining <= 3);
+    return financialsData.filter(c => c.status !== 'EXPIRED' && c.daysRemaining !== null && c.daysRemaining <= 3);
   }, [financialsData]);
 
   const overdueCount = useMemo(() => {
-    return financialsData.filter(c => c.daysRemaining < 0 && c.status === 'OVERDUE').length;
+    return financialsData.filter(c => c.status === 'EXPIRED').length;
   }, [financialsData]);
 
   // B28 (P11 / K11): retention counts RENEWALS only. The old formula
@@ -257,10 +257,10 @@ export default function FinancialsRenewalsDashboard() {
       if (renewalFilter === 'HIGH_PROPENSITY') return c.retentionEvaluation?.category === 'HIGH_PROPENSITY';
       if (renewalFilter === 'AT_RISK') return c.retentionEvaluation?.category === 'AT_RISK';
       if (renewalFilter === 'NURTURE_ENGAGE') return c.retentionEvaluation?.category === 'NURTURE_ENGAGE';
-      if (renewalFilter === 'URGENT_3D') return c.daysRemaining > 0 && c.daysRemaining <= 3 && c.status !== 'FROZEN';
-      if (renewalFilter === 'WEEK_7D') return c.daysRemaining > 0 && c.daysRemaining <= 7 && c.status !== 'FROZEN';
+      if (renewalFilter === 'URGENT_3D') return c.daysRemaining !== null && c.daysRemaining <= 3 && c.status !== 'EXPIRED' && c.status !== 'FROZEN';
+      if (renewalFilter === 'WEEK_7D') return c.daysRemaining !== null && c.daysRemaining <= 7 && c.status !== 'EXPIRED' && c.status !== 'FROZEN';
       if (renewalFilter === 'FROZEN') return c.status === 'FROZEN';
-      if (renewalFilter === 'OVERDUE') return c.daysRemaining < 0 && c.status === 'OVERDUE';
+      if (renewalFilter === 'OVERDUE') return c.status === 'EXPIRED';
       if (renewalFilter === 'PAID') return c.status === 'ACTIVE' || c.status === 'RENEWED';
 
       return true;
@@ -992,8 +992,8 @@ export default function FinancialsRenewalsDashboard() {
                   </tr>
                 ) : (
                   filteredClients.map((client) => {
-                    const isUrgent = client.daysRemaining > 0 && client.daysRemaining <= 3;
-                    const isOverdue = client.daysRemaining < 0;
+                    const isOverdue = client.status === 'EXPIRED';
+                    const isUrgent = !isOverdue && client.daysRemaining !== null && client.daysRemaining <= 3;
                     const isRenewed = client.status === 'RENEWED';
                     const cleanCode = String(client.client_code || client.id || '').replace(/^client[-_]?/i, '').replace('#', '');
                     const hasInjuries = Boolean(
@@ -1103,6 +1103,10 @@ export default function FinancialsRenewalsDashboard() {
                             ) : isOverdue ? (
                               <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 8px', borderRadius: '9999px', background: '#FEF3F2', color: '#B42318', border: '1px solid #FECDCA', display: 'inline-block' }}>
                                 متأخر {Math.abs(client.daysRemaining)} يوم
+                              </span>
+                            ) : client.daysRemaining === null ? (
+                              <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 8px', borderRadius: '9999px', background: '#F8FAFC', color: '#475467', border: '1px solid #EAECF0', display: 'inline-block' }}>
+                                بدون تاريخ انتهاء
                               </span>
                             ) : isUrgent ? (
                               <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 8px', borderRadius: '9999px', background: '#FFFAEB', color: '#B54708', border: '1px solid #FEDF89', display: 'inline-block' }}>

@@ -223,6 +223,7 @@ export default function ProgramPdfView() {
   const [user, setUser] = useState(null);
   const [clientView, setClientView] = useState(null);
   const [approvalError, setApprovalError] = useState(null);
+  const [isDraftPreview, setIsDraftPreview] = useState(false);
 
   const searchParams = new URLSearchParams(window.location.search);
   const targetUserId = searchParams.get('user_id') || searchParams.get('code') || '1';
@@ -257,15 +258,20 @@ export default function ProgramPdfView() {
       // gate only; the document rendering below is untouched (P0-A13 owns
       // the fallback/demo rendering).
       const approvalStatus = data.plan_approval_status || data.user?.plan_approval_status;
-      if (data.has_program === false || (approvalStatus && approvalStatus !== 'APPROVED' && approvalStatus !== 'PUBLISHED')) {
+      // A coach previewing before publishing sees the draft. Only the server decides who is staff;
+      // it never sends a client an unapproved plan.
+      const staffPreview = searchParams.get('preview') === 'draft' && data.staff_view === true;
+      const previewPlan = staffPreview ? (data.pending_draft_program || data.master_program) : null;
+      setIsDraftPreview(Boolean(previewPlan && (data.pending_draft_program || data.has_program === false)));
+      if (!previewPlan && (data.has_program === false || (approvalStatus && approvalStatus !== 'APPROVED' && approvalStatus !== 'PUBLISHED'))) {
         setApprovalError('الخطة قيد مراجعة الكوتش ولم يتم اعتمادها بعد. ستظهر الوثيقة فور اعتماد الخطة.');
         return;
       }
-      if (data.master_program || data.program) {
+      if (previewPlan || data.master_program || data.program) {
         // P0-A13: the document renders only the privacy-shielded plan copy.
         // The shield is deep: nested clinical keys and nested notes are
         // cleaned at every depth, and the input is never mutated.
-        setProgram(sanitizeClientFacingPlan(data.master_program || data.program));
+        setProgram(sanitizeClientFacingPlan(previewPlan || data.master_program || data.program));
       } else {
         // P0-A13: an approved-looking response with no plan data is an error,
         // never a reason to render substitute content.
@@ -276,7 +282,7 @@ export default function ProgramPdfView() {
       // P0-A13: client_view carries the served plate (annotated meals) and
       // the served cardio prescription; the PDF reads its meals from here
       // when no culinary meals exist, so it shows what the client gets.
-      if (data.client_view) setClientView(data.client_view);
+      if (data.client_view && !(staffPreview && data.pending_draft_program)) setClientView(data.client_view);
     } catch (e) {
       console.error('ProgramPdfView load error:', e);
       // P0-A13: a network failure is an error state, never a demo plan.
@@ -518,6 +524,11 @@ export default function ProgramPdfView() {
 
   return (
     <div className="pdf-view-wrapper" dir="rtl">
+      {isDraftPreview && (
+        <div role="status" style={{ width: 'calc(100% - 32px)', maxWidth: '210mm', margin: '0 auto 10px auto', padding: '8px 14px', borderRadius: '10px', border: '1px solid #F59E0B', background: '#FFFBEB', color: '#92400E', fontSize: '13px', fontWeight: 800, textAlign: 'center', boxSizing: 'border-box' }}>
+          مسودة للمعاينة فقط، لم تعتمد بعد ولا تظهر للعميل
+        </div>
+      )}
       
       {/* Non-Printable Floating Action Bar */}
       <div 

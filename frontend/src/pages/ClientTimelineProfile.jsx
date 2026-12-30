@@ -224,7 +224,7 @@ export default function ClientTimelineProfile() {
       currentWaist !== '--' ? `محيط الخصر الحالي: ${currentWaist} سم` : null,
       `أسابيع المتابعة المسجلة: ${checkins.length} أسابيع`,
       `صور التطور المسجلة: ${photos.length} صور`,
-      client?.days_remaining !== undefined ? `الأيام المتبقية في الاشتراك: ${client.days_remaining} يوم` : null
+      (client?.days_remaining ?? null) !== null ? `الأيام المتبقية في الاشتراك: ${client.days_remaining} يوم` : null
     ].filter(Boolean).join('\n');
 
     try {
@@ -355,7 +355,7 @@ export default function ClientTimelineProfile() {
                       </span>
                     ) : (
                       <span style={{ fontSize: '10.5px', fontWeight: 800, padding: '2px 8px', borderRadius: '6px', background: '#F0FDF4', color: '#16A34A', border: '1px solid #BBF7D0' }}>
-                        نشط {daysRemaining !== undefined ? `· ${daysRemaining} يوم متبقي` : ''}
+                        نشط {(daysRemaining ?? null) !== null ? `· ${daysRemaining} يوم متبقي` : ''}
                       </span>
                     )}
 
@@ -615,7 +615,7 @@ export default function ClientTimelineProfile() {
                 <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '9px 12px' }}>
                   <span style={{ fontSize: '11px', color: '#64748B', display: 'block', fontWeight: 700, marginBottom: '2px' }}>فترة الاشتراك:</span>
                   <strong style={{ fontSize: '12.5px', color: '#101828', fontWeight: 800 }}>
-                    {daysRemaining !== undefined ? `${daysRemaining} يوم متبقي` : 'ساري'}
+                    {(daysRemaining ?? null) !== null ? `${daysRemaining} يوم متبقي` : 'ساري'}
                   </strong>
                 </div>
 

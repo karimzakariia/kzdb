@@ -9,10 +9,13 @@ import {
   CoachSwapExerciseModal, CoachAddExerciseModal, CoachCardioSwapModal, CoachMobilityModal,
   CoachPlanQualityModal
 } from './CoachEditor/components';
+import { useNavigate } from 'react-router-dom';
 import { useCoachEditorData } from './CoachEditor/hooks';
+import PublishedPlanCard from './CoachEditor/components/modals/PublishedPlanCard';
 
 export default function CoachEditor() {
   const editor = useCoachEditorData();
+  const navigate = useNavigate();
 
   const {
     clientCodeParam, trainingCycle, editingDraftId, saving, publishing, program, setProgram,
@@ -423,6 +426,12 @@ export default function CoachEditor() {
             </div>
           </div>
         )}
+
+        <PublishedPlanCard
+          plan={editor.publishedPlan}
+          onClose={() => editor.setPublishedPlan(null)}
+          onBack={() => navigate('/')}
+        />
 
         {/* Floating Notification Toast */}
         {notification && (

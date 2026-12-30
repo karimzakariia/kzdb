@@ -69,6 +69,7 @@ export function useCoachEditorData() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [publishedPlan, setPublishedPlan] = useState(null);
   const [pendingIntake, setPendingIntake] = useState(null);
   // B34-A: the id of a newer DRAFT the editor is currently showing instead
   // of the ACTIVE plan (null when the editor holds the active plan itself).
@@ -1957,13 +1958,16 @@ export function useCoachEditorData() {
 
       if (data.clinical_warning) {
         showToast(data.clinical_warning, 'warning');
-      } else if (isPublish) {
-        showToast('تم اعتماد ونشر الخطة بنجاح للمشترك وتفعيلها في التطبيق', 'success');
-        setTimeout(() => {
-          navigate('/');
-        }, 1400);
-      } else {
+      } else if (!isPublish) {
         showToast('تم حفظ تعديلات الخطة بنجاح');
+      }
+      if (isPublish) {
+        // The coach stays on the client until they choose where to go next.
+        setPublishedPlan({
+          clientCode: payload.client_code,
+          clientName: data.user?.full_name || program?.client?.full_name || '',
+          phone: data.user?.phone_number || program?.client?.phone_number || ''
+        });
       }
     } catch {
       showToast('تعذر الاتصال بالخادم، لم يتم حفظ أو نشر الخطة', 'error');
@@ -2071,6 +2075,8 @@ export function useCoachEditorData() {
     setSaving,
     publishing,
     setPublishing,
+    publishedPlan,
+    setPublishedPlan,
     program,
     setProgram,
     activeSessionDemand,

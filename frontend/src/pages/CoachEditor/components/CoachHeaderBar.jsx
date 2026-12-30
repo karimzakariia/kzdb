@@ -370,7 +370,7 @@ export function CoachHeaderBar({
               try {
                 await handleSaveDraft(false);
               } catch {}
-              window.open(`/pdf?user_id=${program?.client?.client_code || clientCodeParam}`, '_blank');
+              window.open(`/pdf?user_id=${program?.client?.client_code || clientCodeParam}&preview=draft`, '_blank');
             }}
             style={{
               height: '34px',

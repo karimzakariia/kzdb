@@ -18,6 +18,7 @@ import {
   Wallet
 } from 'lucide-react';
 import { getStoredCoachConfig } from '../../utils/themeAndCoachConfig';
+import { evaluateClientCheckinOverdue } from '../../utils/overdueCheckinEngine';
 
 // 1. العمل والمتابعة اليومية (مباشرة ودون أي إخفاء)
 const PRIMARY_NAV_ITEMS = [
@@ -95,9 +96,10 @@ export default function Sidebar({ isCollapsed = false, onToggleSidebar }) {
       }
     };
 
-    const [chData, inData] = await Promise.all([
+    const [chData, inData, subData] = await Promise.all([
       readJson(`${API_BASE}/api/v1/programs/checkin/pending`),
-      readJson(`${API_BASE}/api/v1/intake/submissions/pending`)
+      readJson(`${API_BASE}/api/v1/intake/submissions/pending`),
+      readJson(`${API_BASE}/api/v1/subscriptions/overview`)
     ]);
 
     if (!mountedRef.current) return;
@@ -114,8 +116,13 @@ export default function Sidebar({ isCollapsed = false, onToggleSidebar }) {
         ? inData.submissions.filter((s) => AWAITING_COACH.includes(String(s?.status || '').toUpperCase())).length
         : prev.intakes;
       const total = (Number(checkinsCount) || 0) + (Number(intakesCount) || 0);
+      // Clients worth a reminder: a renewal coming up or a check-in overdue.
+      const remindersCount = Array.isArray(subData?.clients)
+        ? subData.clients.filter((c) => c.status === 'EXPIRING_SOON' || evaluateClientCheckinOverdue(c).isOverdue).length
+        : prev.reminders;
       return {
         ...prev,
+        reminders: remindersCount,
         checkins: checkinsCount,
         intakes: intakesCount,
         actions: total,

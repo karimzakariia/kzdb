@@ -182,7 +182,7 @@ export default function NotificationsDropdown() {
       const [checkinsRes, subsRes, intakesRes] = await Promise.all([
         fetch(`${API_BASE}/api/v1/programs/checkin/pending`).catch(() => ({ json: () => ({ checkins: [] }) })),
         fetch(`${API_BASE}/api/v1/subscriptions/overview`).catch(() => ({ json: () => ({ clients: [] }) })),
-        fetch(`${API_BASE}/api/v1/intake/submissions`).catch(() => ({ json: () => ({ submissions: [] }) }))
+        fetch(`${API_BASE}/api/v1/intake/submissions/pending`).catch(() => ({ json: () => ({ submissions: [] }) }))
       ]);
 
       const safeJson = async (res) => {
@@ -210,7 +210,9 @@ export default function NotificationsDropdown() {
       // 1. New Intake Submissions
       if (intakesData.submissions && intakesData.submissions.length > 0) {
         intakesData.submissions.forEach((sub) => {
-          const isApproved = sub.status === 'APPROVED' || sub.status === 'REVIEWED' || completedMap[`intake-${sub.id}`];
+          // Only forms still waiting for a decision are news; approved ones are not.
+          if (!['PENDING_COACH_REVIEW', 'PAYMENT_CONFIRMED', 'DRAFT_GENERATED'].includes(sub.status)) return;
+          const isApproved = Boolean(completedMap[`intake-${sub.id}`]);
           const rawCode = sub.user?.client_code || sub.answers?.client_code || sub.client_code || '1';
           const cleanCode = String(rawCode).replace(/^client[-_]?/i, '').replace('#', '');
           list.push({
@@ -239,7 +241,7 @@ export default function NotificationsDropdown() {
             icon: TrendingUp,
             title: `تقرير متابعة أسبوعي (أسبوع ${chk.week_number})`,
             body: `${chk.user?.full_name || 'المتدرب'} سجل الوزن الجديد والالتزام (${chk.nutrition_adherence_percent == null ? 'غير محدد' : `${chk.nutrition_adherence_percent}%`}).`,
-            link: `/?review_checkin=${chk.id}`,
+            link: `/coach/checkin-review?review_checkin=${chk.id}`,
             isRead: Boolean(readMap[`chk-${chk.id}`]),
             isCompleted: Boolean(isReviewed),
             actionLabel: isReviewed ? 'عرض التقرير' : 'اعتماد التقييم',
@@ -259,7 +261,7 @@ export default function NotificationsDropdown() {
             icon: isExp ? CalendarX : RefreshCw,
             title: isExp ? `اشتراك منتهي: ${sub.full_name || sub.client_code}` : `تجديد وشيك: ${sub.full_name || sub.client_code}`,
             body: isExp ? `انتهت صلاحية باقة المشترك منذ ${Math.abs(sub.days_remaining)} يوم.` : `متبقي ${sub.days_remaining} أيام على انتهاء الباقة التدريبية.`,
-            link: '/coach/financials',
+            link: sub.client_code ? `/coach/financials?code=${encodeURIComponent(sub.client_code)}` : '/coach/financials',
             isRead: Boolean(readMap[`sub-${sub.id}`]),
             isCompleted: Boolean(isDone),
             actionLabel: isDone ? 'مكتمل' : (isExp ? 'تجديد الاشتراك' : 'متابعة التجديد'),

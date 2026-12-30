@@ -1,10 +1,12 @@
 import { ClientCodeBadge, ClientPackageBadge, getClientTier } from '../utils/tierBadgeHelper';
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ExternalLink, Clock, CheckCircle2, CreditCard, FileText, MessageCircle, Eye, Edit3, X, Layers, Copy, Check, Zap } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import AdminLayout from '../components/layout/AdminLayout';
 import { TableSearch } from '@/shared/components/table-search';
+import { TierFilter } from '@/shared/components/tier-filter';
+import { priorityTier, sortByCoachPriority, isAwaitingCoach } from '../utils/coachPriority';
 import { RefreshButton } from '@/shared/components/refresh-button';
 import WhatsAppModal from '../components/modals/WhatsAppModal';
 import IntakeAuditDetailModal from '../components/intake/IntakeAuditDetailModal';
@@ -35,6 +37,10 @@ export default function IntakeSubmissions() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('ALL'); // ALL | IN_PROGRESS | PENDING | PAID | DRAFT | APPROVED
   const [searchTerm, setSearchTerm] = useState('');
+  const [tierFilter, setTierFilter] = useState('ALL'); // ALL | MAX | ELITE
+  const [searchParams] = useSearchParams();
+  const reviewId = searchParams.get('review');
+  const openedReviewRef = useRef(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const searchInputRef = useRef(null);
 
@@ -140,6 +146,15 @@ export default function IntakeSubmissions() {
     }
   };
 
+  // A notification link (?review=<id>) opens that form once the list has arrived.
+  useEffect(() => {
+    if (!reviewId || openedReviewRef.current === reviewId) return;
+    const match = submissions.find((s) => String(s.id) === reviewId);
+    if (!match) return;
+    openedReviewRef.current = reviewId;
+    setSelectedAnswers(match);
+  }, [reviewId, submissions]);
+
   const handleVerifyPayment = async (sub) => {
     const clientName = sub.user?.full_name || sub.answers?.personal?.firstName || 'المشترك';
     // P1-B11: send ONLY stored values. The old code invented a package,
@@ -242,7 +257,8 @@ export default function IntakeSubmissions() {
     window.open(waUrl, '_blank');
   };
 
-  const filteredSubmissions = submissions.filter(sub => {
+  const matchingSubmissions = submissions.filter(sub => {
+    if (tierFilter !== 'ALL' && priorityTier(sub) !== tierFilter) return false;
     if (filter === 'IN_PROGRESS' && sub.status !== 'IN_PROGRESS' && (sub.progress_percent || 100) === 100) return false;
     if (filter === 'PENDING' && sub.status !== 'PENDING_COACH_REVIEW') return false;
     // B28 (P13 / K4): paid means the CLIENT's payment status is PAID. Creating
@@ -272,6 +288,12 @@ export default function IntakeSubmissions() {
       arabicSearchMatch(sub.user?.client_code, searchTerm)
     );
   });
+
+  // Forms waiting for the coach come first (MAX, then the longest wait); the rest keep their order.
+  const filteredSubmissions = [
+    ...sortByCoachPriority(matchingSubmissions.filter(isAwaitingCoach)),
+    ...matchingSubmissions.filter((s) => !isAwaitingCoach(s)),
+  ];
 
   const inProgressCount = submissions.filter(s => s.status === 'IN_PROGRESS' || ((s.progress_percent || 100) < 100 && s.status !== 'APPROVED')).length;
   const pendingCount = submissions.filter(s => s.status === 'PENDING_COACH_REVIEW').length;
@@ -467,6 +489,7 @@ export default function IntakeSubmissions() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {/* Search Box */}
               <TableSearch value={searchTerm} onChange={setSearchTerm} inputRef={searchInputRef} placeholder="بحث في الاستمارات" width="220px" />
+              <TierFilter value={tierFilter} onChange={setTierFilter} />
 
               {/* Active Filter Indicator Tag */}
               {filter !== 'ALL' && (

@@ -23,6 +23,7 @@ import AdminLayout from '../components/layout/AdminLayout';
 import NewClientQuickModal from '../components/modals/NewClientQuickModal';
 import { PageHeader } from '@/shared/components/page-header';
 import { TierFilter } from '@/shared/components/tier-filter';
+import { compareCoachPriority } from '../utils/coachPriority';
 import { TableSearch } from '@/shared/components/table-search';
 import { RefreshButton } from '@/shared/components/refresh-button';
 import { FormSection } from '@/shared/components/form-section';
@@ -50,7 +51,7 @@ export function getWhatsAppMessage(action, raw = false) {
   } else if (action?.hasInjury && action?.type === 'NEW_INTAKE') {
     msg = `${namePrefix}بخصوص الملاحظات الطبية أو الإصابة المسجلة في الاستمارة، سنقوم بتعديل التمارين وإضافة البدائل المناسبة لك بالكامل.\nرابط تطبيقك:\n${appUrl}`;
   } else if (action?.hasInjury && action?.type === 'CHECKIN') {
-    msg = `${namePrefix}بخصوص الملاحظات الطبية أو ثبات الوزن في التقييم الأسبوعي، سنقوم بتعديل الخطة وتقديم التوجيهات المناسبة لك.\nرابط تطبيقك:\n${appUrl}`;
+    msg = `${namePrefix}بخصوص الإصابة أو الألم المسجل في التقييم الأسبوعي، سنقوم بتعديل الخطة وتقديم التوجيهات المناسبة لك.\nرابط تطبيقك:\n${appUrl}`;
   } else if (action?.type === 'CHECKIN') {
     msg = `${namePrefix}تم استلام تقييمك الأسبوعي بنجاح، وجاري الآن مراجعة القياسات والأداء وتحديث الخطة.\nرابط تطبيقك:\n${appUrl}`;
   } else if (action?.type === 'RENEWAL') {
@@ -61,17 +62,17 @@ export function getWhatsAppMessage(action, raw = false) {
 }
 
 const SORT_OPTIONS = [
-  { id: 'DEFAULT', label: 'كود المشترك' },
-  { id: 'OLDEST_WAITING', label: 'الأقدم انتظاراً' },
   { id: 'TIER_PRIORITY', label: 'أولوية باقات MAX' },
-  { id: 'INJURY_FIRST', label: 'الإصابات وثبات الوزن' }
+  { id: 'OLDEST_WAITING', label: 'الأقدم انتظاراً' },
+  { id: 'INJURY_FIRST', label: 'الإصابات أولاً' },
+  { id: 'CODE', label: 'كود المشترك' }
 ];
 
 export default function CoachCommandCenter() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('ALL'); // 'ALL' | 'CYCLES' | 'CHECKIN' | 'NEW_INTAKE' | 'OVERDUE'
   const [tierFilter, setTierFilter] = useState('ALL'); // 'ALL' | 'MAX' | 'ELITE'
-  const [sortBy, setSortBy] = useState('DEFAULT'); // 'DEFAULT' | 'OLDEST_WAITING' | 'TIER_PRIORITY' | 'INJURY_FIRST'
+  const [sortBy, setSortBy] = useState('TIER_PRIORITY'); // 'TIER_PRIORITY' | 'OLDEST_WAITING' | 'INJURY_FIRST' | 'CODE'
   const [isSortOpen, setIsSortOpen] = useState(false);
   const sortRef = React.useRef(null);
   const searchInputRef = React.useRef(null);
@@ -351,7 +352,7 @@ export default function CoachCommandCenter() {
       const isFastingTransition = chk?.fasting_transition === 'ACTIVE';
       const intakeSub = clientIntakeMap.get(cleanCode) || clientIntakeMap.get(phone);
       const fasting = extractClientFastingProfile(chk?.user || chk, intakeSub?.answers);
-      const rawDate = chk?.submitted_at || chk?.created_at;
+      const rawDate = chk?.createdAt || chk?.submitted_at || chk?.created_at;
       const rawTimestamp = rawDate ? new Date(rawDate).getTime() : Date.now();
       const hoursWaiting = Math.max(0, Math.floor((Date.now() - rawTimestamp) / (1000 * 60 * 60)));
 
@@ -374,13 +375,14 @@ export default function CoachCommandCenter() {
         },
         // P1-B11: "injuries first" sorting must sort real injuries, not
         // plateaus. The old line labeled every plateau as an injury.
-        hasInjury: Boolean(chk?.has_joint_pain) || Number(chk?.pain_level) > 0,
+        hasInjury: (Array.isArray(chk?.pain_reports) && chk.pain_reports.length > 0)
+          || Boolean(chk?.has_joint_pain) || Number(chk?.pain_level) > 0,
         clientName: chk?.user?.full_name || `مشترك #${cleanCode}`,
         country,
         tier: getClientTier(chk),
         phone,
         rawTimestamp,
-        isOverdue: hoursWaiting >= 24,
+        isOverdue: false,
         hoursWaiting,
         timeAgo: formatTimeAgo(rawDate),
         summary: isPlateau
@@ -407,7 +409,7 @@ export default function CoachCommandCenter() {
       const country = getClientCountryInfo(phone, sub?.country || sub?.answers?.personal?.country || sub?.user?.country || '');
       const hasInjury = Boolean(sub?.answers?.injuries_map?.has_injuries || (sub?.answers?.injuries_map?.selected_areas && sub?.answers?.injuries_map?.selected_areas.length > 0));
       const fasting = extractClientFastingProfile(sub?.user || sub, sub?.answers);
-      const rawDate = sub?.submitted_at || sub?.created_at || sub?.user?.created_at;
+      const rawDate = sub?.submitted_at || sub?.createdAt || sub?.created_at || sub?.user?.createdAt;
       const rawTimestamp = rawDate ? new Date(rawDate).getTime() : Date.now();
       const hoursWaiting = Math.max(0, Math.floor((Date.now() - rawTimestamp) / (1000 * 60 * 60)));
 
@@ -421,7 +423,7 @@ export default function CoachCommandCenter() {
         tier: getClientTier(sub),
         phone,
         rawTimestamp,
-        isOverdue: hoursWaiting >= 24,
+        isOverdue: false,
         hoursWaiting,
         timeAgo: formatTimeAgo(rawDate),
         summary: hasInjury
@@ -737,10 +739,10 @@ export default function CoachCommandCenter() {
       return (a.rawTimestamp || 0) - (b.rawTimestamp || 0); // oldest first
     }
     if (sortBy === 'TIER_PRIORITY') {
-      const aTierScore = String(a.tier || '').includes('MAX') ? 2 : 1;
-      const bTierScore = String(b.tier || '').includes('MAX') ? 2 : 1;
-      if (bTierScore !== aTierScore) return bTierScore - aTierScore;
-      return (a.rawTimestamp || 0) - (b.rawTimestamp || 0);
+      return compareCoachPriority(
+        { tier: a.tier, createdAt: a.rawTimestamp },
+        { tier: b.tier, createdAt: b.rawTimestamp },
+      );
     }
     if (sortBy === 'INJURY_FIRST') {
       const aScore = a.hasInjury ? 2 : 1;
@@ -748,7 +750,7 @@ export default function CoachCommandCenter() {
       if (bScore !== aScore) return bScore - aScore;
       return (a.rawTimestamp || 0) - (b.rawTimestamp || 0);
     }
-    // DEFAULT: Numeric client code
+    // CODE: Numeric client code
     return Number(a.clientCode) - Number(b.clientCode);
   });
 
@@ -1442,7 +1444,7 @@ export default function CoachCommandCenter() {
                         pillBg = '#FFFAEB';
                         pillColor = '#B54708';
                         pillBorder = '#FEDF89';
-                        pillText = isInjury ? (isCheckin ? 'ثبات وزن' : 'إصابة مسجلة') : `تأخر ${action.daysOverdue || 2} يوم`;
+                        pillText = isInjury ? 'إصابة مسجلة' : `تأخر ${action.daysOverdue || 2} يوم`;
                       } else if (isCycleDue || isRenewal) {
                         pillBg = '#F4F0FD';
                         pillColor = '#673DE6';
@@ -1465,7 +1467,7 @@ export default function CoachCommandCenter() {
                       if (isEndedCycle) btnText = 'اعتماد الدورة';
                       else if (isCycleDue) btnText = 'تجهيز الدورة';
                       else if (isOverdue) btnText = 'تنبيه الشيك إن (واتساب)';
-                      else if (isInjury) btnText = isCheckin ? 'مراجعة ثبات الوزن' : 'مراجعة التمارين';
+                      else if (isInjury) btnText = isCheckin ? 'مراجعة الإصابة' : 'مراجعة التمارين';
                       else if (isNew) btnText = 'تجهيز الخطة';
                       else if (isRenewal) btnText = action.phone ? 'تذكير التجديد (واتساب)' : 'متابعة التجديد';
                       else if (isCheckin) btnText = 'مراجعة التقييم';

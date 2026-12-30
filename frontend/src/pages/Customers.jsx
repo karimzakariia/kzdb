@@ -1108,7 +1108,7 @@ export default function Customers() {
                               display: 'inline-block',
                               whiteSpace: 'nowrap'
                             }}>
-                              {client.plan_summary?.cleanGoal || 'لياقة وصحة'}
+                              {client.plan_summary?.cleanGoal || 'غير محدد'}
                             </span>
                             {client.plan_summary?.hasMedical && (
                               <span style={{
@@ -1132,10 +1132,10 @@ export default function Customers() {
                         <td style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1px' }}>
                             <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#101828', whiteSpace: 'nowrap' }}>
-                              {client.plan_summary?.trainingSplit || 'علوي / سفلي'}
+                              {client.plan_summary?.trainingSplit || (client.plan_summary?.trainingDays ? 'جدول مخصص' : 'لا توجد خطة منشورة')}
                             </span>
                             <span style={{ fontSize: '10px', color: '#667085', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                              {client.plan_summary?.trainingDays || 4} أيام / أسبوع
+                              {client.plan_summary?.trainingDays ? `${client.plan_summary.trainingDays} أيام / أسبوع` : ''}
                             </span>
                           </div>
                         </td>
@@ -1144,10 +1144,10 @@ export default function Customers() {
                         <td style={{ padding: '9px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
                             <strong style={{ fontSize: '11.5px', color: '#101828', fontFamily: 'JetBrains Mono, monospace', whiteSpace: 'nowrap' }}>
-                              {Number(client.plan_summary?.nutritionCalories || 2150).toLocaleString()} سعرة
+                              {client.plan_summary?.nutritionCalories ? `${Number(client.plan_summary.nutritionCalories).toLocaleString()} سعرة` : 'غير متوفرة'}
                             </strong>
                             <span style={{ fontSize: '9.5px', color: '#027A48', fontWeight: 700, background: '#ECFDF3', border: '1px solid #A6F4C7', padding: '1px 6px', borderRadius: '9999px', whiteSpace: 'nowrap' }}>
-                              {client.plan_summary?.nutritionProtein || 160}g بروتين
+                              {client.plan_summary?.nutritionProtein ? `${client.plan_summary.nutritionProtein}g بروتين` : 'غير متوفر'}
                             </span>
                           </div>
                         </td>
@@ -1209,11 +1209,11 @@ export default function Customers() {
                               borderRadius: '9999px',
                               display: 'inline-block',
                               whiteSpace: 'nowrap',
-                              background: rawStatus === 'FROZEN' ? '#F8FAFC' : rawStatus === 'EXPIRED' ? '#FEF3F2' : (daysRemaining <= 3 ? '#FFFAEB' : '#ECFDF3'),
-                              color: rawStatus === 'FROZEN' ? '#475467' : rawStatus === 'EXPIRED' ? '#B42318' : (daysRemaining <= 3 ? '#B54708' : '#027A48'),
-                              border: rawStatus === 'FROZEN' ? '1px solid #E2E8F0' : rawStatus === 'EXPIRED' ? '1px solid #FECDCA' : (daysRemaining <= 3 ? '1px solid #FEDF89' : '1px solid #A6F4C7')
+                              background: rawStatus === 'FROZEN' ? '#F8FAFC' : rawStatus === 'EXPIRED' ? '#FEF3F2' : ((daysRemaining ?? 99) <= 7 ? '#FFFAEB' : '#ECFDF3'),
+                              color: rawStatus === 'FROZEN' ? '#475467' : rawStatus === 'EXPIRED' ? '#B42318' : ((daysRemaining ?? 99) <= 7 ? '#B54708' : '#027A48'),
+                              border: rawStatus === 'FROZEN' ? '1px solid #E2E8F0' : rawStatus === 'EXPIRED' ? '1px solid #FECDCA' : ((daysRemaining ?? 99) <= 7 ? '1px solid #FEDF89' : '1px solid #A6F4C7')
                             }}>
-                              {rawStatus === 'FROZEN' ? 'مجمد مؤقتاً' : (rawStatus === 'EXPIRED' ? `منتهي (متأخر ${Math.abs(daysRemaining || 0)} يوم)` : (daysRemaining === 0 ? 'ينتهي اليوم' : `باقي ${daysRemaining} يوم`))}
+                              {rawStatus === 'FROZEN' ? 'مجمد مؤقتاً' : (rawStatus === 'EXPIRED' ? `منتهي (متأخر ${Math.abs(daysRemaining || 0)} يوم)` : ((daysRemaining ?? null) === null ? 'بدون تاريخ انتهاء' : daysRemaining === 0 ? 'ينتهي اليوم' : `باقي ${daysRemaining} يوم`))}
                             </span>
                           </div>
                         </td>
@@ -1302,7 +1302,7 @@ export default function Customers() {
                                 const isClientOverdue = Boolean(client.isOverdue || client.is_overdue || client.overdue);
                                 if (isClientOverdue) {
                                   setWhatsappModalTemplate('rescue_overdue');
-                                } else if (client.subscription_status === 'EXPIRING_SOON' || (client.days_remaining !== undefined && client.days_remaining <= 7)) {
+                                } else if (client.subscription_status === 'EXPIRING_SOON' || ((client.days_remaining ?? 99) <= 7)) {
                                   setWhatsappModalTemplate('renewal');
                                 } else {
                                   setWhatsappModalTemplate(null);
