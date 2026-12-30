@@ -6,7 +6,7 @@
  * prior to plan deployment to trainee. Zero emojis, strictly Arabic RTL clinical directives.
  */
 
-import { evaluateClinicalSupplementSafety } from './clinicalSupplementSafetyEngine.js';
+import { evaluateClinicalSupplementSafety, findRetiredSupplement } from './clinicalSupplementSafetyEngine.js';
 
 export const AUDIT_STATUS = {
   READY: 'READY_FOR_DEPLOYMENT',
@@ -24,7 +24,12 @@ export function auditPlanPreflightQuality({
   const trainee = program.client || client || {};
   const trainingPlan = program.training_plan || program.training || {};
   const nutritionPlan = program.nutrition_plan || program.nutrition || {};
-  const supplementsList = program.supplements_plan || program.supplements || [];
+  // Plans keep their supplements under cardio.supplements; a retired one there
+  // must be flagged too.
+  const retiredInPlan = (Array.isArray(program.cardio?.supplements) ? program.cardio.supplements : [])
+    .map(s => (typeof s === 'string' ? s : (s?.code || s?.supplement_code || s?.name || s?.name_ar || s?.supplement || '')))
+    .filter(findRetiredSupplement);
+  const supplementsList = [].concat(program.supplements_plan || program.supplements || [], retiredInPlan);
 
   const checks = [];
   const blockers = [];

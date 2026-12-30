@@ -34,7 +34,6 @@ import AdminLayout from '../components/layout/AdminLayout';
 import { PageHeader } from '@/shared/components/page-header';
 import { FormSection } from '@/shared/components/form-section';
 import InteractivePhotoComparisonStudio from '../components/checkin/InteractivePhotoComparisonStudio';
-import LabBiomarkersReviewStudio from '../components/clinical/LabBiomarkersReviewStudio';
 import { MilestoneProgressCardModal } from '../components/checkin/MilestoneProgressCardModal';
 import { CorrectMeasurementsModal } from '../components/checkin/CorrectMeasurementsModal';
 import { ClientCodeBadge, ClientPackageBadge } from '../utils/tierBadgeHelper';
@@ -654,7 +653,6 @@ export default function CheckinReviewDashboard() {
   };
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [_approvedCount, setApprovedCount] = useState(0);
-  const [showLabModal, setShowLabModal] = useState(false);
   const [approvalToast, setApprovalToast] = useState(null);
   // P1-B11: explicit queue load state. A failed load used to leave the
   // queue silently empty, indistinguishable from "no clients waiting".
@@ -1111,11 +1109,7 @@ export default function CheckinReviewDashboard() {
     const handleKeyDown = (e) => {
       if (['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) return;
 
-      if (e.key === 'Escape') {
-        if (showLabModal) {
-          setShowLabModal(false);
-        }
-      } else if (e.key === 'ArrowRight' || e.key === ']' || (e.altKey && e.key === 'ArrowUp')) {
+      if (e.key === 'ArrowRight' || e.key === ']' || (e.altKey && e.key === 'ArrowUp')) {
         handlePrevCheckin();
       } else if (e.key === 'ArrowLeft' || e.key === '[' || (e.altKey && e.key === 'ArrowDown')) {
         handleNextCheckin();
@@ -1125,7 +1119,7 @@ export default function CheckinReviewDashboard() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   // مقصود: التأثير يعمل عند تغيّر مفتاحه فقط. إضافة الدوال للتبعيات تُعاد إنشاؤها كل رندر فتدخل في حلقة إعادة تشغيل.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showLabModal, selectedIdx, filteredQueue.length]);
+  }, [selectedIdx, filteredQueue.length]);
 
   // P1-B11: the summary claims applied macros / an updated plan ONLY
   // when the caller proves an adaptation was applied. Draft contexts
@@ -1866,32 +1860,6 @@ export default function CheckinReviewDashboard() {
                         <ExternalLink size={10} color="#D8B4FE" />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setShowLabModal(true)}
-                        style={{
-                          height: '32px',
-                          padding: '0 12px',
-                          fontSize: '11.5px',
-                          fontWeight: 800,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          borderRadius: '9999px',
-                          background: '#FFFFFF',
-                          color: '#0284C7',
-                          border: '1px solid #BAE6FD',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease'
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.background = '#F0F9FF')}
-                        onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
-                        title="استعراض ومراجعة التحاليل الطبية المخبرية ودرع الأمان السريري"
-                      >
-                        <HeartPulse size={13} color="#0284C7" />
-                        <span>التحاليل السريرية</span>
-                      </button>
-
                       {safeClient?.phone && (
                         <button
                           type="button"
@@ -2458,33 +2426,6 @@ export default function CheckinReviewDashboard() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setShowLabModal(true)}
-                      style={{
-                        height: '36px',
-                        padding: '0 16px',
-                        borderRadius: '20px',
-                        border: '1px solid #16A34A',
-                        background: '#16A34A',
-                        color: '#FFFFFF',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                        outline: 'none',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        boxShadow: '0 2px 6px rgba(22, 163, 74, 0.25)',
-                        transition: 'all 0.15s ease'
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.background = '#15803D')}
-                      onMouseLeave={(e) => (e.currentTarget.style.background = '#16A34A')}
-                    >
-                      <Activity size={15} />
-                      <span>فتح استوديو التحاليل المتقدم</span>
-                    </button>
                   </div>
 
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginTop: '4px' }}>
@@ -3812,79 +3753,6 @@ export default function CheckinReviewDashboard() {
           </div>
 
         </div>
-
-        {/* نافذة استوديو فحص التحاليل والمؤشرات الحيوية السريرية */}
-        {showLabModal && (
-          <div 
-            style={{
-              position: 'fixed',
-              inset: 0,
-              background: 'rgba(15, 23, 42, 0.75)',
-              backdropFilter: 'blur(4px)',
-              zIndex: 9999,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px'
-            }}
-            onClick={() => setShowLabModal(false)}
-          >
-            <div 
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                background: '#FFFFFF',
-                borderRadius: '20px',
-                width: '1100px',
-                maxWidth: '98vw',
-                height: '92vh',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.4)',
-                border: '1px solid #CBD5E1'
-              }}
-            >
-              <LabBiomarkersReviewStudio
-                client={safeClient}
-                initialValues={activeCheckin?.biomarkers || safeClient?.biomarkers || {}}
-                medicalReportsUrls={activeCheckin?.medical_reports_urls || safeClient?.medical_reports_urls || []}
-                onSave={(savedData) => {
-                  if (savedData?.clinicalResult) {
-                    const { dietaryModifications, wholeFoodInterventions } = savedData.clinicalResult;
-                    
-                    // تطبيق سقف البروتين إن وجد مؤشر لإجهاد كلوي
-                    if (dietaryModifications?.protein_cap_g_per_kg && (safeClient?.start_weight || safeClient?.weight_kg)) {
-                      const clientWeight = safeClient.start_weight || safeClient.weight_kg || 80;
-                      const capG = Math.round(dietaryModifications.protein_cap_g_per_kg * clientWeight);
-                      setMacroAdjustments(prev => {
-                        if (prev.protein > capG) {
-                          const diff = prev.protein - capG;
-                          return {
-                            ...prev,
-                            protein: capG,
-                            carbs: prev.carbs + Math.round((diff * 4) / 4)
-                          };
-                        }
-                        return prev;
-                      });
-                    }
-
-                    // تحديث رسالة التوجيه التشجيعي ببروتوكول الغذاء أولاً
-                    if (wholeFoodInterventions && wholeFoodInterventions.length > 0) {
-                      const foodText = wholeFoodInterventions.map(f => `• ${f.food_title_ar}: ${f.rationale_ar}`).join('\n');
-                      setCoachReply(prev => {
-                        const base = prev ? `${prev}\n\n` : '';
-                        return `${base}توجيهات التغذية السريرية وبروتوكول الغذاء أولاً:\n${foodText}`;
-                      });
-                    }
-                  }
-                  setShowLabModal(false);
-                }}
-                onClose={() => setShowLabModal(false)}
-              />
-            </div>
-          </div>
-        )}
 
         {/* إشعار عائم راقٍ باعتماد التقييم مع إمكانية فتح واتساب بنقرة واحدة */}
         {approvalToast && (

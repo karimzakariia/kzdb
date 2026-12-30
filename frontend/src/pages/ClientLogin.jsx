@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { LogIn, AlertCircle, Smartphone, KeyRound, Loader2, Lock, LayoutDashboard, RotateCw } from 'lucide-react';
+import { LogIn, AlertCircle, Smartphone, KeyRound, Loader2, Lock, LayoutDashboard } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import { csrfHeaders } from '../utils/csrfToken.js';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
@@ -20,8 +20,6 @@ export default function ClientLogin({ onLoginSuccess }) {
   const [clientStep, setClientStep] = useState('phone');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [viewMode, setViewMode] = useState('login');
-  const [simulatorKey, setSimulatorKey] = useState(0);
 
   const coachConfig = getStoredCoachConfig();
   const [isCoachLoading, setIsCoachLoading] = useState(false);
@@ -346,93 +344,6 @@ export default function ClientLogin({ onLoginSuccess }) {
     }
   };
 
-  if (viewMode === 'simulator') {
-    return (
-      <div 
-        dir="rtl" 
-        style={{ 
-          width: '100vw',
-          height: '100vh', 
-          background: '#EEF2F6', 
-          position: 'relative',
-          overflow: 'hidden',
-          fontFamily: "'IBM Plex Sans Arabic', 'Cairo', sans-serif" 
-        }}
-      >
-        {/* Floating Quick Action Capsule */}
-        <div 
-          style={{ 
-            position: 'absolute', 
-            top: '12px', 
-            left: '16px', 
-            zIndex: 100, 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '6px',
-            background: 'rgba(255, 255, 255, 0.94)',
-            backdropFilter: 'blur(16px)',
-            padding: '4px 6px',
-            borderRadius: '9999px',
-            border: '1px solid #E2E8F0',
-            boxShadow: '0 4px 16px rgba(15, 23, 42, 0.08)'
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => setSimulatorKey((k) => k + 1)}
-            style={{
-              height: '28px',
-              padding: '0 11px',
-              borderRadius: '9999px',
-              background: '#F1F5F9',
-              border: 'none',
-              color: '#334155',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}
-          >
-            <RotateCw size={11} />
-            <span>تحديث</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setViewMode('login')}
-            style={{
-              height: '28px',
-              padding: '0 11px',
-              borderRadius: '9999px',
-              background: '#0F172A',
-              border: 'none',
-              color: '#FFFFFF',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px'
-            }}
-          >
-            <LogIn size={11} />
-            <span>بوابة الدخول</span>
-          </button>
-        </div>
-
-        {/* Embedded Pure Mobile Prototype */}
-        <iframe
-          key={simulatorKey}
-          src={`/mobile_app_preview.html?phone=1&v=20261018_v25_${simulatorKey}`}
-          title="Karim Zakaria Mobile App Simulator"
-          style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-        />
-      </div>
-    );
-  }
-
   return (
     <div 
       dir="rtl" 
@@ -448,34 +359,6 @@ export default function ClientLogin({ onLoginSuccess }) {
         position: 'relative'
       }}
     >
-      {/* Return to Simulator Action */}
-      <button
-        type="button"
-        onClick={() => setViewMode('simulator')}
-        style={{
-          position: 'fixed',
-          top: '16px',
-          right: '20px',
-          height: '38px',
-          padding: '0 16px',
-          borderRadius: '9999px',
-          background: '#1C1C1E',
-          color: '#FFFFFF',
-          border: 'none',
-          fontSize: '12.5px',
-          fontWeight: 700,
-          cursor: 'pointer',
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          boxShadow: '0 4px 14px rgba(0, 0, 0, 0.12)',
-          zIndex: 100
-        }}
-      >
-        <Smartphone size={15} />
-        <span>العودة لمحاكي تطبيق المتدرب</span>
-      </button>
-
       <div 
         style={{ 
           maxWidth: '420px', 

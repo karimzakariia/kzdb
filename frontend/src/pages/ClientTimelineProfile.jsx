@@ -15,7 +15,6 @@ import {
   Scale,
   Flame,
   AlertCircle,
-  HeartPulse,
   ShieldAlert,
   Copy,
   Check,
@@ -27,7 +26,6 @@ import {
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import AdminLayout from '../components/layout/AdminLayout';
 import { API_BASE } from '../config/api';
-import LabBiomarkersReviewStudio from '../components/clinical/LabBiomarkersReviewStudio';
 import { ClientCodeBadge, ClientPackageBadge } from '../utils/tierBadgeHelper';
 import { generateWhatsAppUrl } from '../utils/whatsappRemindersEngine';
 import { extractClientFastingProfile } from '../utils/seasonalFastingRadar';
@@ -95,7 +93,6 @@ export default function ClientTimelineProfile() {
   const [isChangingPhase, setIsChangingPhase] = useState(false);
   const [previewPhoto, setPreviewPhoto] = useState(null);
   const [phaseMessage, setPhaseMessage] = useState('');
-  const [isLabModalOpen, setIsLabModalOpen] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   // Clean and parse ID / Code
@@ -192,7 +189,6 @@ export default function ClientTimelineProfile() {
       if (['INPUT', 'TEXTAREA'].includes(e.target?.tagName)) return;
       if (e.key === 'Escape') {
         if (previewPhoto) setPreviewPhoto(null);
-        if (isLabModalOpen) setIsLabModalOpen(false);
       } else if (e.key === '[') {
         if (prevClient) {
           const prevCode = prevClient.client_code || prevClient.id;
@@ -207,7 +203,7 @@ export default function ClientTimelineProfile() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [prevClient, nextClient, previewPhoto, isLabModalOpen, navigate]);
+  }, [prevClient, nextClient, previewPhoto, navigate]);
 
   const handleCopySummary = async () => {
     const oldestCheckin = checkins.length > 0 ? checkins[checkins.length - 1] : null;
@@ -536,34 +532,6 @@ export default function ClientTimelineProfile() {
                 <Activity size={14} color="#673DE6" />
                 <span>مراجعة الشيك إن</span>
               </Link>
-
-              {/* Lab Biomarkers */}
-              <button 
-                type="button" 
-                onClick={() => setIsLabModalOpen(true)}
-                style={{
-                  height: '35px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#FFFFFF',
-                  border: '1px solid #D0D5DD',
-                  color: '#344054',
-                  padding: '0 14px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  boxShadow: '0 1px 2px rgba(16, 24, 40, 0.03)',
-                  transition: 'all 0.15s ease'
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = '#F9FAFB'; e.currentTarget.style.borderColor = '#0284C7'; e.currentTarget.style.color = '#0284C7'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.borderColor = '#D0D5DD'; e.currentTarget.style.color = '#344054'; }}
-                title="فحص المؤشرات الحيوية والتحاليل الطبية الشاملة"
-              >
-                <HeartPulse size={14} color="#0284C7" />
-                <span>فحص التحاليل</span>
-              </button>
 
               {/* WhatsApp */}
               {client?.phone_number && (
@@ -1214,20 +1182,6 @@ export default function ClientTimelineProfile() {
               </div>
             </div>
           </div>
-        )}
-
-        {/* Clinical Lab Biomarkers Review Studio Modal */}
-        {isLabModalOpen && (
-          <LabBiomarkersReviewStudio
-            client={client || { client_code: cleanId, full_name: client?.full_name || `مشترك #${cleanId}` }}
-            initialValues={client?.biomarkers || {}}
-            medicalReportsUrls={client?.medical_reports_urls || []}
-            onClose={() => setIsLabModalOpen(false)}
-            onSave={(updatedBiomarkers) => {
-              setClient(prev => ({ ...prev, biomarkers: updatedBiomarkers }));
-              setIsLabModalOpen(false);
-            }}
-          />
         )}
 
       </div>

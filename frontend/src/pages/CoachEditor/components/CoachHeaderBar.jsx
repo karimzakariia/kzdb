@@ -3,12 +3,10 @@ import {
   Save, 
   Send, 
   Printer, 
-  HeartPulse, 
   Loader2, 
   ShieldAlert, 
   ShieldCheck,
   AlertCircle,
-  AlertTriangle,
   Smartphone,
   MessageCircle,
   ChevronDown,
@@ -24,9 +22,7 @@ export function CoachHeaderBar({
   clientCodeParam,
   handleSaveDraft,
   saving,
-  setIsLabModalOpen,
   setIsPlanQualityOpen,
-  setIsEmergencyModalOpen,
   handleApproveAndPublish,
   publishing,
   _clientsList = [],
@@ -304,36 +300,6 @@ export function CoachHeaderBar({
               flexDirection: 'column',
               gap: '2px'
             }}>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAdvancedMenuOpen(false);
-                  setIsLabModalOpen(true);
-                }}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  borderRadius: '9999px',
-                  background: 'transparent',
-                  border: 'none',
-                  color: '#101828',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  textAlign: 'right'
-                }}
-                onMouseEnter={(e) => e.currentTarget.style.background = '#F9FAFB'}
-                onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-              >
-                <div style={{ width: '26px', height: '26px', borderRadius: '9999px', background: '#F0F9FF', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0284C7' }}>
-                  <HeartPulse size={13} />
-                </div>
-                <span>فحص التحاليل والمؤشرات</span>
-              </button>
-
               {typeof setIsPlanQualityOpen === 'function' && (
                 <button
                   type="button"
@@ -363,38 +329,6 @@ export function CoachHeaderBar({
                     <ShieldCheck size={13} />
                   </div>
                   <span>درع جودة الخطة</span>
-                </button>
-              )}
-
-              {typeof setIsEmergencyModalOpen === 'function' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAdvancedMenuOpen(false);
-                    setIsEmergencyModalOpen(true);
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '9px 12px',
-                    borderRadius: '9999px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#101828',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    textAlign: 'right'
-                  }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#F9FAFB'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                >
-                  <div style={{ width: '26px', height: '26px', borderRadius: '9999px', background: '#FFFAEB', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#B54708' }}>
-                    <AlertTriangle size={13} />
-                  </div>
-                  <span>محرك المرونة والطوارئ</span>
                 </button>
               )}
             </div>

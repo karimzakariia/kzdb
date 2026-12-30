@@ -1,19 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Dumbbell, Utensils, Activity, Zap } from 'lucide-react';
 import AdminLayout from '../components/layout/AdminLayout';
 import CoachEditorNutritionTab from '../features/coach/components/CoachEditorNutritionTab';
-import LabBiomarkersReviewStudio from '../components/clinical/LabBiomarkersReviewStudio';
 import ExerciseVideoModal from '../components/modals/ExerciseVideoModal';
 import {
   CoachClientsQueue, CoachHeaderBar, CoachTrainingTab, CoachCardioHabitsTab,
   CoachFastingToggle, CoachCycleStatusLine, CoachEditingDraftNotice, CoachSwapFoodModal, CoachAddFoodModal,
   CoachSwapExerciseModal, CoachAddExerciseModal, CoachCardioSwapModal, CoachMobilityModal,
-  CoachPlanQualityModal, CoachEmergencyModal
+  CoachPlanQualityModal
 } from './CoachEditor/components';
 import { useCoachEditorData } from './CoachEditor/hooks';
 
 export default function CoachEditor() {
-  const [isEmergencyModalOpen, setIsEmergencyModalOpen] = useState(false);
   const editor = useCoachEditorData();
 
   const {
@@ -24,12 +22,12 @@ export default function CoachEditor() {
     notification, selectedWeek, setSelectedWeek, activeVideoModalEx, setActiveVideoModalEx,
     clientsList, queueFilter, setQueueFilter, queueTierFilter, setQueueTierFilter,
     queueSearch, setQueueSearch, allExercisesList, cardioSwapModal, setCardioSwapModal,
-    isLabModalOpen, setIsLabModalOpen, addFoodModal, setAddFoodModal, swapFoodModal, setSwapFoodModal,
+    addFoodModal, setAddFoodModal, swapFoodModal, setSwapFoodModal,
     addExModal, setAddExModal, swapExModal, setSwapExModal, mobilityModal, setMobilityModal,
     allMobilityList, exModalSearch, setExModalSearch, addExMuscleFilter, setAddExMuscleFilter,
     addExEquipmentFilter, setAddExEquipmentFilter, foodModalSearch, setFoodModalSearch,
     mobilityModalSearch, setMobilityModalSearch, swapFoodSearch, setSwapFoodSearch,
-    swapExSearch, setSwapExSearch, handleSelectClient, showToast, handleAddFoodToMeal,
+    swapExSearch, setSwapExSearch, handleSelectClient, handleAddFoodToMeal,
     handleExecuteFoodSwap, handleExecuteExerciseSwap, handleUpdateExerciseParam,
     handleMoveExercise, handleDuplicateSession, handleDeleteSession, handleDeleteExercise,
     handleAddExerciseToSession, handleSelectCardioModality, handleUpdateCardioParam,
@@ -137,9 +135,7 @@ export default function CoachEditor() {
           clientCodeParam={clientCodeParam}
           handleSaveDraft={handleSaveDraft}
           saving={saving}
-          setIsLabModalOpen={setIsLabModalOpen}
           setIsPlanQualityOpen={setIsPlanQualityOpen}
-          setIsEmergencyModalOpen={setIsEmergencyModalOpen}
           handleApproveAndPublish={handleApproveAndPublish}
           publishing={publishing}
           clientsList={clientsList}
@@ -377,27 +373,6 @@ export default function CoachEditor() {
           handleAddFoodToMeal={handleAddFoodToMeal}
         />
 
-        {/* Clinical Lab Biomarkers Review Studio Modal */}
-        {isLabModalOpen && (
-          <LabBiomarkersReviewStudio
-            client={program?.client || { client_code: clientCodeParam, full_name: program?.client?.full_name || 'مشترك' }}
-            initialValues={program?.client?.biomarkers || {}}
-            medicalReportsUrls={program?.client?.medical_reports_urls || []}
-            onClose={() => setIsLabModalOpen(false)}
-            onSave={(updatedBiomarkers) => {
-              setProgram(prev => ({
-                ...prev,
-                client: {
-                  ...prev.client,
-                  biomarkers: updatedBiomarkers
-                }
-              }));
-              setIsLabModalOpen(false);
-              showToast('تم تحديث المؤشرات الحيوية والتحاليل في ملف المشترك بنجاح');
-            }}
-          />
-        )}
-
         {/* Pre-Flight Plan Quality & Clinical Audit Shield Modal */}
         <CoachPlanQualityModal
           isOpen={isPlanQualityOpen}
@@ -405,15 +380,6 @@ export default function CoachEditor() {
           program={program}
           onApproveAndPublish={handleApproveAndPublish}
           publishing={publishing}
-        />
-
-        {/* Emergency & Flexibility Adaptation Modal */}
-        <CoachEmergencyModal
-          isOpen={isEmergencyModalOpen}
-          onClose={() => setIsEmergencyModalOpen(false)}
-          program={program}
-          setProgram={setProgram}
-          showToast={editor.showToast || showToast}
         />
 
         {/* Exercise Video Modal */}

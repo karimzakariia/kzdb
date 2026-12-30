@@ -43,8 +43,6 @@ export function CoachCardioHabitsTab({
     ...(Array.isArray(program?.client?.current_meds_supplements_list) ? program.client.current_meds_supplements_list : [])
   ];
 
-  const _clientBiomarkers = program?.client?.biomarkers || program?.client?.lab_markers || {};
-
   const modality = String(program?.cardio?.modality || '');
   const zone = String(program?.cardio?.target_heart_rate_zone || '');
   // B37-4: a steps-only client has no formal sessions and no prescribed

@@ -42,29 +42,29 @@ function servedSupplementNames(program) {
 }
 
 test('B23-33: supplement-prohibition list is a live consumer in the recommendation path', async (suite) => {
-  await suite.test('1. Berberine is withheld for a client on insulin (CONTRAINDICATED, recorded for the coach)', () => {
+  await suite.test('1. Retired Berberine is never recommended, and a stored one is withheld (recorded for the coach)', () => {
     const program = buildProgramWith({
       biomarkers: { hba1c_percent: 6.2, fasting_glucose_mg_dl: 115 },
       medications: ['Insulin'],
     });
 
-    // The raw analysis still shows the recommendation (audit trail intact).
     assert.ok(
-      program.clinical_safety_shield.supplement_recommendations.some((s) => s.supplement.includes('Berberine')),
-      'raw biomarker analysis still emits the Berberine recommendation'
+      !program.clinical_safety_shield.supplement_recommendations.some((s) => s.supplement.includes('Berberine')),
+      'raw biomarker analysis no longer emits Berberine'
     );
+    assert.ok(!servedSupplementNames(program).some((name) => name.includes('Berberine')));
 
-    // The served list must not carry it.
-    assert.ok(
-      !servedSupplementNames(program).some((name) => name.includes('Berberine')),
-      'Berberine must not be served to a client on insulin'
-    );
-    const withheld = program.supplement_safety.withheld_supplements;
+    // A recommendation stored before the retirement is still blocked.
+    const result = filterSupplementRecommendationsBySafety({
+      recommendations: [{ supplement: 'Chromium Picolinate + Berberine / Cinnamon Extract', supplement_code: 'BERBERINE' }],
+    });
+    assert.deepEqual(result.served_supplements, []);
+    const withheld = result.withheld_supplements;
     assert.equal(withheld.length, 1);
     assert.equal(withheld[0].supplement_code, 'BERBERINE');
     assert.equal(withheld[0].safety_status, 'CONTRAINDICATED');
     assert.ok(withheld[0].trigger_factors.length > 0, 'withheld note carries the trigger for the coach');
-    assert.equal(program.supplement_safety.overall_status, 'CONTRAINDICATED');
+    assert.equal(result.overall_status, 'CONTRAINDICATED');
   });
 
   await suite.test('2. High-dose Omega-3 is withheld for a client on warfarin', () => {
@@ -122,7 +122,7 @@ test('B23-33: supplement-prohibition list is a live consumer in the recommendati
     });
 
     const raw = program.clinical_safety_shield.supplement_recommendations;
-    assert.equal(raw.length, 5, 'all five biomarker recommendations are emitted for this client');
+    assert.equal(raw.length, 3, 'all three biomarker recommendations are emitted for this client');
     // Served list is byte-identical to the raw list: no annotation, no drop.
     assert.deepEqual(program.supplement_safety.served_supplements, raw);
     assert.equal(program.supplement_safety.overall_status, 'SAFE');
@@ -131,24 +131,24 @@ test('B23-33: supplement-prohibition list is a live consumer in the recommendati
     assert.deepEqual(
       program.nutrition_program.clinical_supplements,
       raw,
-      'served plan carries the same five recommendations'
+      'served plan carries the same three recommendations'
     );
   });
 
-  await suite.test('5. CAUTION items are annotated, not dropped (Berberine + Metformin)', () => {
+  await suite.test('5. CAUTION items are annotated, not dropped (Omega-3 + Aspirin)', () => {
     const program = buildProgramWith({
-      biomarkers: { hba1c_percent: 6.2, fasting_glucose_mg_dl: 115 },
-      medications: ['Metformin'],
+      biomarkers: { total_cholesterol_mg_dl: 235, triglycerides_mg_dl: 220, ldl_mg_dl: 155 },
+      medications: ['Aspirin'],
     });
 
     const served = program.supplement_safety.served_supplements;
-    const berberine = served.find((s) => (s?.supplement || '').includes('Berberine'));
-    assert.ok(berberine, 'Berberine is still served under CAUTION');
-    assert.equal(berberine.safety_status, 'CAUTION');
-    assert.ok(berberine.safety_note_ar, 'CAUTION annotation carries the note');
+    const omega = served.find((s) => (s?.supplement || '').includes('Omega-3'));
+    assert.ok(omega, 'Omega-3 is still served under CAUTION');
+    assert.equal(omega.safety_status, 'CAUTION');
+    assert.ok(omega.safety_note_ar, 'CAUTION annotation carries the note');
     assert.ok(
-      program.supplement_safety.caution_supplements.some((c) => c.supplement_code === 'BERBERINE'),
-      'caution list records BERBERINE for the coach'
+      program.supplement_safety.caution_supplements.some((c) => c.supplement_code === 'HIGH_DOSE_OMEGA3'),
+      'caution list records HIGH_DOSE_OMEGA3 for the coach'
     );
     assert.equal(program.supplement_safety.overall_status, 'CAUTION');
     assert.deepEqual(program.supplement_safety.withheld_supplements, []);
@@ -168,8 +168,8 @@ test('B23-33: supplement-prohibition list is a live consumer in the recommendati
 
   await suite.test('7. Withheld items are visible to the coach at the top level (survives plan withholding)', () => {
     const program = buildProgramWith({
-      biomarkers: { hba1c_percent: 6.2, fasting_glucose_mg_dl: 115 },
-      medications: ['Insulin'],
+      biomarkers: { total_cholesterol_mg_dl: 235, triglycerides_mg_dl: 220, ldl_mg_dl: 155 },
+      medications: ['Warfarin'],
     });
 
     // The supplement_safety record sits on the top-level program object,
@@ -177,12 +177,12 @@ test('B23-33: supplement-prohibition list is a live consumer in the recommendati
     // the coach sees it even when the plan itself is withheld for review.
     assert.ok(program.supplement_safety, 'top-level supplement_safety present');
     assert.ok(
-      program.supplement_safety.withheld_supplements.some((w) => w.supplement_code === 'BERBERINE'),
-      'coach sees the withheld Berberine with its reason'
+      program.supplement_safety.withheld_supplements.some((w) => w.supplement_code === 'HIGH_DOSE_OMEGA3'),
+      'coach sees the withheld Omega-3 with its reason'
     );
     assert.ok(
-      !program.supplement_safety.served_supplements.some((s) => (s?.supplement || '').includes('Berberine')),
-      'served list (top level) carries no Berberine'
+      !program.supplement_safety.served_supplements.some((s) => (s?.supplement || '').includes('Omega-3')),
+      'served list (top level) carries no Omega-3'
     );
   });
 });
@@ -217,7 +217,15 @@ test('B23-33: filter unit — the class of bug, not just the named items', async
     assert.equal(result.withheld_supplements[0].supplement_code, 'MAGNESIUM_GLYCINATE');
   });
 
-  await suite.test('Biomarker rules fire through the alias map (Iron at ferritin 350)', () => {
+  await suite.test('Biomarker rules fire through the alias map (Creatine at eGFR 40); retired Iron stays withheld', () => {
+    for (const biomarkers of [{ egfr: 40 }, { egfr_ml_min: 40 }]) {
+      const creatine = filterSupplementRecommendationsBySafety({
+        recommendations: [{ supplement: 'Creatine', supplement_code: 'CREATINE' }],
+        biomarkers,
+      });
+      assert.equal(creatine.withheld_supplements[0].supplement_code, 'CREATINE');
+    }
+
     const byBareKey = filterSupplementRecommendationsBySafety({
       recommendations: [{ supplement: 'Iron Bisglycinate + Vitamin C', supplement_code: 'IRON' }],
       biomarkers: { ferritin: 350 },

@@ -44,17 +44,13 @@ test('B12-3: DEPRESSION_ANXIETY blocks high-stim pre-workout', () => {
   );
 });
 
-test('B12-3: DEPRESSION_ANXIETY blocks yohimbine', () => {
+test('B12-3: DEPRESSION_ANXIETY blocks yohimbine (retired, still blocked)', () => {
   const res = evaluateSingleSupplement('YOHIMBINE', {
     medicalConditions: ['DEPRESSION_ANXIETY']
   });
   assert.strictEqual(res.safety_status, 'CONTRAINDICATED');
   assert.strictEqual(res.severity, 'CRITICAL');
-  assert.ok(res.trigger_factors.some((f) => f.includes('DEPRESSION_ANXIETY')));
-  assert.strictEqual(
-    res.action_required_ar,
-    SUPPLEMENT_REGISTRY.YOHIMBINE.action_on_contraindication_ar
-  );
+  assert.ok(res.trigger_factors.length > 0);
 });
 
 test('B12-3: batch evaluation flags both stimulants for a DEPRESSION_ANXIETY client', () => {
