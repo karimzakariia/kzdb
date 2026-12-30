@@ -29,7 +29,7 @@ const router = express.Router();
 
 router.post("/generate", requireAuth, generateProgram);
 router.post("/generate-preview", requireAuth, generateProgramPreview);
-router.post("/generate-and-save", requireAuth, generateAndSaveProgram);
+router.post("/generate-and-save", requireAuth, requireAdmin, generateAndSaveProgram);
 router.get("/", requireAuth, getUserPrograms);
 router.get("/cycles/attention", requireAuth, getCyclesNeedingAttention);
 router.post("/next-cycle", requireAuth, prepareNextCycle);

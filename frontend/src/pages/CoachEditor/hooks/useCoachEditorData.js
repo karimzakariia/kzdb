@@ -110,7 +110,6 @@ export function useCoachEditorData() {
 
   const [allExercisesList, setAllExercisesList] = useState([]);
   const [cardioSwapModal, setCardioSwapModal] = useState(false);
-  const [isLabModalOpen, setIsLabModalOpen] = useState(false);
   const [addFoodModal, setAddFoodModal] = useState({ open: false, mealId: null });
   const [swapFoodModal, setSwapFoodModal] = useState({ open: false, mealId: null, itemIdx: null, currentItem: null });
   const [addExModal, setAddExModal] = useState({ open: false, sessionIdx: null });
@@ -2102,8 +2101,6 @@ export function useCoachEditorData() {
     setAllExercisesList,
     cardioSwapModal,
     setCardioSwapModal,
-    isLabModalOpen,
-    setIsLabModalOpen,
     addFoodModal,
     setAddFoodModal,
     swapFoodModal,

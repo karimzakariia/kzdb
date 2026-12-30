@@ -430,7 +430,6 @@ test('ClientInteractiveApp Refactor: Behavioral Verification Suite', async (suit
       'components/FreeGuidesModal.jsx',
       'components/MasterPdfModal.jsx',
       'components/ExerciseSwapModal.jsx',
-      'components/EmergencyScenarioModal.jsx',
       'components/index.js',
       'hooks/useClientInteractiveData.js',
       'utils/programAdapters.js'
@@ -496,7 +495,6 @@ test('ClientInteractiveApp Refactor: Behavioral Verification Suite', async (suit
       'MasterPdfModal',
       'FoodSwapModal',
       'ExerciseSwapModal',
-      'EmergencyScenarioModal',
       'ClientBottomNav'
     ];
 

@@ -61,8 +61,6 @@ function mockEditor(overrides = {}) {
     allExercisesList: [],
     cardioSwapModal: false,
     setCardioSwapModal: vi.fn(),
-    isLabModalOpen: false,
-    setIsLabModalOpen: vi.fn(),
     addFoodModal: { open: false, mealId: null },
     setAddFoodModal: vi.fn(),
     swapFoodModal: { open: false, mealId: null, itemIdx: null, currentItem: null },
@@ -277,16 +275,6 @@ describe('C39: editor for a client with no intake and no plan (1001)', () => {
     expect(text).toContain('لسه مفيش استمارة ولا خطة');
   });
 
-  it('analytics panel shows no invented weight 75', async () => {
-    hookBox.current = mockEditor({
-      program: client1001Program(),
-      isLabModalOpen: true,
-    });
-    const text = await renderEditor();
-    expect(text).not.toContain('الوزن: 75 كجم');
-    expect(text).toContain('الوزن: —');
-  });
-
   it('cardio tab shows no invented sessions / minutes / steps / water', async () => {
     hookBox.current = mockEditor({
       program: client1001Program(),
@@ -371,13 +359,6 @@ describe('C39: no invented defaults in the render paths (source)', () => {
     expect(tab).not.toContain('|| 3.8');
     expect(tab).not.toContain('|| 3} جلسات');
     expect(tab).not.toContain('|| 30} دقيقة');
-  });
-
-  it('analytics weight is never invented as 75', () => {
-    const studio = readSrc('frontend/src/components/clinical/LabBiomarkersReviewStudio.jsx');
-    expect(studio).not.toContain('weight_kg || 75');
-    const engine = readSrc('frontend/src/utils/clinicalBiomarkerEngine.js');
-    expect(engine).not.toContain('|| 75');
   });
 
   it('mapped program targets are never invented as 2000/150/200/50', () => {

@@ -47,23 +47,6 @@ export const SUPPLEMENT_REGISTRY = {
     safe_rationale_ar: 'يحسن التركيز والقدرة التدريبية في حال الاستقرار القلبي وضغط الدم الطبيعي.',
     action_on_contraindication_ar: 'حظر مكملات الطاقة العالية واستبدالها بكوب قهوة معتدل أو محفزات خالية من الكافيين (Non-Stim Pump).'
   },
-  YOHIMBINE: {
-    code: 'YOHIMBINE',
-    name_ar: 'اليوهمبين وحوارق الدهون القاسية',
-    name_en: 'Yohimbine / Hardcore Fat Burners',
-    standard_dosage: '0.2 مجم/كجم',
-    category: 'STIMULANT',
-    contraindicated_conditions: [
-      'HYPERTENSION', 'HEART_DISEASE', 'ANXIETY_DISORDER', 'PANIC_ATTACKS', 'DEPRESSION_ANXIETY', 'PREGNANCY', 'ضغط', 'توتر'
-    ],
-    contraindicated_biomarkers: [],
-    contraindicated_medications: ['ANTIDEPRESSANTS', 'MAOIs', 'HYPERTENSIVE_MEDS'],
-    caution_conditions: ['FASTING_TRAINING'],
-    caution_medications: [],
-    clinical_rationale_ar: 'اليوهمبين مضاد لمستقبلات ألفا-2 الأدرينالية ويزيد بشكل مفرط من النورأدرينالين مسبباً نوبات هلع وخفقان قلبي حاد وارتفاع مباغت في الضغط.',
-    safe_rationale_ar: 'يساعد في أكسدة الدهون المستعصية أثناء الصيام فقط للرياضيين الأصحاء تماماً.',
-    action_on_contraindication_ar: 'حظر تام ونهائي لليوهيمبين واستبداله بنمط العجز السعري المنتظم وخطوات النشاط NEAT.'
-  },
   HIGH_DOSE_OMEGA3: {
     code: 'HIGH_DOSE_OMEGA3',
     name_ar: 'زيت السمك أوميجا 3 عالي التركيز (>2000 مجم)',
@@ -80,76 +63,6 @@ export const SUPPLEMENT_REGISTRY = {
     clinical_rationale_ar: 'الأوميجا 3 بجرعات تفوق 2000 مجم يمتلك خصائص مضادة لتجمع الصفائح الدموية، مما يضاعف خطر النزيف عند تزامنه مع مضادات التخثر.',
     safe_rationale_ar: 'مضاد التهاب فعال لدعم صحة الشرايين وتخفيف آلام المفاصل وخفض الدهون الثلاثية.',
     action_on_contraindication_ar: 'تخفيض الجرعة إلى 1000 مجم كحد أقصى أو الاكتفاء بالأسماك الدهنية الطبيعية مرة إلى مرتين أسبوعياً بعد استشارة الطبيب.'
-  },
-  ASHWAGANDHA: {
-    code: 'ASHWAGANDHA',
-    name_ar: 'عشبة الأشواغاندا (KSM-66)',
-    name_en: 'Ashwagandha',
-    standard_dosage: '300 - 600 مجم يومياً',
-    category: 'ADAPTOGEN',
-    contraindicated_conditions: [
-      'HYPERTHYROIDISM', 'THYROTOXICOSIS', 'AUTOIMMUNE_DISEASE', 'LUPUS', 'RHEUMATOID_ARTHRITIS', 'PREGNANCY', 'نشاط الغدة'
-    ],
-    contraindicated_biomarkers: [
-      { key: 'tsh', max: 0.4, reason_ar: 'هرمون TSH منخفض جداً دلالة على فرط نشاط الغدة' }
-    ],
-    contraindicated_medications: ['THYROID_MEDS_HYPER'],
-    caution_conditions: ['HYPOTHYROIDISM'],
-    caution_medications: ['ELTROXIN', 'EUTHYROX', 'LEVOTHYROXINE', 'غدة'],
-    clinical_rationale_ar: 'الأشواغاندا تحفز إفراز هرمونات الغدة الدرقية (T3 و T4) وقد تؤدي لتسمم درقي لمرضى فرط النشاط، كما قد تزيد نشاط الجهاز المناعي في الأمراض المناعية الذاتية.',
-    safe_rationale_ar: 'يساعد في خفض الكورتيزول وتحسين جودة النوم ومقاومة الضغوط اليومية.',
-    action_on_contraindication_ar: 'استبعاد الأشواغاندا فوراً واستبدالها بالمغنيسيوم جلايسينات وتنظيم أوقات النوم.'
-  },
-  CITRULLINE_MALATE: {
-    code: 'CITRULLINE_MALATE',
-    name_ar: 'سيترولين ماليت (L-Citrulline Malate)',
-    name_en: 'Citrulline Malate',
-    standard_dosage: '6 - 8 جم قبل التمرين',
-    category: 'PERFORMANCE',
-    contraindicated_conditions: ['HYPOTENSION', 'هبوط ضغط حاد'],
-    contraindicated_biomarkers: [
-      { key: 'systolic_bp', max: 90, reason_ar: 'ضغط الدم الانقباضي منخفض جداً أقل من 90 mmHg' }
-    ],
-    contraindicated_medications: ['NITRATES', 'NITROGLYCERIN', 'PDE5_INHIBITORS', 'VIAGRA', 'CIALIS'],
-    caution_conditions: ['MILD_HYPOTENSION'],
-    caution_medications: ['ANTIHYPERTENSIVES'],
-    clinical_rationale_ar: 'السيترولين يرفع أكسيد النيتريك (NO) ويوسع الشرايين بشدة، وتزامنه مع النترات أو مثبطات PDE5 قد يسبب هبوطاً مفاجئاً وقاتلاً في ضغط الدم.',
-    safe_rationale_ar: 'يعزز الضخ الدموي العضلي وتوصيل الأكسجين وتأخير الإجهاد أثناء التمرين.',
-    action_on_contraindication_ar: 'حظر السيترولين للمرضى الذين يتناولون أدوية موسعة للشرايين أو يعانون من هبوط الضغط.'
-  },
-  IRON: {
-    code: 'IRON',
-    name_ar: 'مكمل الحديد (Ferrous Bisglycinate)',
-    name_en: 'Iron Supplement',
-    standard_dosage: '25 - 50 مجم مع فيتامين C',
-    category: 'HEALTH_RECOVERY',
-    contraindicated_conditions: ['HEMOCHROMATOSIS', 'IRON_OVERLOAD', 'فرط ترسيب الحديد'],
-    contraindicated_biomarkers: [
-      { key: 'ferritin', min: 300, reason_ar: 'مخزون الفيريتين مرتفع أعلى من 300 ng/mL' }
-    ],
-    contraindicated_medications: [],
-    caution_conditions: ['CONSTIPATION_PRONE'],
-    caution_medications: ['LEVOTHYROXINE', 'ANTIBIOTICS', 'CALCIUM_SUPPLEMENTS'],
-    clinical_rationale_ar: 'تناول مكملات الحديد مع وجود مستويات فيريتين طبيعية أو مرتفعة يسبب تراكم الحديد في الكبد والقلب وأنسجة البنكرياس مسبباً تسمماً نسيجياً.',
-    safe_rationale_ar: 'علاج فعال وسريع لأنيميا نقص الحديد ورفع كفاءة نقل الأكسجين للعضلات.',
-    action_on_contraindication_ar: 'منع مكمل الحديد والاعتماد على التحاليل الدورية، والفصل الإلزامي 4 ساعات عن حبة الغدة ومنتجات الألبان عند الاستخدام.'
-  },
-  BERBERINE: {
-    code: 'BERBERINE',
-    name_ar: 'البربرين (Berberine HCl)',
-    name_en: 'Berberine',
-    standard_dosage: '500 مجم مرتين إلى ثلاث مرات مع الوجبات',
-    category: 'GLUCOSE_DISPOSAL',
-    contraindicated_conditions: ['SEVERE_HYPOGLYCEMIA', 'PREGNANCY', 'BREASTFEEDING'],
-    contraindicated_biomarkers: [
-      { key: 'fasting_glucose', max: 70, reason_ar: 'سكر الدم الصائم منخفض أقل من 70 mg/dL' }
-    ],
-    contraindicated_medications: ['INSULIN', 'SULFONYLUREAS', 'انسولين'],
-    caution_conditions: ['TYPE_2_DIABETES_ORAL'],
-    caution_medications: ['METFORMIN', 'سيدوفاج'],
-    clinical_rationale_ar: 'البربرين ينشط بروتين AMPK ويخفض سكر الدم بكفاءة توازي الميتفورمين؛ تزامنه مع الأنسولين أو السلفونيل يوريا يهدد بحدوث هبوط سكر حاد (Hypoglycemia).',
-    safe_rationale_ar: 'يحسن حساسية الأنسولين ويقلل مقاومة الأنسولين وتكيس المبايض ويدعم ضبط الدهون.',
-    action_on_contraindication_ar: 'استشارة الطبيب لتعديل جرعات أدوية السكر، أو استخدام القرفة والكروميوم كبدائل أكثر اعتدالاً.'
   },
   WHEY_PROTEIN: {
     code: 'WHEY_PROTEIN',
@@ -212,6 +125,31 @@ function normalizeStr(val) {
     .replace(/[_-]/g, ' ');
 }
 
+// Supplements the service no longer offers. Stored plans may still name them, and
+// an unrecognised name evaluates as UNKNOWN (which passes), so they are listed
+// here and always evaluate as not safe. The names are the ones the engine matched.
+export const RETIRED_SUPPLEMENTS = [
+  { code: 'YOHIMBINE', name_ar: 'اليوهمبين وحوارق الدهون القاسية', name_en: 'Yohimbine / Hardcore Fat Burners' },
+  { code: 'ASHWAGANDHA', name_ar: 'عشبة الأشواغاندا (KSM-66)', name_en: 'Ashwagandha' },
+  { code: 'CITRULLINE_MALATE', name_ar: 'سيترولين ماليت (L-Citrulline Malate)', name_en: 'Citrulline Malate' },
+  { code: 'IRON', name_ar: 'مكمل الحديد (Ferrous Bisglycinate)', name_en: 'Iron Supplement' },
+  { code: 'BERBERINE', name_ar: 'البربرين (Berberine HCl)', name_en: 'Berberine' }
+];
+
+function matchesSupplement(item, normInput) {
+  return normalizeStr(item.code) === normInput ||
+    normalizeStr(item.name_en).includes(normInput) ||
+    normInput.includes(normalizeStr(item.code)) ||
+    normalizeStr(item.name_ar).includes(normInput) ||
+    normInput.includes(normalizeStr(item.name_ar));
+}
+
+export function findRetiredSupplement(supplementCodeOrName) {
+  const normInput = normalizeStr(supplementCodeOrName);
+  if (!normInput) return null;
+  return RETIRED_SUPPLEMENTS.find(item => matchesSupplement(item, normInput)) || null;
+}
+
 export function evaluateSingleSupplement(supplementCodeOrName, {
   medicalConditions = [],
   activeMedications = [],
@@ -220,13 +158,23 @@ export function evaluateSingleSupplement(supplementCodeOrName, {
 } = {}) {
   const normInput = normalizeStr(supplementCodeOrName);
   
-  const matchEntry = Object.values(SUPPLEMENT_REGISTRY).find(item => {
-    return normalizeStr(item.code) === normInput ||
-      normalizeStr(item.name_en).includes(normInput) ||
-      normInput.includes(normalizeStr(item.code)) ||
-      normalizeStr(item.name_ar).includes(normInput) ||
-      normInput.includes(normalizeStr(item.name_ar));
-  });
+  const retired = findRetiredSupplement(supplementCodeOrName);
+  if (retired) {
+    const reasonAr = `${retired.name_ar}: هذا المكمل لم يعد متاحاً ضمن الخدمة.`;
+    return {
+      supplement_code: retired.code,
+      supplement_name_ar: retired.name_ar,
+      supplement_name_en: retired.name_en,
+      safety_status: 'CONTRAINDICATED',
+      severity: 'CRITICAL',
+      alert_title_ar: `مكمل لم يعد متاحاً (${retired.name_ar})`,
+      trigger_factors: [reasonAr],
+      clinical_rationale_ar: reasonAr,
+      action_required_ar: 'احذف المكمل من الخطة.'
+    };
+  }
+
+  const matchEntry = Object.values(SUPPLEMENT_REGISTRY).find(item => matchesSupplement(item, normInput));
 
   if (!matchEntry) {
     return {

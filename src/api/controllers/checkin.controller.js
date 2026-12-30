@@ -2312,6 +2312,16 @@ export async function logWorkout(req, res) {
       return res.status(404).json({ success: false, error: "المستخدم غير موجود" });
     }
 
+    // Ownership first: another client's request never reaches the lockout lookup.
+    if (!req.user || req.user.id !== userObj.id) {
+      const requester = req.user?.role
+      ? req.user
+      : (req.user?.id ? await User.findByPk(req.user.id) : null);
+      if (!requester || !['COACH', 'ADMIN'].includes(requester.role)) {
+        return res.status(403).json({ success: false, error: "غير مصرح لك بتسجيل تمارين لمتدرب آخر" });
+      }
+    }
+
     // P0 Clinical Safety: Check for active clinical safety lockout (Cardiac / Exertional red flags)
     const clinicalLock = await getActiveClinicalLockout(userObj.id);
     if (clinicalLock.locked) {
@@ -2325,14 +2335,6 @@ export async function logWorkout(req, res) {
           directive_ar: clinicalLock.directive_ar,
         },
       });
-    }
-    if (!req.user || req.user.id !== userObj.id) {
-      const requester = req.user?.role
-      ? req.user
-      : (req.user?.id ? await User.findByPk(req.user.id) : null);
-      if (!requester || !['COACH', 'ADMIN'].includes(requester.role)) {
-        return res.status(403).json({ success: false, error: "غير مصرح لك بتسجيل تمارين لمتدرب آخر" });
-      }
     }
 
     // One summary per exercise (weight, last-set reps, effort); invalid rows are dropped, not stored.

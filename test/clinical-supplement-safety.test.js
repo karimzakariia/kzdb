@@ -55,7 +55,7 @@ test('Clinical Supplement Safety & Interaction Engine Suite', async (t) => {
     assert.strictEqual(resAsp.severity, 'MODERATE');
   });
 
-  await t.test('4. Blocks Ashwagandha for hyperthyroidism and triggers caution with Levothyroxine', () => {
+  await t.test('4. Retired Ashwagandha stays blocked for every profile', () => {
     const resHyper = evaluateSingleSupplement('ASHWAGANDHA', {
       medicalConditions: ['HYPERTHYROIDISM']
     });
@@ -65,7 +65,7 @@ test('Clinical Supplement Safety & Interaction Engine Suite', async (t) => {
       medicalConditions: ['HYPOTHYROIDISM'],
       activeMedications: ['LEVOTHYROXINE']
     });
-    assert.strictEqual(resHypoMeds.safety_status, 'CAUTION');
+    assert.strictEqual(resHypoMeds.safety_status, 'CONTRAINDICATED');
   });
 
   await t.test('5. Evaluates Citrulline Malate against hypotension and nitrates', () => {
@@ -106,7 +106,7 @@ test('Clinical Supplement Safety & Interaction Engine Suite', async (t) => {
   await t.test('8. Catalog export returns standard supplements list', () => {
     const catalog = getStandardSupplementCatalog();
     assert.ok(Array.isArray(catalog));
-    assert.ok(catalog.length >= 8);
+    assert.ok(catalog.length >= 6);
     assert.ok(catalog.some(c => c.code === 'CREATINE'));
     assert.ok(catalog.some(c => c.code === 'MAGNESIUM_GLYCINATE'));
   });

@@ -12,7 +12,6 @@ import {
   MasterPdfModal,
   FoodSwapModal,
   ExerciseSwapModal,
-  EmergencyScenarioModal,
   ClientNotificationsBox,
   ClientBottomNav
 } from './ClientInteractiveApp/components';
@@ -51,8 +50,6 @@ export default function ClientInteractiveApp() {
   const [freeGuideModalOpen, setFreeGuideModalOpen] = useState(false);
   const [freeGuideTab, setFreeGuideTab] = useState('DRINKS');
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
-  const [emergencyModalOpen, setEmergencyModalOpen] = useState(false);
-  const [activeScenario, setActiveScenario] = useState(null);
   const [exerciseSwapTarget, setExerciseSwapTarget] = useState(null);
   const [activeVideoExercise, setActiveVideoExercise] = useState(null);
 
@@ -67,7 +64,6 @@ export default function ClientInteractiveApp() {
     selectedDay,
     setSelectedDay,
     meals,
-    setMeals,
     fastingContext, eatingWindow,
     targetMacros,
     consumedMacros,
@@ -257,12 +253,11 @@ export default function ClientInteractiveApp() {
             (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
               <PlanProfileTab
                 clientData={clientData} program={clientProgram}
-                setEmergencyModalOpen={setEmergencyModalOpen}
                 setPdfModalOpen={setPdfModalOpen}
                 dailyStepsTarget={clientStepsTarget ?? cardioPrescription?.daily_steps_target ?? null}
                 weightKg={clientProgram?.client?.weight_kg ?? null}
                 waistCm={clientProgram?.client?.waist_cm ?? clientProgram?.client_profile?.waist_cm ?? null}
-                activeScenario={activeScenario} setActiveScenario={setActiveScenario} checkins={checkins}
+                checkins={checkins}
               />
             ) : (
               <PendingPlanNotice
@@ -324,15 +319,6 @@ export default function ClientInteractiveApp() {
           clientInjuries={clientData?.injuries || clientData?.training?.injuries || clientData?.medical?.conditions || []}
           onClose={() => setExerciseSwapTarget(null)}
           setWorkoutSession={setWorkoutSession}
-        />
-
-        {/* EMERGENCY SCENARIO ADAPTATION MODAL */}
-        <EmergencyScenarioModal
-          isOpen={emergencyModalOpen}
-          onClose={() => setEmergencyModalOpen(false)}
-          setActiveScenario={setActiveScenario}
-          setMeals={setMeals}
-          targetMacros={targetMacros}
         />
 
         {/* Exercise Video Modal for Client Workout */}

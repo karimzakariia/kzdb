@@ -10,6 +10,19 @@ export const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env &
   isDev ? `http://${window.location.hostname}:3000` : ''
 );
 
+// Tokens travel only to the page's own origin, or to API_BASE's when set.
+const isOwnBackend = (resource) => {
+  try {
+    const raw = (typeof Request !== 'undefined' && resource instanceof Request) ? resource.url : String(resource);
+    const base = window.location.href || window.location.origin;
+    const own = [window.location.origin || new URL(base).origin];
+    if (API_BASE) own.push(new URL(API_BASE, base).origin);
+    return own.includes(new URL(raw, base).origin);
+  } catch {
+    return false;
+  }
+};
+
 // Global Fetch Interceptor to inject JWT Token automatically
 if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
   try {
@@ -18,12 +31,14 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       let [resource, config] = args;
       
       // Exclude external URLs (like youtube or whatsapp or third-party APIs) from token injection
-      if (typeof resource === 'string' && resource.startsWith('http')) {
-        const isOurBackend = (Boolean(API_BASE) && resource.includes(API_BASE)) || 
-          (typeof window !== 'undefined' && resource.includes(window.location.hostname));
-        if (!isOurBackend) {
-          return originalFetch(resource, config);
-        }
+      if (!isOwnBackend(resource)) {
+        return originalFetch(resource, config);
+      }
+
+      // Headers passed in `config` replace a Request's own, so start from those.
+      const isRequest = typeof Request !== 'undefined' && resource instanceof Request;
+      if (isRequest && !config?.headers) {
+        config = { ...config, headers: new Headers(resource.headers) };
       }
 
       // Inject Authorization Header
@@ -43,7 +58,10 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
         config = config || {};
         config.headers = config.headers || {};
         // Ensure we don't overwrite it if manually set
-        if (!config.headers['Authorization'] && !config.headers.authorization) {
+        const hasAuthHeader = (config.headers instanceof Headers)
+          ? config.headers.has('Authorization')
+          : (config.headers['Authorization'] || config.headers.authorization);
+        if (!hasAuthHeader) {
           // If headers is a Headers object
           if (config.headers instanceof Headers) {
             config.headers.append('Authorization', `Bearer ${token}`);
@@ -61,7 +79,7 @@ if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
       // as the CSRF error). A token already set by the caller is kept.
       config = config || {};
       config.headers = config.headers || {};
-      const method = String(config.method || 'GET').toUpperCase();
+      const method = String(config.method || (isRequest && resource.method) || 'GET').toUpperCase();
       const safeMethods = ['GET', 'HEAD', 'OPTIONS'];
       if (!safeMethods.includes(method)) {
         const hasTokenHeader = (config.headers instanceof Headers)

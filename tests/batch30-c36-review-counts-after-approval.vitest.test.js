@@ -71,9 +71,6 @@ vi.mock('../frontend/src/components/layout/AdminLayout', () => ({
 vi.mock('../frontend/src/components/checkin/InteractivePhotoComparisonStudio', () => ({
   default: () => null,
 }));
-vi.mock('../frontend/src/components/clinical/LabBiomarkersReviewStudio', () => ({
-  default: () => null,
-}));
 vi.mock('../frontend/src/components/checkin/MilestoneProgressCardModal', () => ({
   MilestoneProgressCardModal: () => null,
 }));

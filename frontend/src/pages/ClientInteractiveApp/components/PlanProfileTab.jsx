@@ -4,7 +4,6 @@ import { resolveGoalLabelFromSources } from '../../../utils/goalLabel';
 import CheckinHistorySection from './CheckinHistorySection';
 import { 
   FileDown, 
-  Zap, 
   Sparkles, 
   Droplets, 
   Clock, 
@@ -25,15 +24,6 @@ function formatPackageName(pkg) {
   return pkg;
 }
 
-// B26-B (P12): the label of an activated emergency mode, from the
-// adaptation the modal computed. Dining-out and rest-swap never set an
-// active scenario — they act immediately — so they have no banner.
-const ACTIVE_SCENARIO_LABEL_AR = {
-  TRAVEL_MODE: 'وضع السفر مفعّل',
-  SICKNESS_RECOVERY_MODE: 'وضع المرض والاستشفاء مفعّل',
-  HIGH_STRESS_EXAM_MODE: 'وضع الضغط العالي مفعّل',
-};
-
 export default function PlanProfileTab({
   clientData,
   // B28 (P10 / C4 + P11 / C13 + P11 / C24): the full program object. The tab
@@ -53,7 +43,6 @@ export default function PlanProfileTab({
   // carry the measurement — it is hidden, never guessed.
   heightCm = null,
   ageYears = null,
-  setEmergencyModalOpen,
   _setPdfModalOpen,
   // P1-B11: derived values passed in by the app shell. Both are optional:
   // missing means "غير محدد", never a fixed number.
@@ -66,8 +55,6 @@ export default function PlanProfileTab({
   // showed them at all, even though the served user object carries them.
   hipsCm = null,
   neckCm = null,
-  activeScenario = null,
-  setActiveScenario = null,
   // C46 (batch 29): the client's own check-in history rows, fetched by the
   // app shell from GET /api/v1/checkin/client/:code. Empty means none
   // submitted yet — the section renders its own empty state.
@@ -103,52 +90,9 @@ export default function PlanProfileTab({
 
   const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
   const caffeineCutoff = getCaffeineCutoffTime(clientData?.sleep_schedule?.bedtime_hour || clientData?.bedtime_hour || '23:00');
-  const activeScenarioCalories = activeScenario?.nutrition_adjustment?.target_calories;
-  const activeScenarioRationale = activeScenario?.nutrition_adjustment?.rationale_ar;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-
-      {/* B26-B (P12): the activated emergency mode stays visible on the plan
-          tab until the client clears it — before, the mode was stored and
-          shown nowhere, so activating it changed nothing on screen. */}
-      {activeScenario && (
-        <div
-          style={{
-            background: '#FFFBEB',
-            border: '1px solid #FDE68A',
-            borderRight: '4px solid #F59E0B',
-            borderRadius: '12px',
-            padding: '12px 14px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '4px'
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <strong style={{ fontSize: '0.85rem', color: '#92400E' }}>
-              {ACTIVE_SCENARIO_LABEL_AR[activeScenario.scenario_applied] || 'وضع طارئ مفعّل'}
-            </strong>
-            {typeof setActiveScenario === 'function' && (
-              <button
-                type="button"
-                onClick={() => setActiveScenario(null)}
-                style={{ background: 'transparent', border: 'none', color: '#B45309', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer', padding: '2px 4px' }}
-              >
-                إلغاء الوضع
-              </button>
-            )}
-          </div>
-          {activeScenarioCalories ? (
-            <span style={{ fontSize: '0.76rem', color: '#78350F' }}>
-              سعرات اليوم المعدّلة: {Number(activeScenarioCalories).toLocaleString()} سعرة
-            </span>
-          ) : null}
-          {activeScenarioRationale ? (
-            <span style={{ fontSize: '0.72rem', color: '#92400E', lineHeight: 1.5 }}>{activeScenarioRationale}</span>
-          ) : null}
-        </div>
-      )}
 
       {/* 1. Subscription & Account Card */}
       <div 
@@ -290,7 +234,7 @@ export default function PlanProfileTab({
         }}
       >
         <strong style={{ fontSize: '0.84rem', color: '#0F172A', fontWeight: 800, display: 'block', marginBottom: '10px' }}>
-          الوثائق التنفيذية وإدارة الظروف
+          الوثائق التنفيذية
         </strong>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -320,35 +264,6 @@ export default function PlanProfileTab({
               <div style={{ textAlign: 'right' }}>
                 <span style={{ display: 'block', lineHeight: 1.2 }}>تحميل وطباعة الخطة التنفيذية (PDF)</span>
                 <span style={{ fontSize: '0.66rem', color: '#0369A1', fontWeight: 500 }}>نسخة الوثيقة الشاملة لكافة الجداول والوجبات</span>
-              </div>
-            </div>
-            <ChevronLeft size={16} />
-          </button>
-
-          {/* Daily Flexibility Button */}
-          <button
-            type="button"
-            onClick={() => setEmergencyModalOpen(true)}
-            style={{
-              background: '#F8FAFC',
-              border: '1px solid #E2E8F0',
-              borderRadius: '10px',
-              padding: '10px 14px',
-              color: '#334155',
-              fontSize: '0.78rem',
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Zap size={17} style={{ color: '#F59E0B' }} />
-              <div style={{ textAlign: 'right' }}>
-                <span style={{ display: 'block', lineHeight: 1.2 }}>مرونة اليوم (الظروف الطارئة)</span>
-                <span style={{ fontSize: '0.66rem', color: '#64748B', fontWeight: 500 }}>تكييف الخطة مع السفر، العزومات، أو الإجهاد</span>
               </div>
             </div>
             <ChevronLeft size={16} />

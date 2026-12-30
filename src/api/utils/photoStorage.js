@@ -67,15 +67,31 @@ export function resolveStoredPhotoPath(photoUrl) {
   return resolved;
 }
 
+/** The one folder name a client's progress photos are stored under. */
+export function clientPhotoFolderName(clientCode) {
+  return String(clientCode).replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+/** Whether a resolved photo file sits directly inside that owner's own folder. */
+function isInOwnerFolder(filePath, ownerCode) {
+  if (ownerCode === null || ownerCode === undefined || ownerCode === '') return false;
+  return path.dirname(filePath) === path.resolve(PROGRESS_PHOTOS_DIR, clientPhotoFolderName(ownerCode));
+}
+
 /**
  * Delete the on-disk file for a stored photo URL and verify it is gone.
  * Non-served URLs (external links, data URIs) have no disk file, so they
  * are already "gone". Returns { hadFile, deleted, verifiedGone }.
+ * ownerCode is the client code (or id) of the photo row's owner: a file
+ * outside that owner's folder is never removed (ownerMismatch: true).
  */
-export function deleteStoredPhotoFile(photoUrl) {
+export function deleteStoredPhotoFile(photoUrl, ownerCode) {
   const filePath = resolveStoredPhotoPath(photoUrl);
   if (!filePath) {
     return { hadFile: false, deleted: false, verifiedGone: true };
+  }
+  if (!isInOwnerFolder(filePath, ownerCode)) {
+    return { hadFile: false, deleted: false, verifiedGone: true, ownerMismatch: true };
   }
   try {
     fs.unlinkSync(filePath);
@@ -92,7 +108,8 @@ export function deleteStoredPhotoFile(photoUrl) {
  * Saves a base64 encoded photo to disk under uploads/progress_photos/{clientCode}/
  * Returns relative serving URL: /uploads/progress_photos/{clientCode}/{filename}
  * Returns null (never a stored value) for: external links, invalid poses,
- * non-served /uploads/ URLs, and payloads failing size/type validation.
+ * non-served /uploads/ URLs, /uploads/ URLs outside this client's own
+ * folder, and payloads failing size/type validation.
  * The validated mime type decides the extension, never the data-URI prefix.
  */
 export function saveProgressPhotoToDisk(clientCode, base64OrUrl, weekNumber = 1, pose = 'FRONT') {
@@ -105,9 +122,11 @@ export function saveProgressPhotoToDisk(clientCode, base64OrUrl, weekNumber = 1,
   const normalizedPose = normalizePhotoPose(pose);
   if (!normalizedPose) return null;
 
-  // If it's already a persistent serving URL, accept only the exact served shape.
+  // If it's already a persistent serving URL, accept only the exact served
+  // shape, and only inside this client's own folder.
   if (base64OrUrl.startsWith('/uploads/')) {
-    return resolveStoredPhotoPath(base64OrUrl) ? base64OrUrl : null;
+    const storedPath = resolveStoredPhotoPath(base64OrUrl);
+    return storedPath && isInOwnerFolder(storedPath, clientCode) ? base64OrUrl : null;
   }
 
   // Size + magic-byte validation; the mime decides the extension.
@@ -115,7 +134,7 @@ export function saveProgressPhotoToDisk(clientCode, base64OrUrl, weekNumber = 1,
   if (!validation.valid) return null;
   const ext = validation.mime === 'image/png' ? 'png' : validation.mime === 'image/webp' ? 'webp' : 'jpg';
 
-  const safeClientCode = String(clientCode).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeClientCode = clientPhotoFolderName(clientCode);
   const userFolder = path.resolve(PROGRESS_PHOTOS_DIR, safeClientCode);
   if (!fs.existsSync(userFolder)) {
     fs.mkdirSync(userFolder, { recursive: true });

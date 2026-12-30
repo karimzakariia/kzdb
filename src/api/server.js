@@ -25,7 +25,7 @@ import notificationRoutes from "./routes/notification.routes.js";
 import { migrateLegacyNotifications } from "./services/notification.service.js";
 import { initDailyBackupScheduler } from "./services/backup.service.js";
 import { initDailyCycleScheduler } from "./services/cycleScheduler.service.js";
-import { initDailyPurgeScheduler } from "./services/deletionLifecycle.service.js";
+import { initDailyPurgeScheduler, isPurged } from "./services/deletionLifecycle.service.js";
 import { warmUpCatalogCache } from "./services/catalogCache.service.js";
 import { getPrivacyPolicy, getTermsOfService, getDeleteAccountPage } from "./controllers/legal.controller.js";
 import { requireAuth, requireAdmin } from "./middlewares/auth.middleware.js";
@@ -218,6 +218,7 @@ app.post('/api/v1/coach/update-client', requireAuth, requireAdmin, async (req, r
 
     const user = await User.findByPk(client_id);
     if (!user) return res.status(404).json({ success: false, message: 'المشترك غير موجود' });
+    if (isPurged(user)) return res.status(410).json({ success: false, message: 'تم مسح هذا الحساب نهائياً ولا يمكن تعديله.' });
 
     const updates = {};
     if (phone || phone_number) updates.phone_number = phone || phone_number;

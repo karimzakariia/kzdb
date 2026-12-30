@@ -220,6 +220,9 @@ async function releaseSharedUserLock() {
 }
 
 let user;
+// generate-and-save targets CLIENT accounts only and is run by staff.
+let coach;
+const COACH_CODE = "TEST_B23_14_COACH";
 
 test.before(async () => {
   await acquireSharedUserLock();
@@ -229,12 +232,16 @@ test.before(async () => {
       client_code: CODE,
       phone_number: PHONE,
       full_name: "B23-14 wave-4 merged",
-      role: "COACH",
+      role: "CLIENT",
     });
   }
+  if (user.role !== "CLIENT") await user.update({ role: "CLIENT" });
+  await User.destroy({ where: { client_code: COACH_CODE } });
+  coach = await User.create({ client_code: COACH_CODE, phone_number: "01098000014", full_name: "B23-14 coach", role: "COACH" });
 });
 
 test.after(async () => {
+  await coach?.destroy().catch(() => {});
   // Programs + submissions are this file's own rows; the shared user row
   // stays for the sibling B13 file and is deleted by the agent at close-out.
   await Program.destroy({ where: { user_id: user.id } }).catch(() => {});
@@ -259,7 +266,7 @@ async function generateHtn() {
         ...htnPayload(),
         personal: { firstName: "Wave", lastName: "Four" },
       },
-      user: { id: user.id },
+      user: { id: coach.id },
     },
     res,
   );
@@ -274,7 +281,7 @@ test("B23-14: clearance endpoint guards — non-coach 403, missing confirmation/
   await clearPrograms();
   const noProgram = mockRes();
   await setIntensityCapClearance(
-    { params: { user_id: String(user.id) }, body: { confirmed: true, notes: "x" }, user: { id: user.id } },
+    { params: { user_id: String(user.id) }, body: { confirmed: true, notes: "x" }, user: { id: coach.id } },
     noProgram.res,
   );
   assert.equal(noProgram.out.status, 404, "nothing to clear without a program");
@@ -289,7 +296,7 @@ test("B23-14: clearance endpoint guards — non-coach 403, missing confirmation/
 
   const unconfirmed = mockRes();
   await setIntensityCapClearance(
-    { params: { user_id: String(user.id) }, body: { confirmed: false, notes: "سمحنا" }, user: { id: user.id } },
+    { params: { user_id: String(user.id) }, body: { confirmed: false, notes: "سمحنا" }, user: { id: coach.id } },
     unconfirmed.res,
   );
   // confirmed:false is the REVOKE shape, not a missing confirmation — with
@@ -298,7 +305,7 @@ test("B23-14: clearance endpoint guards — non-coach 403, missing confirmation/
 
   const noNotes = mockRes();
   await setIntensityCapClearance(
-    { params: { user_id: String(user.id) }, body: { confirmed: true, notes: "   " }, user: { id: user.id } },
+    { params: { user_id: String(user.id) }, body: { confirmed: true, notes: "   " }, user: { id: coach.id } },
     noNotes.res,
   );
   assert.equal(noNotes.out.status, 400, "empty notes cannot clear the cap");
@@ -320,7 +327,7 @@ test("B23-14: clearance endpoint records the clearance and audits it; the cap ca
     {
       params: { user_id: String(user.id) },
       body: { confirmed: true, notes: "ضغط مضبوط بالأدوية، الطبيب سمح بالمعتدل" },
-      user: { id: user.id },
+      user: { id: coach.id },
       headers: {},
     },
     res,
@@ -329,7 +336,7 @@ test("B23-14: clearance endpoint records the clearance and audits it; the cap ca
   const after = await latestProgram();
   const clearance = after.program_data.cardio_program.clinical_guardrails.coach_intensity_clearance;
   assert.ok(clearance, "the clearance is stored on the program's guardrails");
-  assert.equal(clearance.cleared_by, user.id);
+  assert.equal(clearance.cleared_by, coach.id);
   assert.equal(clearance.level, "MODERATE");
   assert.equal(clearance.notes, "ضغط مضبوط بالأدوية، الطبيب سمح بالمعتدل");
   assert.ok(clearance.cleared_at, "the clearance is timestamped");
@@ -340,7 +347,7 @@ test("B23-14: clearance endpoint records the clearance and audits it; the cap ca
   );
   const auditText = fs.readFileSync(auditPath, "utf8");
   assert.ok(
-    auditText.includes("COACH_INTENSITY_CAP_CLEARANCE") && auditText.includes(String(user.id)),
+    auditText.includes("COACH_INTENSITY_CAP_CLEARANCE") && auditText.includes(String(coach.id)),
     "the clearance is audited with the coach's id",
   );
 });
@@ -353,7 +360,7 @@ test("B23-14: the clearance survives a regeneration and the served sessions rise
     {
       params: { user_id: String(user.id) },
       body: { confirmed: true, notes: "ضغط مضبوط، سمحنا بالمعتدل" },
-      user: { id: user.id },
+      user: { id: coach.id },
       headers: {},
     },
     res,
@@ -389,7 +396,7 @@ test("B23-14: editor save warns (not blocks) a Zone 3 raise while the cap is act
     edited.cardio = { ...(edited.cardio || {}), target_heart_rate_zone: zone, modality: "مشي" };
     const { res, out } = mockRes();
     await updateCustomProgram(
-      { body: { user_id: String(user.id), program_data: edited }, user: { id: user.id } },
+      { body: { user_id: String(user.id), program_data: edited }, user: { id: coach.id } },
       res,
     );
     return out;
@@ -414,7 +421,7 @@ test("B23-14: editor save warns (not blocks) a Zone 3 raise while the cap is act
     {
       params: { user_id: String(user.id) },
       body: { confirmed: true, notes: "ضغط مضبوط، سمحنا بالمعتدل" },
-      user: { id: user.id },
+      user: { id: coach.id },
       headers: {},
     },
     res,

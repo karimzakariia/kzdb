@@ -1,50 +1,15 @@
 @import './partials/hostinger-theme.css';
 @import './partials/base.css';
 @import './partials/layout.css';
-@import './partials/dashboard.css';
 @import './partials/features.css';
 @import './partials/combobox-system.css';
 @import './partials/curved-select.css';
 @import './partials/pos-compact-fix.css';
-@import './partials/dashboard-compact-fix.css';
-@import './partials/cash-drawer-compact-fix.css';
-@import './partials/inventory-compact-fix.css';
-@import './partials/sales-cleanup-fix.css';
-@import './partials/reports-compact-fix.css';
-@import './partials/returns-cleanup-fix.css';
-@import './partials/pos-1080-layout-fix.css';
-@import './partials/wave2-compact-fix.css';
-@import "./partials/purchases-followup-fix.css";
-@import "./partials/wave6-final-polish.css";
-@import './partials/internal-detail-review.css';
-@import './partials/pos-print-actions-fix.css';
-@import './partials/activation-flow.css';
 @import './partials/global-visual-refresh.css';
-@import './partials/pos-step3-cashier-dock.css';
-@import './partials/pos-step4-cashier-tune.css';
-@import './partials/pos-cashier-unified-mode-layout.css';
-@import './partials/pos-cashier-product-picker-cleanup.css';
-@import './partials/pos-cashier-vertical-fill.css';
-@import './partials/pos-checkout-dialog-polish.css';
 @import './partials/global-dialog-shell.css';
-@import './partials/sales-invoice-detail-responsive.css';
 @import './partials/global-responsive-foundation.css';
-@import './partials/dashboard-priority-layout.css';
-@import './partials/reports-executive-summary-pairs.css';
-@import './partials/sidebar-submenu-alignment-fix.css';
-@import './partials/hr-loans-layout-fix.css';
-@import './partials/hr-module-polish.css';
-@import './partials/z-erp-brand.css';
-@import './partials/supplier-payment-schedule-polish.css';
-@import './partials/stock-count-workflow-polish.css';
-@import './partials/document-form-prototype.css';
-@import './partials/onboarding-wizard.css';
-@import './partials/reports-redesign.css';
 @import './partials/mobile-layout.css';
 @import './partials/global-search.css';
-@import './partials/segmented-controls.css';
-@import './partials/product-form-compact.css';
-@import './partials/system-updates.css';
 
 /* ========================================================
    GLOBAL AUTHORITY: PRIMARY BRAND COLOR (SLATE NAVY #673DE6)
@@ -57,7 +22,6 @@
   --color-primary-dark: #5025D1;
   --color-primary-light: #F4F0FD;
   --color-primary-border: #EDE8FA;
-  --z-erp-approved-logo: url('./brand/z-erp-approved-icon.png');
 }
 
 .btn-primary,

@@ -69,15 +69,6 @@ export function analyzeBloodworkBiomarkers(rawInput = {}) {
     });
     dietaryModifications.min_fiber_g = 35;
     dietaryModifications.complex_carbs_only = true;
-    supplementRecommendations.push({
-      supplement: 'Chromium Picolinate + Berberine / Cinnamon Extract',
-      // B23-33: registry code for the Berberine component (the safety
-      // registry holds BERBERINE; Chromium has no registry entry). The
-      // filter screens this item by this code, never by its display text.
-      supplement_code: 'BERBERINE',
-      dosage: '200 mcg Chromium daily',
-      reason_ar: 'لتحسين حساسية مستقبلات الأنسولين وضبط مستوى السكر بعد الوجبات'
-    });
     wholeFoodInterventions.push({
       food_title_ar: 'بروتوكول النشا المقاوم والألياف الذائبة (Resistant Starch)',
       rationale_ar: 'إدراج الشوفان الكامل، بذور الشيا، والبطاطا المبردة وتتبيل السلطة بخل التفاح الطبيعي.'
@@ -176,14 +167,8 @@ export function analyzeBloodworkBiomarkers(rawInput = {}) {
     flags.push({
       biomarker: 'FERRITIN_IRON_DEFICIENCY',
       severity: ferritin_ng_ml < 15 ? 'HIGH' : 'MODERATE',
-      message_ar: `انخفاض مخزون الحديد الفيريتين (${ferritin_ng_ml} ng/mL): تم إدراج مكمل حديد عضوي لطيف على المعدة مع فيتامين C لتعزيز نقل الأكسجين.`,
-      message_en: `Low Ferritin (${ferritin_ng_ml} ng/mL): Prescribed gentle iron bisglycinate + Vitamin C.`
-    });
-    supplementRecommendations.push({
-      supplement: 'Iron Bisglycinate + Vitamin C',
-      supplement_code: 'IRON',
-      dosage: '25 - 30 mg elemental iron with Vitamin C on an empty stomach',
-      reason_ar: 'لإعادة بناء مخازن الحديد وعلاج الإجهاد ونقص طاقة التمرين'
+      message_ar: `انخفاض مخزون الحديد الفيريتين (${ferritin_ng_ml} ng/mL): يلزم عرض التحليل على الطبيب.`,
+      message_en: `Low Ferritin (${ferritin_ng_ml} ng/mL): medical review of the result is needed.`
     });
   }
 

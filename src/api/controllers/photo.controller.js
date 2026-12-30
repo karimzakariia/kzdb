@@ -138,7 +138,13 @@ export const deleteUserPhoto = async (req, res) => {
     // by folder + filename, not by database row, so destroying the row
     // alone would leave a "deleted" photo still servable. If the file
     // cannot be removed, fail loudly and keep the row.
-    const deletion = deleteStoredPhotoFile(photo.photo_url);
+    // The file is removed only from the folder of the photo row's owner
+    // (not the caller's, so staff can still delete). Otherwise only the row goes.
+    const owner = await User.findByPk(photo.user_id);
+    const deletion = deleteStoredPhotoFile(photo.photo_url, owner ? owner.client_code || owner.id : null);
+    if (deletion.ownerMismatch) {
+      console.warn(`deleteUserPhoto: photo ${photo.id} of user ${photo.user_id} points outside the owner's folder; row removed, file kept.`);
+    }
     if (!deletion.verifiedGone) {
       return res.status(500).json({ error: "فشل حذف ملف الصورة. لم يتم حذف الصورة." });
     }

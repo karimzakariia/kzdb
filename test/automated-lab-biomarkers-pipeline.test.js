@@ -85,7 +85,7 @@ test('Milestone 4: Automated Lab Biomarkers Pipeline Suite', async (suite) => {
 
     assert.ok(program.nutrition_program.targets.fiber_g >= 35);
     assert.equal(program.hypoglycemia_guard.active, true);
-    assert.ok(program.clinical_safety_shield.supplement_recommendations.some(s => s.supplement.includes('Chromium')));
+    assert.ok(!program.clinical_safety_shield.supplement_recommendations.some(s => /Chromium|Berberine/.test(s.supplement)));
     assert.ok(program.clinical_safety_shield.whole_food_interventions.some(w => w.food_title_ar.includes('النشا المقاوم')));
   });
 

@@ -1673,23 +1673,6 @@ export default function WeeklyCheckinForm() {
               >
                 العودة إلى تطبيقي اليومي
               </button>
-
-              <button 
-                type="button" 
-                onClick={() => navigate('/coach/checkin-review')} 
-                style={{
-                  height: '34px',
-                  borderRadius: '6px',
-                  background: '#FFFFFF',
-                  color: '#64748B',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  border: '1px solid #CBD5E1',
-                  cursor: 'pointer'
-                }}
-              >
-                معاينة لوحة مراجعة التقييمات للكوتش
-              </button>
             </div>
           </div>
         )}

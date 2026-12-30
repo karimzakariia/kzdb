@@ -69,12 +69,14 @@ export function isTrustedOrigin(originHeader, hostHeader) {
     const originUrl = new URL(originHeader);
     const originHostname = originUrl.hostname.toLowerCase();
 
-    // 1. Allow localhost, loopback, and local development ports
+    // 1. Outside production only: allow localhost, loopback, and *.local
+    // development origins (NODE_ENV is read on every call).
     if (
-      originHostname === 'localhost' ||
+      process.env.NODE_ENV !== 'production' &&
+      (originHostname === 'localhost' ||
       originHostname === '127.0.0.1' ||
       originHostname === '::1' ||
-      originHostname.endsWith('.local')
+      originHostname.endsWith('.local'))
     ) {
       return true;
     }
