@@ -22,7 +22,7 @@ describe("B38-1: the split pills in the frontend", () => {
     const byKey = new Map(MEDICAL_CONDITION_OPTIONS.map((o) => [o.key, o.label]));
     expect(byKey.get("diabetes")).toBe("سكري");
     expect(byKey.get("insulin_resistance")).toBe("مقاومة أنسولين");
-    expect(MEDICAL_CONDITION_OPTIONS).toHaveLength(17);
+    expect(MEDICAL_CONDITION_OPTIONS).toHaveLength(7); // Step 2: the short pill list
   });
 
   it("the audit modal labels each condition by its own name", () => {

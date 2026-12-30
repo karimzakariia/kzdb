@@ -11,6 +11,7 @@ import { pcosProtocolCard } from "../frontend/src/features/coach/components/pcos
 import { doseForEditorExercise } from "../frontend/src/pages/CoachEditor/utils/exerciseDose.js";
 import {
   MEDICAL_CONDITION_OPTIONS,
+  LEGACY_CONDITION_LABELS,
   DIETARY_PREFERENCE_OPTIONS,
 } from "../frontend/src/pages/FullIntakeForm.constants.js";
 
@@ -79,15 +80,17 @@ describe("S1 item 13: the editor keeps a held row's dose empty", () => {
 describe("S1 items 9 and 15: the intake form's option lists", () => {
   it("offers the high-cholesterol and osteoporosis conditions", () => {
     const keys = MEDICAL_CONDITION_OPTIONS.map((o) => o.key);
-    expect(keys).toContain("high_cholesterol");
-    expect(keys).toContain("osteoporosis");
+    // Step 2: these moved to the free-text field; old drafts keep their labels.
+    expect(LEGACY_CONDITION_LABELS.high_cholesterol).toBeTruthy();
+    expect(LEGACY_CONDITION_LABELS.osteoporosis).toBeTruthy();
     expect(keys).toContain("hypertension");
   });
 
   it("Batch 1: offers the epilepsy and depression/anxiety conditions", () => {
     const keys = MEDICAL_CONDITION_OPTIONS.map((o) => o.key);
-    expect(keys).toContain("epilepsy");
-    expect(keys).toContain("depression_anxiety");
+    expect(keys).not.toContain("epilepsy"); // Step 2: free text now
+    expect(LEGACY_CONDITION_LABELS.epilepsy).toBeTruthy();
+    expect(LEGACY_CONDITION_LABELS.depression_anxiety).toBeTruthy();
   });
 
   it("offers the vegetarian dietary preference", () => {

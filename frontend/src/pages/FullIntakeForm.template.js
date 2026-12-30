@@ -67,7 +67,6 @@ export const EMPTY_MASTER_INTAKE = {
     core: [],
     ankle: [],
     other_joints: [],
-    injury_nature: '',
     pain_relieved_by_rest: null,
     // P1-B4: reported pain level (0-10, null = not answered yet, never invented),
     // numbness and weakness flags for the medical-review rules.
@@ -95,18 +94,13 @@ export const EMPTY_MASTER_INTAKE = {
     meals_count: '',
     intermittent_fasting: ''
   },
-  beverage_sugar_intake: '',
   sleep_schedule: {
     pattern: '', // 'regular_night' | 'rotating_shifts' | 'night_shift' | 'irregular'
     average_hours: '',
     bedtime_hour: ''
   },
-  // B23-24: smoking ('' = not answered yet, never invented). B23-21: the
-  // intake recovery baseline 0-10 + the date it was measured (null = not answered).
+  // B23-24: smoking ('' = not answered yet, never invented).
   smoking_status: '',
-  cigarettes_per_day: '',
-  intake_fatigue_baseline: null,
-  intake_fatigue_measured_at: null,
   disliked_foods: [],
   // S1 (item 9): the dedicated vegetarian field. '' = not answered yet;
   // 'none' means no restriction, 'vegetarian' means no meat or fish (eggs and dairy stay).
@@ -158,7 +152,8 @@ export const LEGACY_TEMPLATE_DEFAULTS = [
   { path: 'medical_conditions.gout', oldValue: false, emptyValue: null },
   { path: 'injuries_map.has_injuries', oldValue: false, emptyValue: null },
   { path: 'injuries_map.selected_areas', oldValue: ['none'], emptyValue: [] },
-  { path: 'injuries_map.injury_nature', oldValue: 'chronic', emptyValue: '' },
+  // Removed question (emptyValue undefined): the template value is dropped.
+  { path: 'injuries_map.injury_nature', oldValue: 'chronic', emptyValue: undefined },
   { path: 'injuries_map.pain_relieved_by_rest', oldValue: true, emptyValue: null },
   { path: 'injuries_map.numbness', oldValue: false, emptyValue: null },
   { path: 'injuries_map.weakness', oldValue: false, emptyValue: null },
@@ -171,7 +166,7 @@ export const LEGACY_TEMPLATE_DEFAULTS = [
   { path: 'food_prep_ability', oldValue: 'FULL_KITCHEN', emptyValue: '' },
   { path: 'meal_structure.meals_count', oldValue: '3_meals_snack', emptyValue: '' },
   { path: 'meal_structure.intermittent_fasting', oldValue: 'none', emptyValue: '' },
-  { path: 'beverage_sugar_intake', oldValue: 'zero_or_sweetener', emptyValue: '' },
+  { path: 'beverage_sugar_intake', oldValue: 'zero_or_sweetener', emptyValue: undefined },
   { path: 'sleep_schedule.pattern', oldValue: 'regular_night', emptyValue: '' },
   { path: 'sleep_schedule.average_hours', oldValue: '7_8', emptyValue: '' },
   { path: 'sleep_schedule.bedtime_hour', oldValue: '23:00', emptyValue: '' },
@@ -191,7 +186,9 @@ function setPath(obj, path, value) {
   const keys = path.split('.');
   const last = keys.pop();
   const parent = keys.reduce((acc, key) => (acc && typeof acc === 'object' ? acc[key] : undefined), obj);
-  if (parent && typeof parent === 'object') parent[last] = value;
+  if (!parent || typeof parent !== 'object') return;
+  if (value === undefined) delete parent[last];
+  else parent[last] = value;
 }
 
 function sameValue(a, b) {
