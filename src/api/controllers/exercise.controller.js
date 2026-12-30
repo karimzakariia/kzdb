@@ -324,6 +324,7 @@ export const getExerciseSwapsHandler = async (req, res) => {
       injuryFlags: [...new Set([...injuryFlags, ...profile.injuries])],
       // B23-27: the client's own owned-equipment set governs the list, not the page.
       ownedEquipment: profile.equipment,
+      medicalConditions: profile.conditions,
     });
 
     return res.status(200).json({
@@ -376,6 +377,7 @@ export const swapProgramExerciseHandler = async (req, res) => {
         injuryFlags: profile.injuries,
         // B23-27: the client's own owned-equipment set governs what they may pick.
         ownedEquipment: profile.equipment,
+        medicalConditions: profile.conditions,
       }).map((s) => String(s.exercise_code).toUpperCase());
       if (!allowed.includes(String(newExerciseCode || "").toUpperCase())) {
         return res.status(409).json({ error: "البديل ده مش مناسب لأدواتك أو إصاباتك المسجلة", code: "EXERCISE_SWAP_NOT_ALLOWED" });
@@ -464,6 +466,7 @@ export const gymRushSwapHandler = async (req, res) => {
       exerciseIndex,
       equipmentKey,
       ownedEquipment: ownerProfile.equipment,
+      injuries: ownerProfile.injuries,
     });
 
     if (!result.success) {

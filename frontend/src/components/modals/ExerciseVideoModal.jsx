@@ -1,10 +1,13 @@
 import React, { useEffect } from 'react';
 import { X, Dumbbell, AlertTriangle } from 'lucide-react';
+import { isYouTubeUrl } from '../../utils/youtubeUrl.js';
 
 function getYouTubeEmbedUrl(exercise) {
   if (!exercise) return '';
   const urlOrId = exercise.video_url || exercise.video_id || exercise.youtube_url || '';
   if (!urlOrId) return '';
+  // Only a YouTube link or a bare video id is ever embedded.
+  if (!isYouTubeUrl(urlOrId) && !/^[\w-]{11}$/.test(String(urlOrId).trim())) return '';
 
   if (urlOrId.includes('embed/')) {
     return urlOrId.includes('?') ? `${urlOrId}&autoplay=1` : `${urlOrId}?autoplay=1`;

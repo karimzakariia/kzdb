@@ -27,6 +27,12 @@ const CATALOG_PATHS = [
 
 let videoByCode = null;
 
+// Short V1 template codes for a movement the catalog holds under its cable name.
+const SAME_MOVEMENT_ALIASES = Object.freeze({
+  FACE_PULL: "CABLE_FACE_PULL",
+  TRICEPS_ROPE_PUSHDOWN: "CABLE_TRICEPS_ROPE_PUSHDOWN",
+});
+
 function loadVideoMap() {
   if (videoByCode) return videoByCode;
   videoByCode = new Map();
@@ -65,5 +71,5 @@ function loadVideoMap() {
 export function resolveExerciseVideoUrl(code) {
   if (!code) return "";
   const norm = String(code).toUpperCase().trim().replace(/[-\s]+/g, "_");
-  return loadVideoMap().get(norm) || "";
+  return loadVideoMap().get(norm) || loadVideoMap().get(SAME_MOVEMENT_ALIASES[norm]) || "";
 }

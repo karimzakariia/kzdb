@@ -22,7 +22,9 @@ import { EquipmentCode, EquipmentLoadCapacity } from "../src/intake-decision-eng
 // declares the full room explicitly. B17-2 (#21 RH-11): an undeclared list
 // no longer inherits the full room (it is bodyweight only now), so the
 // fixture must declare the room it assumes — the pins below are unchanged:
-// clean = 40 barbell / 30 compound upgrades / 0 dumbbell fallbacks; the
+// clean = 40 barbell / 30 compound upgrades / 0 dumbbell fallbacks. Step 2 renamed two
+// template codes to the unified catalog (BARBELL_SQUAT to BARBELL_BACK_SQUAT: +10 upgrades;
+// HIP_THRUST to BARBELL_HIP_THRUST: +10 barbell), so clean is now 50 / 40 / 0; the
 // sentinel used to give 20 / 10 / 25.
 
 const FULL_ROOM = ["DUMBBELLS", "BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "BODYWEIGHT"]
@@ -65,34 +67,34 @@ const buildWith = (rawIntake) => countCodes(buildTrainingMesoCycle(decision, { w
 
 test("B12-2: clean direct-caller plan pins (no injuries)", () => {
   // Pins measured on base e39be8f; the sentinel cases below must match these.
-  assert.deepEqual(buildWith(baseRaw), { total: 145, barbell: 40, upgrades: 30, fallbacks: 0 });
-  assert.deepEqual(buildWith({ ...baseRaw, injuries_map: { selected_areas: [] } }), { total: 145, barbell: 40, upgrades: 30, fallbacks: 0 });
+  assert.deepEqual(buildWith(baseRaw), { total: 145, barbell: 50, upgrades: 40, fallbacks: 0 });
+  assert.deepEqual(buildWith({ ...baseRaw, injuries_map: { selected_areas: [] } }), { total: 145, barbell: 50, upgrades: 40, fallbacks: 0 });
 });
 
 test("B12-2: [\"none\"] sentinel is no injury — compound upgrades fire", () => {
   assert.deepEqual(
     buildWith({ ...baseRaw, injuries_map: { selected_areas: ["none"] } }),
-    { total: 145, barbell: 40, upgrades: 30, fallbacks: 0 },
+    { total: 145, barbell: 50, upgrades: 40, fallbacks: 0 },
   );
 });
 
 test("B12-2: [\"NONE\"] sentinel (upper-case) is no injury", () => {
   assert.deepEqual(
     buildWith({ ...baseRaw, injuries_map: { selected_areas: ["NONE"] } }),
-    { total: 145, barbell: 40, upgrades: 30, fallbacks: 0 },
+    { total: 145, barbell: 50, upgrades: 40, fallbacks: 0 },
   );
 });
 
 test("B12-2: [\"none\"] in the injuries list is no injury", () => {
   assert.deepEqual(
     buildWith({ ...baseRaw, injuries: ["none"] }),
-    { total: 145, barbell: 40, upgrades: 30, fallbacks: 0 },
+    { total: 145, barbell: 50, upgrades: 40, fallbacks: 0 },
   );
 });
 
 test("B12-2: a real shoulder injury still blocks the upgrades (guard not weakened)", () => {
   const injured = buildWith({ ...baseRaw, injuries_map: { selected_areas: ["shoulder"] } });
   assert.equal(injured.total, 145);
-  assert.ok(injured.upgrades < 30, `real injury must cut upgrades, got ${injured.upgrades}`);
+  assert.ok(injured.upgrades < 40, `real injury must cut upgrades, got ${injured.upgrades}`);
   assert.ok(injured.fallbacks > 0, `real injury must add fallbacks, got ${injured.fallbacks}`);
 });

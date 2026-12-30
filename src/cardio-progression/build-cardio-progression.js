@@ -1,6 +1,7 @@
 // P1-B8: cardio progression. The prescription dose (max_duration_minutes) is
 // a CEILING, not a starting dose: week 1 starts below it, builds to it by
-// week 3, deloads in week 4, then repeats in 4-week blocks. Nothing here ever
+// week 3, holds it in week 4, deloads in week 5 together with the strength
+// deload, then repeats in 5-week blocks. Nothing here ever
 // exceeds the prescribed ceiling, and no week drops below the unified 15-minute
 // minimum effective LISS dose (CardioPrescriptionPolicy.MIN_LISS_DURATION_MINUTES).
 // The horizon defaults to 5 weeks to mirror the training mesocycle default.
@@ -8,11 +9,11 @@
 
 const MIN_LISS_DURATION_MINUTES = 15;
 
-// Weeks 1-3 of each 4-week block: 80%, 90%, 100% of the prescribed ceiling.
-const RAMP_FACTORS = Object.freeze([0.8, 0.9, 1.0]);
-// Week 4 of each block: deload to 70% of the ceiling (floored at 15).
+// Weeks 1-4 of each 5-week block: 80%, 90%, 100%, 100% of the prescribed ceiling.
+const RAMP_FACTORS = Object.freeze([0.8, 0.9, 1.0, 1.0]);
+// Week 5 of each block: deload to 70% of the ceiling (floored at 15).
 const DELOAD_FACTOR = 0.7;
-const BLOCK_LENGTH = 4;
+const BLOCK_LENGTH = 5;
 
 function scaledDuration(baseDurationMinutes, factor) {
   return Math.max(

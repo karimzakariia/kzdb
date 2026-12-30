@@ -13,6 +13,11 @@
  */
 
 import { resolveCardioStepsReview } from "./cardioStepsReview.js";
+import { severePainJoints, painReviewExercises } from "../../training-engine-v2/progression/index.js";
+import { findProgressionEntry } from "../../execution-engines/joint-safety.js";
+
+// A severe-pain joint travels in the flagged list as "JOINT:<AREA>" next to the exercise codes.
+const JOINT_MARKER = "JOINT:";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -49,7 +54,14 @@ export function buildNextCycle({ program, progression = {}, flagged_exercises = 
   }
   const states = progression.exercises || {};
   const stalled = new Set([...(progression.stalled_exercises || []), ...(progression.dropping_exercises || [])]);
-  const flagged = new Set(flagged_exercises.map((code) => String(code).toUpperCase()));
+  const markers = flagged_exercises.map((code) => String(code).toUpperCase());
+  const painJointList = markers.filter((m) => m.startsWith(JOINT_MARKER)).map((m) => m.slice(JOINT_MARKER.length));
+  const flagged = new Set(markers.filter((m) => !m.startsWith(JOINT_MARKER)));
+  const planCodes = readWeeks(programData)
+    .flatMap((week) => week.sessions || [])
+    .flatMap((session) => session.exercises || [])
+    .map((exercise) => exercise.exercise_code || exercise.code);
+  for (const code of painReviewExercises({ codes: planCodes, joints: painJointList, exercises: states })) flagged.add(code);
 
   const carried = [];
   const lighter = [];
@@ -61,7 +73,7 @@ export function buildNextCycle({ program, progression = {}, flagged_exercises = 
       ...session,
       exercises: (session.exercises || []).map((exercise) => {
         const code = String(exercise.exercise_code || exercise.code || "").toUpperCase();
-        const target = states[code]?.target;
+        const target = findProgressionEntry(states, code)?.target;
         const next = { ...exercise };
 
         if (target?.weight_kg) {
@@ -129,6 +141,7 @@ export function buildNextCycle({ program, progression = {}, flagged_exercises = 
       exercises_carried: [...new Set(carried)],
       exercises_starting_lighter: [...new Set(lighter)],
       exercises_needing_coach_review: [...new Set(needsReview)],
+      severe_pain_joints: painJointList,
       cardio_steps_review: cardioStepsReview,
       message_ar: cardioStepsReview
         ? `${baseMessage} ${cardioStepsReview.message_ar}`
@@ -137,7 +150,10 @@ export function buildNextCycle({ program, progression = {}, flagged_exercises = 
   };
 }
 
-/** Exercise codes the client reported joint pain in, from the analysis stored on their check-ins. */
+/**
+ * Exercise codes the client reported joint pain in, from the analysis stored on their check-ins,
+ * plus "JOINT:<AREA>" for every joint at 7/10 or more in their latest pain report.
+ */
 export function resolvePainFlaggedExercises(checkins = []) {
   const codes = new Set();
   for (const checkin of checkins) {
@@ -147,7 +163,7 @@ export function resolvePainFlaggedExercises(checkins = []) {
     if (recommendation?.reason !== "JOINT_PAIN") continue;
     for (const code of recommendation.affected_exercises || []) codes.add(String(code).toUpperCase());
   }
-  return [...codes];
+  return [...codes, ...severePainJoints(checkins).map((joint) => JOINT_MARKER + joint)];
 }
 
 const AUTO_PUBLISH_MAX_CHECKIN_AGE_DAYS = 21;
@@ -195,6 +211,9 @@ export function evaluateAutoPublish({
   }
   if ((summary.exercises_needing_coach_review || []).length > 0) {
     reasons.push(`${summary.exercises_needing_coach_review.length} تمرين مسجّل عليه ألم ويحتاج قرارك قبل النشر.`);
+  }
+  if ((summary.severe_pain_joints || []).length > 0) {
+    reasons.push("المتدرب سجّل ألم مفصلي 7/10 أو أكثر في آخر متابعة، فالدورة تنتظر قرارك في البدائل.");
   }
   if (deload_active) {
     reasons.push("المتدرب في أسبوع استشفاء لم ينتهِ بعد.");

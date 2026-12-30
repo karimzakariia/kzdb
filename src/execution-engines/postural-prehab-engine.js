@@ -30,7 +30,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "تثبيت لوحي الكتف للخلف والأسفل وسحب الشريط حتى يلامس الصدر مع عصر الظهر العلوي.",
         cue_ar: "تثبيت لوحي الكتف للخلف والأسفل وسحب الشريط حتى يلامس الصدر مع عصر الظهر العلوي.",
         thumbnail_url: "/assets/prehab/banded-pull-apart.webp",
-        video_url: "https://video.zplatform.com/prehab/banded-pull-apart.mp4",
+        video_url: "",
         target_area: "أعلى الظهر والأكتاف"
       },
       {
@@ -42,7 +42,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "إسناد الساعدين على زاويتي الجدار والميل بالجذع برفق للأمام دون تقوس أسفل الظهر.",
         cue_ar: "إسناد الساعدين على زاويتي الجدار والميل بالجذع برفق للأمام دون تقوس أسفل الظهر.",
         thumbnail_url: "/assets/prehab/corner-pec-stretch.webp",
-        video_url: "https://video.zplatform.com/prehab/corner-pec-stretch.mp4",
+        video_url: "",
         target_area: "عضلات الصدر"
       },
       {
@@ -54,7 +54,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "وضع الرولر أسفل أعلى الظهر ودعم الرأس باليدين والميل للخلف برفق مع الزفير.",
         cue_ar: "وضع الرولر أسفل أعلى الظهر ودعم الرأس باليدين والميل للخلف برفق مع الزفير.",
         thumbnail_url: "/assets/prehab/foam-roller-thoracic.webp",
-        video_url: "https://video.zplatform.com/prehab/foam-roller-thoracic.mp4",
+        video_url: "",
         target_area: "العمود الفقري الصدري"
       }
     ]
@@ -75,7 +75,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "الارتكاز على ركبة واحدة وشد المؤخرة للداخل مع دفع الحوض للأمام بلطف.",
         cue_ar: "الارتكاز على ركبة واحدة وشد المؤخرة للداخل مع دفع الحوض للأمام بلطف.",
         thumbnail_url: "/assets/prehab/hip-flexor-stretch.webp",
-        video_url: "https://video.zplatform.com/prehab/hip-flexor-stretch.mp4",
+        video_url: "",
         target_area: "ثنيات الحوض"
       },
       {
@@ -87,7 +87,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "الضغط بالكعبين ورفع الحوض مع عصر الجلوتس وتسطيح أسفل الظهر تماماً في القمة.",
         cue_ar: "الضغط بالكعبين ورفع الحوض مع عصر الجلوتس وتسطيح أسفل الظهر تماماً في القمة.",
         thumbnail_url: "/assets/prehab/glute-bridge.webp",
-        video_url: "https://video.zplatform.com/prehab/glute-bridge.mp4",
+        video_url: "",
         target_area: "عضلات المؤخرة"
       },
       {
@@ -99,7 +99,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "إلصاق أسفل الظهر بالأرض تماماً ومنع أي فراغ هوائي أثناء تحريك الأطراف المتقابلة.",
         cue_ar: "إلصاق أسفل الظهر بالأرض تماماً ومنع أي فراغ هوائي أثناء تحريك الأطراف المتقابلة.",
         thumbnail_url: "/assets/prehab/deadbug.webp",
-        video_url: "https://video.zplatform.com/prehab/deadbug.mp4",
+        video_url: "https://www.youtube.com/watch?v=g_BYB0R-4Ws",
         target_area: "عضلات الكور وأسفل البطن"
       }
     ]
@@ -120,7 +120,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "إسناد الظهر على جدار ورفع أمشاط القدمين لأعلى نقطة لتقوية عضلة القصبة وامتصاص الصدمات.",
         cue_ar: "إسناد الظهر على جدار ورفع أمشاط القدمين لأعلى نقطة لتقوية عضلة القصبة وامتصاص الصدمات.",
         thumbnail_url: "/assets/prehab/wall-tibialis.webp",
-        video_url: "https://video.zplatform.com/prehab/wall-tibialis.mp4",
+        video_url: "https://www.youtube.com/watch?v=RHWRxiBe1iU",
         target_area: "عضلة قصبة الساق"
       },
       {
@@ -132,7 +132,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "تثبيت الكعب بالكامل على الأرض ودفع الركبة للأمام لتجاوز أصابع القدم باتجاه الحائط.",
         cue_ar: "تثبيت الكعب بالكامل على الأرض ودفع الركبة للأمام لتجاوز أصابع القدم باتجاه الحائط.",
         thumbnail_url: "/assets/prehab/knee-to-wall.webp",
-        video_url: "https://video.zplatform.com/prehab/knee-to-wall.mp4",
+        video_url: "",
         target_area: "مفصل الكاحل"
       },
       {
@@ -144,7 +144,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "تثبيت الاستك خلف الركبة وفرد المفصل كاملاً لعزل رأس الـ VMO الداخلي.",
         cue_ar: "تثبيت الاستك خلف الركبة وفرد المفصل كاملاً لعزل رأس الـ VMO الداخلي.",
         thumbnail_url: "/assets/prehab/banded-tke.webp",
-        video_url: "https://video.zplatform.com/prehab/banded-tke.mp4",
+        video_url: "",
         target_area: "الرأس الداخلي للفخذ (VMO)"
       }
     ]
@@ -165,7 +165,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "تثبيت الكوع بجانب الخصر بزاوية 90 درجة وسحب المطاط للخارج ببطء وبوزن خفيف.",
         cue_ar: "تثبيت الكوع بجانب الخصر بزاوية 90 درجة وسحب المطاط للخارج ببطء وبوزن خفيف.",
         thumbnail_url: "/assets/prehab/shoulder-ext-rotation.webp",
-        video_url: "https://video.zplatform.com/prehab/shoulder-ext-rotation.mp4",
+        video_url: "",
         target_area: "أوتار الكتف الدوارة (Rotator Cuff)"
       },
       {
@@ -177,7 +177,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "الاستلقاء على الجانب والضغط باليد المعاكسة برفق للأسفل دون رفع لوح الكتف عن الأرض.",
         cue_ar: "الاستلقاء على الجانب والضغط باليد المعاكسة برفق للأسفل دون رفع لوح الكتف عن الأرض.",
         thumbnail_url: "/assets/prehab/sleeper-stretch.webp",
-        video_url: "https://video.zplatform.com/prehab/sleeper-stretch.mp4",
+        video_url: "",
         target_area: "محفظة الكتف الخلفية"
       },
       {
@@ -189,7 +189,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "رفع الساعدين ملامسين للحائط للأعلى مع إبعاد لوحي الكتف لتفعيل السراتوس.",
         cue_ar: "رفع الساعدين ملامسين للحائط للأعلى مع إبعاد لوحي الكتف لتفعيل السراتوس.",
         thumbnail_url: "/assets/prehab/wall-slides.webp",
-        video_url: "https://video.zplatform.com/prehab/wall-slides.mp4",
+        video_url: "",
         target_area: "عضلة السراتوس واللوح"
       }
     ]
@@ -210,7 +210,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "تمرير عضلات الساعد فوق كرة تنس على الدكة لتحرير العقد العضلية.",
         cue_ar: "تمرير عضلات الساعد فوق كرة تنس على الدكة لتحرير العقد العضلية.",
         thumbnail_url: "/assets/prehab/forearm-release.webp",
-        video_url: "https://video.zplatform.com/prehab/forearm-release.mp4",
+        video_url: "",
         target_area: "عضلات الساعد"
       },
       {
@@ -222,7 +222,7 @@ export const MASTER_PREHAB_ROUTINES = [
         cue: "وضع الراحتين والأصابع للخلف على الأرض والميل للخلف برفق لإطالة أوتار الرسغ.",
         cue_ar: "وضع الراحتين والأصابع للخلف على الأرض والميل للخلف برفق لإطالة أوتار الرسغ.",
         thumbnail_url: "/assets/prehab/wrist-rockers.webp",
-        video_url: "https://video.zplatform.com/prehab/wrist-rockers.mp4",
+        video_url: "",
         target_area: "أوتار المعصم والرست"
       }
     ]

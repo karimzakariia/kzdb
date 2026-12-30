@@ -197,7 +197,7 @@ export function buildWeeklyCardioSchedule(cardioPrescription, weeklyTrainingSche
     : "This is a recommended day, but you can flexibly perform your cardio after resistance training or on a rest day based on your schedule and energy. No machines are assumed: walk briskly outdoors or in a mall, or use stairs when available, to protect your joints.";
 
   // P1-B8: the prescription dose is a ceiling; week 1 starts at 80% of it
-  // and the forward plan ramps to the ceiling by week 3 with a week-4 deload.
+  // and the forward plan ramps to the ceiling by week 3 with a week-5 deload.
   const baseDuration = cardioPrescription.sessions[0]?.duration_minutes;
   const baseIntensity = cardioPrescription.sessions[0]?.intensity;
   const progression =

@@ -80,13 +80,26 @@ export function equipmentFromAnswers(answers) {
 
 /** {setup, injuries, equipment} from the stored intake answers; nulls when unknown. */
 export function trainingProfileFromAnswers(answers) {
-  if (!answers || typeof answers !== "object") return { setup: null, injuries: [], equipment: [...FULL_ROOM_EQUIPMENT] };
+  if (!answers || typeof answers !== "object") return { setup: null, injuries: [], conditions: [], equipment: [...FULL_ROOM_EQUIPMENT] };
   const setup = SETUP_BY_ENVIRONMENT[String(answers.training_environment || "").toLowerCase()] || null;
   const areas = Array.isArray(answers.injuries_map?.selected_areas) ? answers.injuries_map.selected_areas : [];
   const injuries = answers.injuries_map?.has_injuries === false
     ? []
     : areas.map((a) => String(a).trim()).filter((a) => a && a.toLowerCase() !== "none");
-  return { setup, injuries, equipment: equipmentFromAnswers(answers) };
+  return { setup, injuries, conditions: conditionsFromAnswers(answers), equipment: equipmentFromAnswers(answers) };
+}
+
+/** Declared medical condition codes, from any of the shapes the intake has been stored in. */
+function conditionsFromAnswers(answers) {
+  const form = answers.medical_conditions;
+  const selected = Array.isArray(form) ? form : Array.isArray(form?.selected) ? form.selected : [];
+  const canonical = Array.isArray(answers.medical?.conditions) ? answers.medical.conditions : [];
+  const codes = [...selected, ...canonical]
+    .map((c) => String(c?.conditionCode || c?.code || c || "").toUpperCase())
+    .filter((c) => c && c !== "NONE");
+  if (form?.hypertension || answers.medical?.hasHypertension === true) codes.push("HYPERTENSION");
+  if (answers.medical?.hasHeartCondition === true) codes.push("HEART_CONDITION");
+  return [...new Set(codes)];
 }
 
 /**

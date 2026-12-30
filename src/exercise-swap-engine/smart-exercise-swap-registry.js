@@ -5,6 +5,37 @@ import { CLINICAL_GUIDELINES } from "../config/clinical-guidelines.js";
 import { EXERCISE_CATALOG_V2 } from "../exercise-catalog-v2/exercise-catalog-v2.js";
 import { getExerciseV2ByCode } from "../exercise-catalog-v2/index.js";
 import { getExerciseByCode } from "../exercise-catalog/exercise-catalog.js";
+import {
+  AXIAL_SQUATS,
+  LOADED_HINGES,
+  isAbdominalWallArea,
+  isAbdominalWallForbidden,
+  isKneeRuleForbidden,
+} from "../execution-engines/joint-safety.js";
+
+/** Exercises a client's blood pressure / heart condition or osteoporosis rules out, whatever offers them. */
+function conditionExclusion(medicalConditions) {
+  const conditions = (medicalConditions || []).map((c) => String(c?.conditionCode || c?.code || c).toUpperCase());
+  const pressure = conditions.some((c) => /HYPERTENSION|HIGH_BLOOD_PRESSURE|HEART|CARDIOVASCULAR/.test(c));
+  const bone = conditions.some((c) => /OSTEOPOROSIS|OSTEOPENIA/.test(c));
+  const contraindicated = new Set(CLINICAL_GUIDELINES.HYPERTENSION.CONTRAINDICATED_EXERCISES);
+  return (exerciseCode) => {
+    const code = String(exerciseCode || "").toUpperCase().trim();
+    if (pressure && (contraindicated.has(code) || /LEG_PRESS|HACK_SQUAT|DECLINE/.test(code))) return true;
+    return bone && (AXIAL_SQUATS.has(code) || LOADED_HINGES.has(code) || /BARBELL.*SQUAT|DEADLIFT|RDL|ROMANIAN|CRUNCH|SIT_?UP|GOOD_MORNING/.test(code));
+  };
+}
+
+// With a shoulder injury an overhead press is never swapped for a flat press or a push-up.
+const SHOULDER_UNSAFE_PRESS_SWAP = /BENCH_PRESS|CHEST_PRESS|PUSH_?UP|DIPS/;
+
+// Base codes with no V2 record: the record whose slot and muscle the catalog fallback reads. Local
+// to the swaps - a global alias would change equipment checks and generation.
+const FALLBACK_RECORD_FOR = Object.freeze({
+  LAT_PULLDOWN: "WIDE_GRIP_LAT_PULLDOWN",
+  BARBELL_OVERHEAD_PRESS: "SEATED_DUMBBELL_SHOULDER_PRESS",
+  STANDING_DUMBBELL_SHOULDER_PRESS: "SEATED_DUMBBELL_SHOULDER_PRESS",
+});
 
 // Equipment each training setup owns (catalog v2 equipment codes). A gym owns everything.
 const EQUIPMENT_BY_ENVIRONMENT = Object.freeze({
@@ -1051,6 +1082,26 @@ export const SMART_EXERCISE_SWAP_REGISTRY = Object.freeze({
         biomechanical_match_ar: "عزل نقي للكتف عند وجود إجهاد في عضلات الترايسبس يمنع الدفع",
         joint_safety_benefit_ar: "تجاوز آلام الكوع والترايسبس تماماً",
       },
+      {
+        exercise_code: "SEATED_DUMBBELL_SHOULDER_PRESS",
+        name_ar: "دفع أكتاف بالدمبل جالساً",
+        name_en: "Seated Dumbbell Shoulder Press",
+        equipment: "DUMBBELL",
+        equipment_ar: "زوج دمبلز ودكة بظهر",
+        environment: "GYM_OR_HOME",
+        biomechanical_match_ar: "دفع عمودي بظهر مسنود وحرية حركة لكل ذراع",
+        joint_safety_benefit_ar: "إسناد الظهر يقلل الحمل على أسفل الظهر",
+      },
+      {
+        exercise_code: "ROTATOR_CUFF_EXTERNAL_ROTATION",
+        name_ar: "دوران خارجي للكتف (كابل / دمبل / مطاط)",
+        name_en: "Rotator Cuff External Rotation",
+        equipment: "DUMBBELL",
+        equipment_ar: "دمبل خفيف أو مطاط أو كابل",
+        environment: "GYM_OR_HOME",
+        biomechanical_match_ar: "تقوية الكفة المدورة بدون أي دفع فوق الرأس",
+        joint_safety_benefit_ar: "آمن للكتف المصاب بوزن خفيف وبدون ألم",
+      },
     ],
   },
 
@@ -1265,6 +1316,8 @@ export const CANONICAL_SWAP_ALIASES = Object.freeze({
   "CALVES_WALL_TIBIALIS_RAISE": "STANDING_CALF_RAISE_MACHINE",
 
   // Shoulders
+  "BARBELL_OVERHEAD_PRESS": "SEATED_DUMBBELL_SHOULDER_PRESS",
+  "STANDING_DUMBBELL_SHOULDER_PRESS": "SEATED_DUMBBELL_SHOULDER_PRESS",
   "ARNOLD_DUMBBELL_PRESS": "SEATED_DUMBBELL_SHOULDER_PRESS",
   "ARNOLD_PRESS": "SEATED_DUMBBELL_SHOULDER_PRESS",
   "STANDING_OVERHEAD_BARBELL_PRESS": "SEATED_DUMBBELL_SHOULDER_PRESS",
@@ -1421,6 +1474,7 @@ export function normalizeInjuryFlag(flag) {
   if (/ELBOW/.test(upper) || /كوع|مرفق/.test(raw)) joints.add("ELBOW");
   if (/NECK|CERVICAL/.test(upper) || /رقب/.test(raw)) joints.add("NECK");
   if (/HIP/.test(upper) || /حوض|ورك/.test(raw)) joints.add("HIP");
+  if (isAbdominalWallArea(raw)) joints.add("ABDOMINAL_WALL");
   return [...joints];
 }
 
@@ -1461,7 +1515,8 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     (Array.isArray(e.aliases) && e.aliases.some((a) => String(a).toUpperCase().trim() === normalizedCode))
   );
 
-  const { environment = "GYM", injuryFlags = [], ownedEquipment = null } = options;
+  const { environment = "GYM", injuryFlags = [], ownedEquipment = null, medicalConditions = [] } = options;
+  const excludedByCondition = conditionExclusion(medicalConditions);
 
   // 1. Resolve Catalog-Defined Bidirectional Direct Twin Alternatives
   const directTwins = [];
@@ -1564,8 +1619,12 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
         if (injury === "LOWER_BACK" || injury.includes("BACK") || injury.includes("DISC") || injury.includes("SPINE")) {
           return stressList.includes("LOWER_BACK");
         }
+        if (injury === "ABDOMINAL_WALL") {
+          return stressList.includes("LOWER_BACK") || isAbdominalWallForbidden(exCode);
+        }
         if (injury === "KNEE" || injury.includes("PATELLAR") || injury.includes("MENISCUS")) {
-          return stressList.includes("KNEE");
+          // Stricter than the shared knee rule: no knee-loading swap at all is offered.
+          return stressList.includes("KNEE") || isKneeRuleForbidden(exCode);
         }
         if (injury === "SHOULDER" || injury.includes("ROTATOR")) {
           return stressList.includes("SHOULDER");
@@ -1586,18 +1645,28 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     });
   }
 
+  // Blood pressure / heart / osteoporosis contraindications, and no flat press or push-up for a
+  // sore shoulder that was on an overhead press.
+  const sourceRecord = getExerciseV2ByCode(FALLBACK_RECORD_FOR[normalizedCode] || normalizedCode);
+  const shoulderPressSwap = normalizedInjuries.includes("SHOULDER") && sourceRecord?.slot_code === "VERTICAL_PUSH";
+  const ruledOut = (code) => excludedByCondition(code) ||
+    (shoulderPressSwap && SHOULDER_UNSAFE_PRESS_SWAP.test(String(code || "").toUpperCase()));
+  candidates = candidates.filter((c) => !ruledOut(c.exercise_code));
+
   // Too few swaps left for this setup and these injuries (a barbell squat for a client with bands
   // only, a split squat for a sore knee): complete the list from the full exercise catalog - same
   // movement slot, then same main muscle, and for a knee a hip-dominant exercise that spares it -
   // through the same equipment and joint filters.
   if (candidates.length < 3) {
-    const original = getExerciseV2ByCode(normalizedCode);
+    const original = sourceRecord;
     // B23-27: the caller's owned set governs the fallback too; the coarse environment set
     // stays as the fallback when no owned set is supplied.
     const owned = ownedSet || EQUIPMENT_BY_ENVIRONMENT[environment] || null;
     const taken = new Set([...addedCodes, ...candidates.map((c) => String(c.exercise_code).toUpperCase())]);
     const fits = (ex) => !owned || (ex.equipment_requirements || []).every((req) => owned.has(String(req.equipment_code).toUpperCase()));
-    const safe = (ex) => !getExerciseJointStress(ex.exercise_code).some((joint) => normalizedInjuries.includes(joint));
+    const safe = (ex) => !ruledOut(ex.exercise_code) &&
+      !(normalizedInjuries.includes("ABDOMINAL_WALL") && (isAbdominalWallForbidden(ex.exercise_code) || getExerciseJointStress(ex.exercise_code).includes("LOWER_BACK"))) &&
+      !getExerciseJointStress(ex.exercise_code).some((joint) => normalizedInjuries.includes(joint));
     const pool = EXERCISE_CATALOG_V2.exercises.filter((ex) => !taken.has(ex.exercise_code) && fits(ex) && safe(ex));
     // A sore knee on a leg exercise: glute bridge / hip thrust first, then a Romanian deadlift (the
     // plan's own knee rule), never a heavy conventional deadlift.
@@ -1610,6 +1679,8 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
       (ex) => !kneeLegDay && ex.slot_code === original.slot_code,
       (ex) => !kneeLegDay && ex.primary_muscle === original.primary_muscle,
       (ex) => !kneeLegDay && (ex.secondary_muscles || []).includes(original.primary_muscle),
+      // No vertical pull fits the equipment (bodyweight only): a row is the closest safe pull.
+      (ex) => original.slot_code === "VERTICAL_PULL" && ex.slot_code === "HORIZONTAL_PULL",
     ] : [];
     for (const tier of tiers) {
       for (const ex of pool.filter(tier)) {

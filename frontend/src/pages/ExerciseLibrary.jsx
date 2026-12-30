@@ -9,6 +9,7 @@ import { TableSearch } from '@/shared/components/table-search';
 import { arabicSearchMatch } from '../utils/searchUtils';
 import { getExerciseDisplayNames } from '../utils/exerciseTranslator';
 import CurvedSelect from '../components/common/CurvedSelect';
+import { hasExerciseVideo, isYouTubeUrl } from '../utils/youtubeUrl.js';
 
 // Concise Muscle Badge Formatter (1-2 words max)
 // مقصود: ثابت أو دالة مشتركة بجوار المكوّن. تحذير Fast Refresh في بيئة التطوير فقط ولا أثر له على الإنتاج.
@@ -520,9 +521,8 @@ export default function ExerciseLibrary() {
   const handleShareVideoLink = (ex) => {
     let videoLink = ex.video_url || (ex.video_id ? `https://www.youtube.com/watch?v=${ex.video_id}` : '');
     
-    if (!videoLink) {
-      videoLink = `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name_en + ' exercise form')}`;
-    }
+    // No real video: nothing to share (the button is hidden).
+    if (!isYouTubeUrl(videoLink)) return;
 
     handleCopyDirect(videoLink, `VIDEO_${ex.id}`);
   };
@@ -1135,59 +1135,61 @@ export default function ExerciseLibrary() {
                       </div>
 
                       {/* Video Player & Quick Link Strip directly under media */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => setActiveVideo(ex)}
-                          style={{
-                            flex: 1,
-                            height: '32px',
-                            borderRadius: '10px',
-                            border: '1px solid #D0D5DD',
-                            background: '#FFFFFF',
-                            color: '#0F172A',
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px',
-                            boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)',
-                            transition: 'all 0.15s ease'
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.background = '#0F172A'; e.currentTarget.style.color = '#FFFFFF'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#0F172A'; }}
-                          title="مشاهدة فيديو أداء وتكنيك التمرين"
-                        >
-                          <Play size={11} fill="currentColor" />
-                          <span>مشاهدة الفيديو</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleShareVideoLink(ex)}
-                          style={{
-                            width: '28px',
-                            height: '32px',
-                            borderRadius: '10px',
-                            border: isVideoCopied ? '1px solid #86EFAC' : '1px solid #D0D5DD',
-                            background: isVideoCopied ? '#F0FDF4' : '#FFFFFF',
-                            color: isVideoCopied ? '#16A34A' : '#64748B',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            transition: 'all 0.15s ease',
-                            flexShrink: 0
-                          }}
-                          onMouseEnter={(e) => { if (!isVideoCopied) { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.color = '#0F172A'; } }}
-                          onMouseLeave={(e) => { if (!isVideoCopied) { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#64748B'; } }}
-                          title={isVideoCopied ? 'تم نسخ الرابط' : 'نسخ رابط الفيديو للحافظة'}
-                        >
-                          {isVideoCopied ? <CheckCircle2 size={12} color="#16A34A" /> : <Copy size={12} />}
-                        </button>
-                      </div>
+                      {hasExerciseVideo(ex) && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setActiveVideo(ex)}
+                            style={{
+                              flex: 1,
+                              height: '32px',
+                              borderRadius: '10px',
+                              border: '1px solid #D0D5DD',
+                              background: '#FFFFFF',
+                              color: '#0F172A',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                              boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)',
+                              transition: 'all 0.15s ease'
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.background = '#0F172A'; e.currentTarget.style.color = '#FFFFFF'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#0F172A'; }}
+                            title="مشاهدة فيديو أداء وتكنيك التمرين"
+                          >
+                            <Play size={11} fill="currentColor" />
+                            <span>مشاهدة الفيديو</span>
+                          </button>
+  
+                          <button
+                            type="button"
+                            onClick={() => handleShareVideoLink(ex)}
+                            style={{
+                              width: '28px',
+                              height: '32px',
+                              borderRadius: '10px',
+                              border: isVideoCopied ? '1px solid #86EFAC' : '1px solid #D0D5DD',
+                              background: isVideoCopied ? '#F0FDF4' : '#FFFFFF',
+                              color: isVideoCopied ? '#16A34A' : '#64748B',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              transition: 'all 0.15s ease',
+                              flexShrink: 0
+                            }}
+                            onMouseEnter={(e) => { if (!isVideoCopied) { e.currentTarget.style.background = '#F1F5F9'; e.currentTarget.style.color = '#0F172A'; } }}
+                            onMouseLeave={(e) => { if (!isVideoCopied) { e.currentTarget.style.background = '#FFFFFF'; e.currentTarget.style.color = '#64748B'; } }}
+                            title={isVideoCopied ? 'تم نسخ الرابط' : 'نسخ رابط الفيديو للحافظة'}
+                          >
+                            {isVideoCopied ? <CheckCircle2 size={12} color="#16A34A" /> : <Copy size={12} />}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
 

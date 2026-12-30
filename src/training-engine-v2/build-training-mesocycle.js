@@ -111,6 +111,73 @@ import {
   calculateMicroProgressionBridge,
   MICRO_PROGRESSION_STRATEGIES,
 } from "../execution-engines/biomechanics-firewall-engine.js";
+import {
+  AXIAL_SQUATS,
+  LOADED_HINGES,
+  LUNGE_PATTERNS,
+  KNEE_DOMINANT_LOADED,
+  KNEE_OTHER_FORBIDDEN,
+  STANDING_OVERHEAD_PRESSES,
+  OVERHEAD_PRESSES,
+  INCLINE_DECLINE_PRESSES,
+  SHOULDER_UNSAFE_ELBOW_EXTENSION,
+  ELBOW_WRIST_PRESS,
+  ELBOW_WRIST_PULL,
+  ELBOW_WRIST_ARM,
+  HIP_LOADED,
+  ANKLE_LOADED,
+  ABDOMINAL_HEAVY_LIFTS,
+  ABDOMINAL_FLEXION_PATTERN,
+  isAbdominalWallForbidden,
+  isAbdominalWallArea,
+  isKneeRuleForbidden,
+} from "../execution-engines/joint-safety.js";
+
+// The 4/5/6-day plans are picked from the V1 catalog, whose entries below have no video. Each is
+// served under its unified-catalog equivalent instead. Ids with no true equivalent stay as they are.
+export const V1_TO_UNIFIED_CODE = Object.freeze({
+  BARBELL_SQUAT: "BARBELL_BACK_SQUAT",
+  BODYWEIGHT_SQUAT: "BODYWEIGHT_AIR_SQUAT",
+  HIP_THRUST: "BARBELL_HIP_THRUST",
+  SPLIT_SQUAT: "BODYWEIGHT_SPLIT_SQUAT",
+  DUMBBELL_REVERSE_LUNGE: "DEFICIT_REVERSE_LUNGE",
+  DUMBBELL_CALF_RAISE: "DUMBBELL_SINGLE_LEG_CALF_RAISE",
+  DUMBBELL_BICEPS_CURL: "INCLINE_DUMBBELL_CURL",
+  CLOSE_GRIP_PUSH_UP: "PUSH_UPS_STANDARD",
+  DUMBBELL_REAR_DELT_RAISE: "INCLINE_DUMBBELL_REAR_DELT_FLY",
+});
+const NEEDS_INCLINE_BENCH = new Set(["INCLINE_DUMBBELL_CURL", "INCLINE_DUMBBELL_REAR_DELT_FLY"]);
+
+/** The unified code for one V1 exercise, or the V1 code where the equivalent does not fit the client. */
+function unifiedCodeFor(code, { available, isHome, isBeginner, sessionCodes }) {
+  const target = V1_TO_UNIFIED_CODE[code];
+  if (!target || sessionCodes.has(target)) return code;
+  if (!exerciseFitsEquipment(target, available)) return code;
+  if (isHome && NEEDS_INCLINE_BENCH.has(target) && !available.has("ADJUSTABLE_BENCH")) return code;
+  // A deficit lunge is a longer range than a beginner should start on.
+  if (isBeginner && target === "DEFICIT_REVERSE_LUNGE") return code;
+  // With no load at all the chest slot itself becomes this push-up, and the arm slot would be left
+  // empty as a repeat: keep the close-grip code there.
+  if (target === "PUSH_UPS_STANDARD" && (sessionCodes.has("PUSH_UP") ||
+    !["DUMBBELLS", "BARBELL_AND_PLATES", "SELECTORIZED_MACHINES"].some((item) => available.has(item)))) return code;
+  return target;
+}
+
+// Elbow / wrist / ankle: what may fill a slot whose own exercise loads the painful joint. Arm
+// isolation and calf work have no safe like-for-like, so they become core or lower-body work.
+const NO_GRIP_FILLERS = ["DEAD_BUG", "SEATED_HIP_ABDUCTION_MACHINE", "SEATED_HIP_ADDUCTION_MACHINE", "LYING_LEG_CURL_MACHINE", "BODYWEIGHT_GLUTE_BRIDGE", "SINGLE_LEG_GLUTE_BRIDGE", "BODYWEIGHT_STANDING_CALF_RAISE"];
+const ARM_JOINT_SUBSTITUTES = Object.freeze({
+  HORIZONTAL_PUSH: ["PEC_DECK_MACHINE_FLY"],
+  INCLINE_PUSH: ["PEC_DECK_MACHINE_FLY"],
+  VERTICAL_PULL: ["STRAIGHT_ARM_LAT_PULLDOWN"],
+  HORIZONTAL_PULL: ["REVERSE_PEC_DECK_FLY"],
+  VERTICAL_PUSH: ["MACHINE_LATERAL_RAISE"],
+  ELBOW_FLEXION: NO_GRIP_FILLERS,
+  ELBOW_EXTENSION: NO_GRIP_FILLERS,
+});
+const ANKLE_SUBSTITUTES = Object.freeze({
+  CALF_RAISE: ["DEAD_BUG", "LYING_LEG_CURL_MACHINE", "SEATED_LEG_CURL_MACHINE"],
+});
 
 export function resolveMesocycleWeekConfigs({
   experience = 'BEGINNER',
@@ -326,6 +393,7 @@ const SECONDARY_COMPOUNDS = new Set([
   "SEATED_DUMBBELL_SHOULDER_PRESS",
   "BARBELL_HIP_THRUST",
   "CHEST_SUPPORTED_INCLINE_DB_ROW",
+  "DEFICIT_REVERSE_LUNGE",
 ]);
 
 const ISOLATION_STRETCH_MOVEMENTS = new Set([
@@ -345,129 +413,6 @@ const ISOLATION_STRETCH_MOVEMENTS = new Set([
   "TRICEPS_PUSHDOWN",
 ]);
 
-// Joint-load groups used by the injury firewall (codes from both the V2 templates and the V1 catalog).
-// P0-A9: the V1 barbell squat code belongs here too — without it a lower-back client on a
-// 4/5/6-day plan kept a loaded barbell squat (audit S3).
-const AXIAL_SQUATS = new Set(["BARBELL_BACK_SQUAT", "BARBELL_FRONT_SQUAT", "SMITH_MACHINE_SQUAT", "BARBELL_SQUAT"]);
-const LOADED_HINGES = new Set([
-  "BARBELL_DEADLIFT",
-  "BARBELL_CONVENTIONAL_DEADLIFT",
-  "BARBELL_ROMANIAN_DEADLIFT",
-  "DUMBBELL_ROMANIAN_DEADLIFT",
-  "B_STANCE_RDL",
-]);
-const LUNGE_PATTERNS = new Set([
-  "BULGARIAN_SPLIT_SQUAT",
-  "DUMBBELL_REVERSE_LUNGE",
-  "DUMBBELL_WALKING_LUNGES",
-  "DEFICIT_REVERSE_LUNGE",
-  "BODYWEIGHT_SPLIT_SQUAT",
-  // P0-A9: the V1 split-squat code (audit S4).
-  "SPLIT_SQUAT",
-]);
-const KNEE_DOMINANT_LOADED = new Set(["LEG_PRESS_MACHINE", "GOBLET_SQUAT"]);
-const STANDING_OVERHEAD_PRESSES = new Set([
-  "BARBELL_OVERHEAD_PRESS",
-  "STANDING_OVERHEAD_BARBELL_PRESS",
-  "STANDING_DUMBBELL_SHOULDER_PRESS",
-]);
-const OVERHEAD_PRESSES = new Set([
-  ...STANDING_OVERHEAD_PRESSES,
-  "SEATED_DUMBBELL_SHOULDER_PRESS",
-  "MACHINE_SHOULDER_PRESS",
-  "ARNOLD_DUMBBELL_PRESS",
-  "PIKE_PUSH_UP",
-  "DUMBBELL_PULLOVER",
-]);
-const INCLINE_DECLINE_PRESSES = new Set([
-  "INCLINE_DUMBBELL_BENCH_PRESS",
-  "INCLINE_BARBELL_BENCH_PRESS",
-  "INCLINE_SMITH_MACHINE_PRESS",
-  "DECLINE_DUMBBELL_BENCH_PRESS",
-  "DECLINE_BENCH_PRESS",
-]);
-// Overhead-arm triceps extensions: the arm is overhead even though the slot
-// is elbow extension, not a press, so the press-only shoulder guard missed
-// them (a shoulder-injured client kept the overhead cable triceps extension
-// in every week). The gym substitute is the rope pushdown — the swap
-// registry's safe swap for the overhead extension. At home the catalog has
-// no non-overhead triceps substitute (bench dips load the front of the
-// shoulder), so the slot is held for the coach instead.
-const OVERHEAD_ARM_TRICEPS_EXTENSIONS = new Set([
-  "OVERHEAD_CABLE_TRICEPS_EXTENSION",
-  "CABLE_OVERHEAD_TRICEPS_EXTENSION",
-  "DUMBBELL_OVERHEAD_TRICEPS_EXTENSION",
-  "OVERHEAD_DUMBBELL_TRICEPS_EXTENSION",
-  "ARMS_OVERHEAD_TRICEPS_EXTENSION",
-]);
-// Bench dips load the front of the shoulder, so for a shoulder-injured
-// client they are the same hazard as an overhead extension: the equipment
-// guard used to substitute a dip for the dumbbell overhead extension when
-// the client owned no dumbbells, and the dip slipped past the shoulder
-// guard because it is not overhead. The kickback (home, dumbbells) and the
-// rope pushdown (gym) are the safe substitutes; with no load the slot holds.
-const SHOULDER_UNSAFE_ELBOW_EXTENSION = new Set([...OVERHEAD_ARM_TRICEPS_EXTENSIONS, "BENCH_DIPS_BODYWEIGHT"]);
-// P0-A9: elbow/wrist loading sets. V1 already holds push/pull slots for these injuries; the
-// mesocycle must not refill them. The catalog carries no grip data, so elbow and wrist share
-// the same exclusion sets.
-const ELBOW_WRIST_PRESS = new Set([
-  "BARBELL_BENCH_PRESS",
-  "BARBELL_FLAT_BENCH_PRESS",
-  "DUMBBELL_BENCH_PRESS",
-  "DUMBBELL_FLOOR_PRESS",
-  "MACHINE_CHEST_PRESS",
-  "PUSH_UP",
-  "INCLINE_PUSH_UP",
-  "CLOSE_GRIP_PUSH_UP",
-  ...INCLINE_DECLINE_PRESSES,
-  ...OVERHEAD_PRESSES,
-]);
-const ELBOW_WRIST_PULL = new Set([
-  "BARBELL_BENT_OVER_ROW",
-  "CHEST_SUPPORTED_ROW",
-  "SEATED_CABLE_ROW",
-  "ONE_ARM_DUMBBELL_ROW",
-  "CHEST_SUPPORTED_INCLINE_DB_ROW",
-  "LAT_PULLDOWN",
-]);
-const ELBOW_WRIST_ARM = new Set([
-  "DUMBBELL_BICEPS_CURL",
-  "INCLINE_DUMBBELL_CURL",
-  "DUMBBELL_HAMMER_CURL",
-  "BICEPS_CURL",
-  "OVERHEAD_CABLE_TRICEPS_EXTENSION",
-  "DUMBBELL_OVERHEAD_TRICEPS_EXTENSION",
-  "TRICEPS_ROPE_PUSHDOWN",
-  "CABLE_TRICEPS_ROPE_PUSHDOWN",
-  "CABLE_TRICEPS_PUSHDOWN",
-]);
-// P0-A9: hip loading = any squat, lunge, hinge, thrust or bridge under load.
-const HIP_LOADED = new Set([
-  ...AXIAL_SQUATS,
-  "GOBLET_SQUAT",
-  "LEG_PRESS_MACHINE",
-  "HACK_SQUAT_MACHINE",
-  "INCLINE_LEG_PRESS",
-  ...LUNGE_PATTERNS,
-  ...LOADED_HINGES,
-  "BARBELL_HIP_THRUST",
-  "HIP_THRUST",
-  "DUMBBELL_GLUTE_BRIDGE",
-  "GLUTE_BRIDGE",
-]);
-// P0-A9: ankle loading = squats, lunges and calf raises (the ankle moves under load).
-const ANKLE_LOADED = new Set([
-  ...AXIAL_SQUATS,
-  "GOBLET_SQUAT",
-  "LEG_PRESS_MACHINE",
-  "HACK_SQUAT_MACHINE",
-  "INCLINE_LEG_PRESS",
-  ...LUNGE_PATTERNS,
-  "BODYWEIGHT_SQUAT",
-  "STANDING_CALF_RAISE",
-  "SEATED_CALF_RAISE",
-  "DUMBBELL_CALF_RAISE",
-]);
 // H8: mild-hip regressions. A hip ache of 1-3/10 regresses instead of
 // holding: the load comes off the hip but the slot keeps its pattern — a
 // bodyweight squat for a loaded squat, a bodyweight bridge for a hinge or
@@ -540,6 +485,7 @@ const INJURY_CUES_AR = Object.freeze({
   // H8: a mild hip ache regresses instead of holding — the cue says so.
   HIP_MILD: "ألم خفيف في الحوض (3 من 10 أو أقل): التمارين المحملة على الحوض اتبدلت ببدائل خفيفة بدون وزن (سكوات بوزن الجسم وجسر الجلوت بوزن الجسم)؛ اشتغل في مدى بدون ألم، ولو الألم زاد عن 3 من 10 أو استمر بعد التمرين، وقف وراجع المدرب.",
   ANKLE: "حماية الكاحل: تم حذف التمارين المحملة على الكاحل من الخطة؛ راجع المدرب لاختيار بدائل مناسبة.",
+  ABDOMINAL_WALL: "حماية الجدار البطني (انفصال/فتق): ممنوع حبس النفس والضغط على البطن؛ ازفر أثناء المجهود، ولا رفع أرجل معلق ولا طحن بطن بأحمال، وأوقف التمرين لو ظهر بروز أو ألم في البطن.",
 });
 
 const BEGINNER_MIN_RIR = 2;
@@ -584,7 +530,8 @@ export function evaluateFinalTrainingWeeks(weeks, context = {}) {
 
   const forbiddenByJoint = [
     ["LOWER_BACK", context.hasLowerBackInjury, new Set([...AXIAL_SQUATS, ...LOADED_HINGES, ...STANDING_OVERHEAD_PRESSES, "BARBELL_BENT_OVER_ROW"])],
-    ["KNEE", context.hasKneeInjury, new Set([...AXIAL_SQUATS, "HACK_SQUAT_MACHINE", ...KNEE_DOMINANT_LOADED, ...LUNGE_PATTERNS, "BODYWEIGHT_SQUAT"])],
+    ["KNEE", context.hasKneeInjury, { has: (code) => AXIAL_SQUATS.has(code) || KNEE_DOMINANT_LOADED.has(code) || KNEE_OTHER_FORBIDDEN.has(code) || LUNGE_PATTERNS.has(code) || isKneeRuleForbidden(code, context.kneePain) }],
+    ["ABDOMINAL_WALL", context.hasAbdominalWallInjury, { has: isAbdominalWallForbidden }],
     ["SHOULDER", context.hasShoulderInjury, new Set(["BARBELL_BENCH_PRESS", "BARBELL_FLAT_BENCH_PRESS", ...INCLINE_DECLINE_PRESSES, ...OVERHEAD_PRESSES, ...SHOULDER_UNSAFE_ELBOW_EXTENSION])],
     ["ELBOW", context.hasElbowInjury, new Set([...ELBOW_WRIST_PRESS, ...ELBOW_WRIST_PULL, ...ELBOW_WRIST_ARM])],
     ["WRIST", context.hasWristInjury, new Set([...ELBOW_WRIST_PRESS, ...ELBOW_WRIST_PULL, ...ELBOW_WRIST_ARM])],
@@ -609,6 +556,7 @@ export function evaluateFinalTrainingWeeks(weeks, context = {}) {
           const heldViolationCodeByReason = {
             EQUIPMENT_EXHAUSTED: "EQUIPMENT_SLOT_HELD_FOR_REVIEW",
             SHOULDER_OVERHEAD_ARM_HELD: "SHOULDER_SLOT_HELD_FOR_REVIEW",
+            SHOULDER_PUSH_UP_HELD: "SHOULDER_SLOT_HELD_FOR_REVIEW",
             ELBOW_INJURY_HELD: "JOINT_SLOT_HELD_FOR_REVIEW",
             WRIST_INJURY_HELD: "JOINT_SLOT_HELD_FOR_REVIEW",
             HIP_INJURY_HELD: "JOINT_SLOT_HELD_FOR_REVIEW",
@@ -870,6 +818,8 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
   const hasWristInjury = checkInjury(["WRIST"]);
   const hasHipInjury = checkInjury(["HIP"]);
   const hasAnkleInjury = checkInjury(["ANKLE"]);
+  const hasAbdominalWallInjury =
+    rawInjuriesList.some(isAbdominalWallArea) || constraints.some((c) => isAbdominalWallArea(c.value?.area));
   const hasInjuries =
     hasLowerBackInjury ||
     hasShoulderInjury ||
@@ -892,10 +842,18 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
       if (item && typeof item === "object") {
         const area = String(item.area || item.code || item.location || "").toUpperCase();
         const pain = Number(item.painLevel ?? item.pain_level);
-        if (area && Number.isFinite(pain)) injuryPainByArea.set(area, pain);
+        // Two entries for one area: the worse one decides.
+        if (area && Number.isFinite(pain)) injuryPainByArea.set(area, Math.max(pain, injuryPainByArea.get(area) ?? pain));
       }
     }
   }
+
+  /** The worst known pain for a joint ('ELBOW_WRIST' counts for both); null when unknown. */
+  const painFor = (joint) => {
+    const levels = [...injuryPainByArea].filter(([area]) => area.includes(joint)).map(([, pain]) => pain);
+    return levels.length > 0 ? Math.max(...levels) : null;
+  };
+  const kneePainLevel = painFor("KNEE");
 
   // H8: the equipment pool a regression may draw from. It is the available
   // set — and an undeclared client owns bodyweight only (B17-2 #21 RH-11),
@@ -936,7 +894,16 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     for (const set of sets) for (const code of set) clinicallyExcludedCodes.add(code);
   };
   if (hasLowerBackInjury) excludeClinical(AXIAL_SQUATS, LOADED_HINGES, STANDING_OVERHEAD_PRESSES, new Set(["BARBELL_BENT_OVER_ROW"]));
-  if (hasKneeInjury) excludeClinical(AXIAL_SQUATS, KNEE_DOMINANT_LOADED, LUNGE_PATTERNS, new Set(["HACK_SQUAT_MACHINE", "BODYWEIGHT_SQUAT"]));
+  if (hasKneeInjury) {
+    excludeClinical(AXIAL_SQUATS, KNEE_DOMINANT_LOADED, LUNGE_PATTERNS, KNEE_OTHER_FORBIDDEN);
+    if (isKneeRuleForbidden("LEG_EXTENSION_MACHINE", kneePainLevel)) excludeClinical(["LEG_EXTENSION_MACHINE"]);
+  }
+  if (hasAbdominalWallInjury) {
+    excludeClinical(ABDOMINAL_HEAVY_LIFTS, EXERCISE_CATALOG_V2.exercises
+      .map((e) => e.exercise_code)
+      .filter((code) => ABDOMINAL_FLEXION_PATTERN.test(code) || /PLANK/.test(code)));
+  }
+  if (hasOsteoporosis) excludeClinical(AXIAL_SQUATS, LOADED_HINGES);
   if (hasShoulderInjury) excludeClinical(INCLINE_DECLINE_PRESSES, OVERHEAD_PRESSES, SHOULDER_UNSAFE_ELBOW_EXTENSION, new Set(["BARBELL_BENCH_PRESS", "BARBELL_FLAT_BENCH_PRESS"]));
   if (hasElbowInjury || hasWristInjury) excludeClinical(ELBOW_WRIST_PRESS, ELBOW_WRIST_PULL, ELBOW_WRIST_ARM);
   if (hasHipInjury) excludeClinical(HIP_LOADED);
@@ -1017,6 +984,13 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
       note_ar: INJURY_CUES_AR.ELDERLY_HIGH_BMI,
     }));
   }
+  if (hasAbdominalWallInjury) {
+    guardReviewFlags.push(Object.freeze({
+      type: "ABDOMINAL_WALL",
+      joint: "ABDOMINAL_WALL",
+      note_ar: "العميل عنده مشكلة في الجدار البطني (انفصال عضلي / فتق): اتشالت الأحمال المحورية الثقيلة وثني الجذع المحمّل ورفع الأرجل المعلق، والكور Dead Bug. راجع الخطة وتأكد من موافقة الطبيب قبل الاعتماد.",
+    }));
+  }
   if (unknownAgeOrBmi) {
     guardReviewFlags.push(Object.freeze({
       type: "UNKNOWN_AGE_OR_BMI",
@@ -1048,6 +1022,7 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
   // consumer may invent one (the PDF view renders "—" for a held row).
   const HELD_REASON_NOTES_AR = Object.freeze({
     EQUIPMENT_EXHAUSTED: "الخانة دي ملهاش تمرين مناسب بمعدات العميل المعلنة — لازم المدرب يختار بديل قبل التسليم.",
+    SHOULDER_PUSH_UP_HELD: "تمرين الضغط بوزن الجسم ممنوع على إصابة الكتف ومفيش بديل آمن بأدوات العميل — لازم المدرب يختار بديل قبل التسليم.",
     SHOULDER_OVERHEAD_ARM_HELD: "تمارين الذراع فوق الرأس ممنوعة على إصابة الكتف ومفيش بديل آمن بدون كيبل — لازم المدرب يختار بديل قبل التسليم.",
     DEDUP_EXHAUSTED: "الخانة دي اتكرر تمرينها في نفس الجلسة وملهاش بديل متاح — لازم المدرب يختار بديل قبل التسليم.",
     ELBOW_INJURY_HELD: "تمارين الذراع دي ممنوعة على إصابة الكوع ومفيش بديل آمن — لازم المدرب يختار بديل قبل التسليم.",
@@ -1130,7 +1105,16 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     );
     const periodizedSessions = basePlan.sessions.map((baseSession, sessionIdx) => {
       // Create session-specific exercise layout to prevent repetitive duplicates
-      let sessionExerciseTemplates = [...(baseSession.exercises || [])];
+      const sessionCodes = new Set((baseSession.exercises || []).map((e) => e.exercise_code));
+      let sessionExerciseTemplates = (baseSession.exercises || []).map((e) => {
+        const code = unifiedCodeFor(e.exercise_code, {
+          available: availableEquipment,
+          isHome,
+          isBeginner: !isAdvanced && !isIntermediate,
+          sessionCodes,
+        });
+        return code === e.exercise_code ? e : { ...e, exercise_code: code, name_en: undefined, name_ar: undefined };
+      });
 
       // 3-Day Undulating Full Body Architecture (A / B / C)
       if (basePlan.split_code === "FULL_BODY") {
@@ -1188,6 +1172,17 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
         }
       }
 
+      // Two full-body days never reach Full Body C, which holds the only vertical press and core
+      // slot: share them across the two days.
+      if (basePlan.split_code === "FULL_BODY" && basePlan.sessions.length === 2) {
+        if (sessionIdx === 0) {
+          sessionExerciseTemplates.splice(3, 0, { slot_code: "VERTICAL_PUSH", exercise_code: isHome ? "STANDING_DUMBBELL_SHOULDER_PRESS" : "BARBELL_OVERHEAD_PRESS", custom_rest: 120, target_min: 6, target_max: 8, base_rir: 2 });
+        } else if (sessionIdx === 1) {
+          sessionExerciseTemplates.push({ slot_code: "CORE_STABILITY", exercise_code: "DEAD_BUG", custom_rest: 60, target_min: 12, target_max: 15, base_rir: 1 });
+        }
+      }
+
+      const templateCodes = new Set(sessionExerciseTemplates.map((e) => e.exercise_code));
       const usedSessionCodes = new Set();
       // B4: placeholder codes are unique inside a session (HELD_SLOT_<SLOT>,
       // _2 on a repeat of the same slot) so the coach editor — which keys rows
@@ -1299,6 +1294,20 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
           }
           if (finalCode !== codeBeforeClinicalGuards) injuryCues.push(INJURY_CUES_AR.LOWER_BACK);
         }
+        if (hasAbdominalWallInjury) {
+          if (ex.slot_code === "CORE_STABILITY" || ex.slot_code === "CORE_FLEXION_ROTATION" || ABDOMINAL_FLEXION_PATTERN.test(finalCode)) {
+            finalCode = "DEAD_BUG";
+          } else if (AXIAL_SQUATS.has(finalCode) || /LEG_PRESS|HACK_SQUAT/.test(finalCode)) {
+            finalCode = "GOBLET_SQUAT";
+          } else if (LOADED_HINGES.has(finalCode)) {
+            finalCode = isHome ? "GLUTE_BRIDGE" : "BARBELL_HIP_THRUST";
+          } else if (finalCode === "BARBELL_BENT_OVER_ROW") {
+            finalCode = isHome ? "ONE_ARM_DUMBBELL_ROW" : "CHEST_SUPPORTED_ROW";
+          } else if (STANDING_OVERHEAD_PRESSES.has(finalCode)) {
+            finalCode = "SEATED_DUMBBELL_SHOULDER_PRESS";
+          }
+          injuryCues.push(INJURY_CUES_AR.ABDOMINAL_WALL);
+        }
         if (hasKneeInjury) {
           const beforeKnee = finalCode;
           // A knee-loaded substitute is not a safe substitute: axial squats, hack squats and
@@ -1309,10 +1318,10 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
           // loaded pair, so it is listed explicitly rather than renamed into that set.
           if (
             AXIAL_SQUATS.has(finalCode) ||
-            finalCode === "HACK_SQUAT_MACHINE" ||
+            KNEE_OTHER_FORBIDDEN.has(finalCode) ||
             KNEE_DOMINANT_LOADED.has(finalCode) ||
             LUNGE_PATTERNS.has(finalCode) ||
-            finalCode === "BODYWEIGHT_SQUAT"
+            isKneeRuleForbidden(finalCode, kneePainLevel)
           ) {
             // S1: a mild-to-moderate knee (pain 6 or less, known) regresses the
             // KNEE_DOMINANT slot to the leg extension machine instead of losing
@@ -1325,11 +1334,9 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
             // slot. Severe pain (7+) or unknown pain keeps the fail-closed
             // hip-extension conversion, and a client without a machine keeps
             // it too.
-            const kneePain = injuryPainByArea.get("KNEE");
             if (
               ex.slot_code === "KNEE_DOMINANT" &&
-              Number.isFinite(kneePain) &&
-              kneePain <= 6 &&
+              !isKneeRuleForbidden("LEG_EXTENSION_MACHINE", kneePainLevel) &&
               exerciseFitsEquipment("LEG_EXTENSION_MACHINE", regressionEquipment)
             ) {
               finalCode = "LEG_EXTENSION_MACHINE";
@@ -1344,7 +1351,7 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
           if (finalCode === "BARBELL_BENCH_PRESS" || finalCode === "BARBELL_FLAT_BENCH_PRESS") {
             finalCode = isHome ? "DUMBBELL_FLOOR_PRESS" : "MACHINE_CHEST_PRESS";
           } else if (
-            (finalCode === "PUSH_UP" || finalCode === "INCLINE_PUSH_UP") &&
+            (finalCode === "PUSH_UP" || finalCode === "INCLINE_PUSH_UP" || finalCode === "PUSH_UPS_STANDARD") &&
             ex.slot_code === "HORIZONTAL_PUSH"
           ) {
             // S1: a push-up in the horizontal-push slot loads the front of the
@@ -1435,16 +1442,17 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
         // `.filter(Boolean)`) deleted the row from the served session — the
         // plan flag recorded the gap but the session lost it. Record the
         // reason and let the fit-check below serve the placeholder.
+        const heldJoints = [];
         let jointHeldReason = null;
         let jointHeldCodeBefore = null;
         if (hasElbowInjury && (ELBOW_WRIST_PRESS.has(finalCode) || ELBOW_WRIST_PULL.has(finalCode) || ELBOW_WRIST_ARM.has(finalCode))) {
-          flagHeldSlot("ELBOW", ex.slot_code, finalCode);
+          heldJoints.push("ELBOW");
           jointHeldReason = "ELBOW_INJURY_HELD";
           jointHeldCodeBefore = finalCode;
           finalCode = null;
         }
         if (hasWristInjury && (ELBOW_WRIST_PRESS.has(finalCode) || ELBOW_WRIST_PULL.has(finalCode) || ELBOW_WRIST_ARM.has(finalCode))) {
-          flagHeldSlot("WRIST", ex.slot_code, finalCode);
+          heldJoints.push("WRIST");
           jointHeldReason = "WRIST_INJURY_HELD";
           jointHeldCodeBefore = finalCode;
           finalCode = null;
@@ -1462,17 +1470,58 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
             finalCode = regressed;
             injuryCues.push(INJURY_CUES_AR.HIP_MILD);
           } else {
-            flagHeldSlot("HIP", ex.slot_code, finalCode);
+            heldJoints.push("HIP");
             jointHeldReason = "HIP_INJURY_HELD";
             jointHeldCodeBefore = finalCode;
             finalCode = null;
           }
         }
         if (hasAnkleInjury && ANKLE_LOADED.has(finalCode)) {
-          flagHeldSlot("ANKLE", ex.slot_code, finalCode);
+          heldJoints.push("ANKLE");
           jointHeldReason = "ANKLE_INJURY_HELD";
           jointHeldCodeBefore = finalCode;
           finalCode = null;
+        }
+
+        // Before holding the slot for an elbow / wrist / ankle, try a substitute that does not load
+        // the joint. Only for a known pain of 6 or less: severe or unknown pain keeps the hold.
+        if (jointHeldReason) {
+          let substitute = null;
+          const eligible = !heldJoints.includes("HIP") && heldJoints.every((joint) => {
+            const pain = painFor(joint);
+            return pain !== null && pain <= 6;
+          });
+          if (eligible) {
+            const table = heldJoints.includes("ANKLE") ? ANKLE_SUBSTITUTES : ARM_JOINT_SUBSTITUTES;
+            substitute = (table[ex.slot_code] || []).find((code) =>
+              !usedSessionCodes.has(code) &&
+              !templateCodes.has(code) &&
+              !homeSafeExcludedCodes.has(code) &&
+              !(hasElbowInjury || hasWristInjury ? ELBOW_WRIST_PRESS.has(code) || ELBOW_WRIST_PULL.has(code) || ELBOW_WRIST_ARM.has(code) : false) &&
+              !(hasAnkleInjury && ANKLE_LOADED.has(code)) &&
+              !(hasHipInjury && /BRIDGE|HIP_|LEG_CURL/.test(code)) &&
+              !(hasShoulderInjury && /PEC_DECK|STRAIGHT_ARM/.test(code)) &&
+              exerciseFitsEquipment(code, availableEquipment));
+          }
+          if (substitute) {
+            const substituteName = getExerciseV2ByCode(substitute)?.name_ar || substitute;
+            const jointNames = heldJoints.map((joint) => ({ ELBOW: "الكوع", WRIST: "الرسغ", ANKLE: "الكاحل" })[joint]).join(" و");
+            const note = `إصابة ${jointNames}: تمرين خانة ${ex.slot_code} بيحمّل المفصل المصاب، فاتحط مكانه تلقائياً ${substituteName} (${substitute}) — راجع البديل قبل الاعتماد.`;
+            flagReviewSlot({
+              type: "JOINT_SUBSTITUTION",
+              joint: heldJoints[0],
+              slot_code: ex.slot_code,
+              excluded_exercise: jointHeldCodeBefore,
+              substituted_exercise: substitute,
+              note_ar: note,
+            });
+            injuryCues.push(note);
+            finalCode = substitute;
+            finalNameEn = getExerciseV2ByCode(substitute)?.name_en;
+            jointHeldReason = null;
+          } else {
+            for (const joint of heldJoints) flagHeldSlot(joint, ex.slot_code, jointHeldCodeBefore);
+          }
         }
 
         // Hypertension & Cardiovascular Guard: Exclude inverted postures & excessive Valsalva compressive exercises
@@ -1498,7 +1547,8 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
         if (hasOsteoporosis) {
           const beforeOsteoporosis = finalCode;
           if (AXIAL_SQUATS.has(finalCode)) {
-            finalCode = isHome ? "GOBLET_SQUAT" : "LEG_PRESS_MACHINE";
+            // The leg press is off the table for blood pressure, heart and abdominal wall clients.
+            finalCode = isHome || hasHypertensionOrHeart || hasAbdominalWallInjury ? "GOBLET_SQUAT" : "LEG_PRESS_MACHINE";
           } else if (LOADED_HINGES.has(finalCode)) {
             finalCode = isHome ? "GLUTE_BRIDGE" : "BARBELL_HIP_THRUST";
           }
@@ -1843,6 +1893,8 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
     hasLowerBackInjury,
     hasShoulderInjury,
     hasKneeInjury,
+    kneePain: kneePainLevel,
+    hasAbdominalWallInjury,
     hasElbowInjury,
     hasWristInjury,
     hasHipInjury,

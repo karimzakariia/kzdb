@@ -327,6 +327,7 @@ export default function CoachEditor() {
           setSwapExSearch={setSwapExSearch}
           allExercisesList={allExercisesList}
           handleExecuteExerciseSwap={handleExecuteExerciseSwap}
+          clientInjuries={program?.client_profile?.injuries || []}
           clientTrainingEnvironment={program?.client_profile?.training_environment || 'commercial_gym'}
         />
 
