@@ -9,8 +9,12 @@ import { recordAuthFailedAttempt, resetAuthAttempts } from "../middlewares/rateL
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { generateCsrfToken } from "../middlewares/csrfProtection.js";
 import { serializeUserUnitPreferences, parseUserUnitPreferences } from "../../../frontend/src/utils/unitConverter.js";
-import { restoreClientAccountService } from "../services/deletionLifecycle.service.js";
+import { restoreClientAccountService, isPurged } from "../services/deletionLifecycle.service.js";
 import { isCoachEntryAllowed, COACH_ENTRY_COOKIE, coachEntryCookieOptions } from "../utils/coachEntry.js";
+
+// Compared when there is no hash to check, so every refused email login does
+// the same work. Same cost (10) as the stored password hashes.
+const DUMMY_PASSWORD_HASH = "$2b$10$uBsxktoPSZNQpVXeHuOfveTp0XVSl4zhOdDUGu.b0Vzm5UyJAEVZ.";
 
 const generateToken = (userOrId, tokenVersion = 1) => {
   const secret = process.env.JWT_SECRET;
@@ -219,6 +223,10 @@ export const resetClientPassword = async (req, res) => {
       : await User.findOne({ where: { client_code: String(client_code).trim() } });
     if (!user) {
       return res.status(404).json({ error: "المستخدم غير موجود" });
+    }
+
+    if (isPurged(user)) {
+      return res.status(410).json({ error: "تم مسح هذا الحساب نهائياً ولا يمكن تعديله." });
     }
 
     if (user.role !== "CLIENT") {
@@ -504,28 +512,24 @@ export const loginEmail = async (req, res) => {
     }
 
     const user = await User.findOne({ where: { email } });
-    if (!user || !user.password) {
-      // P1-B12: email-flow failures now count and audit like the fast flow.
-      // (Previously they reached neither the limiter store nor the log.)
-      await recordAuthFailedAttempt(ip, email);
-      recordAuditEvent({
-        event: 'LOGIN_FAILED',
-        req,
-        status: 'FAILED',
-        details: { flow: 'login-email', reason: 'unknown_user' }
-      });
-      return res.status(401).json({ error: "Invalid email or password" });
-    }
 
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
+    // Coach entry: staff email login also requires the /zc entry cookie,
+    // decided before the password is looked at. Client login is unaffected.
+    const gateBlocked = Boolean(user) && (user.role === 'ADMIN' || user.role === 'COACH') && !isCoachEntryAllowed(req);
+    const hasUsableHash = Boolean(user?.password) && !gateBlocked;
+
+    // Every refusal does one bcrypt comparison, counts against the limiter
+    // and answers the same 401; only the audit reason differs.
+    const isMatch = await bcrypt.compare(String(password), hasUsableHash ? user.password : DUMMY_PASSWORD_HASH);
+    if (!hasUsableHash || !isMatch) {
       await recordAuthFailedAttempt(ip, email);
+      const known = Boolean(user?.password);
       recordAuditEvent({
         event: 'LOGIN_FAILED',
         req,
         status: 'FAILED',
-        details: { flow: 'login-email', reason: 'wrong_password' },
-        userId: user.id
+        details: { flow: 'login-email', reason: !known ? 'unknown_user' : gateBlocked ? 'coach_entry_gate' : 'wrong_password' },
+        ...(known ? { userId: user.id } : {})
       });
       return res.status(401).json({ error: "Invalid email or password" });
     }
@@ -550,20 +554,6 @@ export const loginEmail = async (req, res) => {
         code: "MUST_CHANGE_PASSWORD",
         error: "كلمة المرور مؤقتة. اختر كلمة مرور جديدة أولاً، وبعدها تُفتح جلستك."
       });
-    }
-
-    // Coach entry: staff email login also requires the /zc entry
-    // cookie, so the coach password alone cannot be used from the
-    // public login page. Client email login is unaffected.
-    if ((user.role === 'ADMIN' || user.role === 'COACH') && !isCoachEntryAllowed(req)) {
-      recordAuditEvent({
-        event: 'LOGIN_FAILED',
-        req,
-        status: 'FAILED',
-        details: { flow: 'login-email', reason: 'coach_entry_gate' },
-        userId: user.id
-      });
-      return res.status(403).json({ error: "Invalid email or password" });
     }
 
     resetAuthAttempts(ip);

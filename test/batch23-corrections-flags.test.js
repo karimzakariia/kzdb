@@ -154,6 +154,9 @@ async function releaseSharedUserLock() {
 }
 
 let user;
+// generate-and-save targets CLIENT accounts only and is run by staff.
+let coach;
+const COACH_CODE = "TEST_B23_13_COACH";
 
 test.before(async () => {
   await acquireSharedUserLock();
@@ -163,12 +166,16 @@ test.before(async () => {
       client_code: CODE,
       phone_number: PHONE,
       full_name: "B23-13 wave-4 merged",
-      role: "COACH",
+      role: "CLIENT",
     });
   }
+  if (user.role !== "CLIENT") await user.update({ role: "CLIENT" });
+  await User.destroy({ where: { client_code: COACH_CODE } });
+  coach = await User.create({ client_code: COACH_CODE, phone_number: "01098000013", full_name: "B23-13 coach", role: "COACH" });
 });
 
 test.after(async () => {
+  await coach?.destroy().catch(() => {});
   await Program.destroy({ where: { user_id: user.id } }).catch(() => {});
   await IntakeSubmission.destroy({ where: { user_id: user.id } }).catch(() => {});
   await releaseSharedUserLock();
@@ -198,7 +205,7 @@ function flatPayload(weightKg) {
   };
 }
 
-async function generateSave(weightKg, requesterId = user.id) {
+async function generateSave(weightKg, requesterId = coach.id) {
   const { res, out } = mockRes();
   await generateAndSaveProgram(
     {
@@ -296,6 +303,7 @@ test("B23-13: identical regeneration over ACTIVE proceeds as today — no flag, 
 
 test("B23-13: generateProgram correction over ACTIVE makes a new DRAFT with the flag; a non-coach regeneration is refused", async () => {
   await clearPrograms();
+  await user.update({ role: "COACH" }); // /generate regenerates for the caller's own account
   const { res, out } = mockRes();
   await generateProgram(
     { body: { ...flatPayload(80), personal: { firstName: "Wave", lastName: "Four" } }, user: { id: user.id } },
@@ -321,6 +329,8 @@ test("B23-13: generateProgram correction over ACTIVE makes a new DRAFT with the 
   const draft = rowsAfter.find((r) => r.id !== activeBefore.id);
   assert.equal(draft.status, "DRAFT");
   assert.equal(draft.program_data.correction_flags?.changes?.[0]?.field, "body.weightKg");
+
+  await user.update({ role: "CLIENT" });
 
   // Regeneration over an existing program is COACH/ADMIN only. The
   // requester here does not exist in the DB, so the role re-read finds

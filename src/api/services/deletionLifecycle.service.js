@@ -50,6 +50,14 @@ export function getDeletionRequestDate(user) {
 }
 
 /**
+ * Whether the account was permanently purged. The notes marker is the durable
+ * proof of purge; it wins over the status.
+ */
+export function isPurged(user) {
+  return user?.subscription_status === "PERMANENTLY_PURGED" || String(user?.notes || "").includes("[PERMANENTLY_PURGED:");
+}
+
+/**
  * Restores a deactivated client account within the 90-day grace period
  * @param {object} params
  * @returns {Promise<object>}
@@ -67,9 +75,8 @@ export async function restoreClientAccountService({ user_id, client_code, coach_
   }
 
   // P0-A5: a permanently purged account must never come back, even if some
-  // other path flipped its status back to DEACTIVATED after the purge. The
-  // notes marker is the durable proof of purge; it wins over the status.
-  if (user.subscription_status === "PERMANENTLY_PURGED" || String(user.notes || "").includes("[PERMANENTLY_PURGED:")) {
+  // other path flipped its status back to DEACTIVATED after the purge.
+  if (isPurged(user)) {
     return {
       success: false,
       statusCode: 410,

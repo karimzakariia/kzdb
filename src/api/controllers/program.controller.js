@@ -9,7 +9,7 @@ import { buildAdaptedPlan } from "../../../src/adaptation-engine/index.js";
 import { readAdaptationState, validateStepTarget } from "../../../src/adaptation-engine/diet-break-state.js";
 import { User, Program, IntakeSubmission, CheckinSubmission, ProgressPhoto } from "../models/index.js";
 import { Op } from "sequelize";
-import { decryptMedicalData } from "../../utils/crypto.js";
+import { encryptMedicalData, decryptMedicalData } from "../../utils/crypto.js";
 import { MASTER_EXERCISE_DICTIONARY } from "../../../src/exercise-catalog-v2/index.js";
 import { calculateSmartSwap } from "../../../src/nutrition-swap-engine-v2/calculate-smart-swap.js";
 import { listSmartSwapCandidates, getSmartFoodRegistryItem, SMART_SWAP_REGISTRY } from "../../../src/nutrition-swap-engine-v2/swap-pool-registry.js";
@@ -729,8 +729,8 @@ export const generateAndSaveProgram = async (req, res) => {
     let intensityClearanceForRegen = null;
     try {
       const existingUserForRegen = phone_number && phone_number !== "01000000000"
-        ? await User.findOne({ where: { phone_number } })
-        : (client_code ? await User.findOne({ where: { client_code } }) : null);
+        ? await User.findOne({ where: { phone_number, role: "CLIENT" } })
+        : (client_code ? await User.findOne({ where: { client_code, role: "CLIENT" } }) : null);
       if (existingUserForRegen) {
         const existingProgramForRegen = await Program.findOne({
           where: { user_id: existingUserForRegen.id },
@@ -768,10 +768,10 @@ export const generateAndSaveProgram = async (req, res) => {
 
     let user = null;
     if (phone_number && phone_number !== "01000000000") {
-      user = await User.findOne({ where: { phone_number } });
+      user = await User.findOne({ where: { phone_number, role: "CLIENT" } });
     }
     if (!user && client_code) {
-      user = await User.findOne({ where: { client_code } });
+      user = await User.findOne({ where: { client_code, role: "CLIENT" } });
     }
 
     if (!user) {
@@ -811,7 +811,7 @@ export const generateAndSaveProgram = async (req, res) => {
     // 4. Save Intake Submission
     const submission = await IntakeSubmission.create({
       user_id: user.id,
-      answers: intakePayload,
+      answers: { _isEncrypted: true, data: encryptMedicalData(intakePayload) },
       status: "PROCESSED"
     });
 

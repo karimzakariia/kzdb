@@ -17,6 +17,7 @@ import { assessServiceScope, outsideScopeResponse } from "../services/serviceSco
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { notifyProgramPublished } from "../services/notification.service.js";
 import { evaluateResourceOwnership } from "../../execution-engines/staff-role-governance-engine.js";
+import { requireAuth } from "../middlewares/auth.middleware.js";
 
 const HEALTH_DATA_CONSENT_REQUIRED = Object.freeze({
   error: "يجب الموافقة على معالجة البيانات الصحية قبل حفظ أو إرسال الاستمارة",
@@ -254,6 +255,29 @@ function mayWriteIntake(user, rawPhone) {
     || (onFile.length >= 8 && given.endsWith(onFile.slice(-8)));
 }
 
+const INTAKE_LINK_REQUIRED = Object.freeze({
+  code: "INTAKE_LINK_REQUIRED",
+  error: "تعذر إكمال الطلب بهذه البيانات. من فضلك افتح الاستمارة من الرابط الذي أرسله لك الكوتش.",
+});
+
+/**
+ * The session on a public route, if there is a valid one. Runs requireAuth itself (same token
+ * sources, revocation and account-status checks); anything it refuses counts as anonymous.
+ */
+async function readOptionalSession(req) {
+  let session = null;
+  const probe = { headers: req.headers || {} };
+  const sink = { status() { return sink; }, json() { return sink; } };
+  await requireAuth(probe, sink, () => { session = probe.dbUser || null; });
+  return session;
+}
+
+/** A phone alone never attaches to an existing client: only that account's own session, or staff. */
+async function mayAttachByPhone(req, user) {
+  const session = await readOptionalSession(req);
+  return Boolean(session && (session.id === user.id || session.role === "ADMIN" || session.role === "COACH"));
+}
+
 // 0. Fetch existing intake draft or submitted status for client
 export const getClientIntakeDraft = async (req, res) => {
   try {
@@ -347,6 +371,10 @@ export const saveDraftIntake = async (req, res) => {
     }
     if (!user && cleanPhone) {
       user = await User.findOne({ where: { phone_number: cleanPhone, role: 'CLIENT' } });
+      if (user && !(await mayAttachByPhone(req, user))) {
+        await recordFailedAttempt(requestIp(req), cleanClientCode);
+        return res.status(403).json(INTAKE_LINK_REQUIRED);
+      }
     }
 
     if (!user) {
@@ -460,6 +488,10 @@ export const submitPublicIntake = async (req, res) => {
     }
     if (!user && cleanPhone) {
       user = await User.findOne({ where: { phone_number: cleanPhone, role: 'CLIENT' } });
+      // Already counted once at submit entry (recordIntakeSubmit above).
+      if (user && !(await mayAttachByPhone(req, user))) {
+        return res.status(403).json(INTAKE_LINK_REQUIRED);
+      }
     }
 
     if (!user) {

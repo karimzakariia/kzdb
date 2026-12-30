@@ -3,6 +3,7 @@ import { computeRenewalDates, resolveTraineeOverallState } from "../../execution
 import { computeMultiCurrencyFinancialLedger } from "../../execution-engines/financial-ledger-engine.js";
 import { parseFreezeHistory, getFreezeAllowanceForPackage } from "../../execution-engines/subscription-freeze-engine.js";
 import { normalizePaymentChannel } from "../utils/paymentChannels.js";
+import { isPurged } from "../services/deletionLifecycle.service.js";
 
 export const PACKAGE_CONFIG = {
   "MAX_3_PLUS_1": {
@@ -201,6 +202,9 @@ export const renewSubscription = async (req, res) => {
       user = await User.findOne({ where: { phone_number: cleanId } });
     }
     if (!user) return res.status(404).json({ error: "Client not found" });
+    if (isPurged(user)) {
+      return res.status(410).json({ error: "تم مسح هذا الحساب نهائياً ولا يمكن تعديله." });
+    }
 
     // Determine target package tier
     const rawTier = String(package_code || user.package_tier || user.subscription_package || 'ELITE').toUpperCase();
