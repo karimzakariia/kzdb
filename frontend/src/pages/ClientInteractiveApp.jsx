@@ -16,6 +16,9 @@ import {
   ClientBottomNav
 } from './ClientInteractiveApp/components';
 import { useClientInteractiveData } from './ClientInteractiveApp/hooks/useClientInteractiveData';
+import { SubscriptionBanner, SubscriptionLockScreen } from './ClientInteractiveApp/components/SubscriptionNotices';
+import { useCatalogExercise } from './ClientInteractiveApp/hooks/useCatalogExercise';
+import { latestApprovedWeight } from './ClientInteractiveApp/utils/latestWeight';
 import { buildIntakeFormPath } from '../utils/clientLinks';
 function PendingPlanNotice({ badge, badgeBg, badgeColor, title, desc, onNavigate }) {
   return (
@@ -52,6 +55,7 @@ export default function ClientInteractiveApp() {
   const [pdfModalOpen, setPdfModalOpen] = useState(false);
   const [exerciseSwapTarget, setExerciseSwapTarget] = useState(null);
   const [activeVideoExercise, setActiveVideoExercise] = useState(null);
+  const videoExercise = useCatalogExercise(activeVideoExercise);
 
   // Consolidated Client & Program Interactive Data
   const {
@@ -97,7 +101,7 @@ export default function ClientInteractiveApp() {
     updateLogDraft,
     repeatLastLog,
     submitSessionLog,
-    clinicalLockout, checkins
+    clinicalLockout, checkins, subscription, isLocked
   } = useClientInteractiveData();
 
   // P0-A4: a locked client sees only the lockout screen — no tabs, no
@@ -121,6 +125,9 @@ export default function ClientInteractiveApp() {
       </div>
     );
   }
+
+  // An expired or frozen subscription replaces the whole app.
+  if (isLocked) return <SubscriptionLockScreen subscription={subscription} />;
 
   return (
     <div className="min-h-screen bg-slate-100 flex justify-center font-sans" dir="rtl" style={{ fontFamily: "'Segoe UI', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Tahoma', sans-serif", width: '100%', overflowX: 'hidden' }}>
@@ -149,6 +156,8 @@ export default function ClientInteractiveApp() {
           isSyncing={isSyncing}
           handleTriggerSync={handleTriggerSync} onOpenProfile={() => handleSwitchTab('plan')}
         />
+
+        <SubscriptionBanner subscription={subscription} />
 
         {/* P2-C7: the client's own inbox. Renders only when a real client code
             is known — never with a fallback code. */}
@@ -252,10 +261,10 @@ export default function ClientInteractiveApp() {
           {activeTab === 'plan' && (
             (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
               <PlanProfileTab
-                clientData={clientData} program={clientProgram}
+                clientData={clientData} program={clientProgram} subscription={subscription}
                 setPdfModalOpen={setPdfModalOpen}
                 dailyStepsTarget={clientStepsTarget ?? cardioPrescription?.daily_steps_target ?? null}
-                weightKg={clientProgram?.client?.weight_kg ?? null}
+                weightKg={latestApprovedWeight(checkins) ?? clientProgram?.client?.weight_kg ?? null}
                 waistCm={clientProgram?.client?.waist_cm ?? clientProgram?.client_profile?.waist_cm ?? null}
                 checkins={checkins}
               />
@@ -316,7 +325,7 @@ export default function ClientInteractiveApp() {
         {/* SMART EXERCISE SWAP MODAL (FOR BUSY GYM MACHINES) */}
         <ExerciseSwapModal
           exerciseSwapTarget={exerciseSwapTarget}
-          clientInjuries={clientData?.injuries || clientData?.training?.injuries || clientData?.medical?.conditions || []}
+          clientInjuries={clientData?.clinicalProfile?.injuries}
           onClose={() => setExerciseSwapTarget(null)}
           setWorkoutSession={setWorkoutSession}
         />
@@ -324,7 +333,7 @@ export default function ClientInteractiveApp() {
         {/* Exercise Video Modal for Client Workout */}
         {activeVideoExercise && (
           <ExerciseVideoModal
-            exercise={activeVideoExercise}
+            exercise={videoExercise}
             onClose={() => setActiveVideoExercise(null)}
           />
         )}

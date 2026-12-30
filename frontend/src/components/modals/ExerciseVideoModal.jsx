@@ -39,6 +39,12 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
   if (!exercise) return null;
 
   const embedUrl = getYouTubeEmbedUrl(exercise);
+  // Catalog rows use name_ar/name_en, the client's plan uses nameAr/nameEn.
+  const nameEn = exercise.name_en || exercise.nameEn || '';
+  const nameAr = exercise.name_ar || exercise.nameAr || '';
+  const title = nameAr || nameEn || exercise.name || 'تمرين';
+  const muscle = exercise.muscle_ar || exercise.muscle_group || exercise.target_muscle || exercise.muscle || '';
+  const equipment = exercise.equipment_ar || exercise.equipment || '';
 
   return (
     <div 
@@ -92,10 +98,10 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, color: '#0F172A' }}>
-                {exercise.name_ar || exercise.name_en}
+                {title}
               </h3>
               <div style={{ fontSize: '11px', color: '#64748B', marginTop: '1px', direction: 'ltr', textAlign: 'right' }}>
-                {exercise.name_en}
+                {nameEn !== title ? nameEn : ''}
               </div>
             </div>
           </div>
@@ -128,7 +134,7 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
           {embedUrl ? (
             <iframe
               src={embedUrl}
-              title={exercise.name_ar || exercise.name_en}
+              title={title}
               style={{
                 position: 'absolute',
                 top: 0,
@@ -162,12 +168,16 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ background: '#F1F5F9', border: '1px solid #CBD5E1', color: '#0F172A', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px', fontSize: '10.5px' }}>
-              عضلة: {exercise.muscle_group || 'عام'}
-            </span>
-            <span style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#475569', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px', fontSize: '10.5px' }}>
-              أداة: {exercise.equipment || 'عام'}
-            </span>
+            {muscle && (
+              <span style={{ background: '#F1F5F9', border: '1px solid #CBD5E1', color: '#0F172A', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px', fontSize: '10.5px' }}>
+                عضلة: {muscle}
+              </span>
+            )}
+            {equipment && (
+              <span style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', color: '#475569', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px', fontSize: '10.5px' }}>
+                أداة: {equipment}
+              </span>
+            )}
             <span style={{ color: '#94A3B8' }}>اضغط ESC للإغلاق</span>
           </div>
 

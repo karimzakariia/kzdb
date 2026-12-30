@@ -92,6 +92,38 @@ export function SliderNumberInput({ value, min, max, step = 1, unit = '', onComm
   );
 }
 
+const formatCairo = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+};
+
+/** When the check-in window opens and closes, shown before the client fills the form. */
+function CheckinScheduleNotice({ clientCode }) {
+  const [schedule, setSchedule] = useState(null);
+  useEffect(() => {
+    const token = localStorage.getItem('kz_client_token') || localStorage.getItem('token') || localStorage.getItem('z_auth_token');
+    if (!token) return undefined;
+    let cancelled = false;
+    const query = clientCode ? `?client_id=${encodeURIComponent(String(clientCode).replace(/^#+/, ''))}` : '';
+    Promise.resolve(fetch(`${API_BASE}/api/v1/checkin/schedule${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }))
+      .then((res) => (res?.ok ? res.json() : null))
+      .then((data) => { if (!cancelled && data?.schedule) setSchedule(data.schedule); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [clientCode]);
+
+  if (!schedule?.message_ar) return null;
+  const opens = formatCairo(schedule.window_opens_at);
+  const closes = formatCairo(schedule.window_closes_at);
+  return (
+    <div data-testid="checkin-schedule" style={{ background: schedule.allowed ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${schedule.allowed ? '#BBF7D0' : '#FDE68A'}`, borderRadius: '8px', padding: '12px 16px', fontSize: '12.5px', color: '#0F172A', lineHeight: 1.7 }}>
+      <strong style={{ display: 'block' }}>{schedule.message_ar}</strong>
+      {opens && closes ? <span style={{ color: '#475569' }}>تفتح: {opens} — تغلق: {closes} (بتوقيت القاهرة)</span> : null}
+    </div>
+  );
+}
+
 export default function WeeklyCheckinForm() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -541,6 +573,8 @@ export default function WeeklyCheckinForm() {
         {/* Main Checkin Form */}
         {step !== 4 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+
+            <CheckinScheduleNotice clientCode={initialClientCode} />
             
             {/* Client Identification Card */}
             <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)' }}>
@@ -1609,7 +1643,7 @@ export default function WeeklyCheckinForm() {
               <strong style={{ color: '#92400E' }}>ما تم رصده من إجاباتك:</strong>
               {formData.has_joint_pain && formData.pain_area ? (
                 <div style={{ color: Number(formData.pain_level) >= 8 ? '#B91C1C' : '#0F172A', fontWeight: Number(formData.pain_level) >= 8 ? 800 : 400 }}>
-                  ألم مفصلي: {formData.pain_area}{formData.pain_level != null ? ` — شدة ${formData.pain_level}/10` : ' — الشدة غير محددة'}
+                  ألم مفصلي: {PAIN_AREAS.find((a) => a.id === formData.pain_area)?.label || formData.pain_area}{formData.pain_level != null ? ` — شدة ${formData.pain_level}/10` : ' — الشدة غير محددة'}
                   {Number(formData.pain_level) >= 8 ? ' (شدة مرتفعة — سيُراجعها الكوتش أولاً قبل أي تمرين)' : ''}
                 </div>
               ) : formData.has_joint_pain === false ? (

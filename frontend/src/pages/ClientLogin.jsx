@@ -5,6 +5,7 @@ import { API_BASE } from '../config/api';
 import { csrfHeaders } from '../utils/csrfToken.js';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 import { resolveIntakeIdentity } from '../utils/intakeIdentity.js';
+import { clearApiCache } from './ClientInteractiveApp/utils/clientSession.js';
 
 export default function ClientLogin({ onLoginSuccess }) {
   const navigate = useNavigate();
@@ -103,6 +104,7 @@ export default function ClientLogin({ onLoginSuccess }) {
     localStorage.setItem('kz_client_code', cleanCode);
     localStorage.setItem('kz_client_phone', normalizedPhone);
     localStorage.setItem('kz_client_token', data.token);
+    clearApiCache();
     localStorage.setItem('token', data.token);
     if (data.user) {
       localStorage.setItem('user', JSON.stringify(data.user));
@@ -184,64 +186,24 @@ export default function ClientLogin({ onLoginSuccess }) {
     }
   };
 
-  // Step 1: phone + code only. The server is the only one that knows whether
-  // the account has a password: login-fast with an empty password answers
-  // PASSWORD_NOT_SET for a new account (step 2 becomes create-password) and
-  // 401 for an existing one (step 2 becomes enter-password). The probe costs
-  // one counted failed attempt for an existing account under the shared
-  // 5-in-15-minutes login limit, reset by a successful step-2 login — no
-  // new endpoint, no server change.
-  const handlePhoneCodeSubmit = async (e) => {
+  // Step 1: phone + code only. Nothing is sent: an empty-password probe used to
+  // cost every existing client one attempt of the 5-in-15-minutes login limit.
+  // Step 2 asks for the password; an account without one is told so by the
+  // server on that submit (PASSWORD_NOT_SET) or opened with the "first time" link.
+  // Someone coming from the intake invite is new: they start at create-password
+  // (the server answers PASSWORD_ALREADY_SET for an existing account).
+  const handlePhoneCodeSubmit = (e) => {
     e.preventDefault();
-
-    const { cleanCode, normalizedPhone } = normalizedCredentials();
 
     if (phone.trim().length < 9 || code.trim().length < 1) {
       setError('يرجى إدخال رقم الموبايل وكود الاشتراك بشكل صحيح.');
       return;
     }
 
-    setIsLoading(true);
     setError('');
-
-    try {
-      const response = await fetch(`${API_BASE}/api/v1/auth/login-fast`, {
-        method: 'POST',
-        // FIX-01: the login request carries the CSRF token explicitly
-        // (fetched first as guest) — it must not depend on the global
-        // fetch interceptor being present on the login page.
-        headers: { 'Content-Type': 'application/json', ...(await csrfHeaders(API_BASE)) },
-        body: JSON.stringify({ client_code: cleanCode, phone_number: normalizedPhone, password: '' })
-      });
-
-      const data = await response.json();
-
-      if (response.ok && data.token) {
-        completeLogin(data, cleanCode, normalizedPhone);
-        return;
-      }
-
-      setIsLoading(false);
-      if (data.code === 'PASSWORD_NOT_SET') {
-        setPassword('');
-        setConfirmPassword('');
-        setClientStep('create');
-        setError('حسابك ليس له كلمة مرور بعد. اختر كلمة مرور (8 أحرف على الأقل) وسيتم تسجيل دخولك مباشرة، وستفضل مسجلاً بعدها.');
-        return;
-      }
-      if (response.status === 401) {
-        // Existing account (a wrong code/phone lands here too — the final
-        // submit says so): ask for the password.
-        setPassword('');
-        setClientStep('password');
-        return;
-      }
-      setError(data.error || 'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
-    } catch (err) {
-      console.error("Client login error:", err);
-      setIsLoading(false);
-      setError('تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.');
-    }
+    setPassword('');
+    setConfirmPassword('');
+    setClientStep(returnTo ? 'create' : 'password');
   };
 
   const handleSetPassword = async (e) => {
@@ -292,8 +254,8 @@ export default function ClientLogin({ onLoginSuccess }) {
     }
   };
 
-  // Batch 37 item 1: complete the forced change. This is the only
-  // password-change screen in the client UI — there is no optional one.
+  // Batch 37 item 1: complete the forced change. The optional change for a
+  // signed-in client is in the account tab (AccountActions).
   const handleCompleteTempChange = async (e) => {
     e.preventDefault();
 
@@ -534,6 +496,13 @@ export default function ClientLogin({ onLoginSuccess }) {
               <p style={{ fontSize: '11.5px', color: '#8E8E93', margin: '6px 0 0 0' }}>
                 نسيت كلمة المرور؟ تواصل مع الكوتش لإعادة تعيينها.
               </p>
+              <button
+                type="button"
+                onClick={() => { setError(''); setPassword(''); setConfirmPassword(''); setClientStep('create'); }}
+                style={{ background: 'transparent', border: 'none', color: '#007AFF', fontSize: '12px', fontWeight: 700, padding: '6px 0 0', cursor: 'pointer' }}
+              >
+                أول مرة تدخل؟ أنشئ كلمة مرور لحسابك
+              </button>
             </div>
           ) : clientStep === 'create' || clientStep === 'must-change' ? (
             <>
