@@ -167,6 +167,9 @@ export function normalizePackage(input = {}, existing = null, list = []) {
     is_featured: Boolean(src.is_featured),
     order: Number.isFinite(Number(src.order)) && Number(src.order) > 0 ? Number(src.order) : list.length + 1,
   };
+  if (pkg.original_price_egp !== null && pkg.original_price_egp <= pkg.price_egp) {
+    throw new PackageValidationError("السعر قبل الخصم لازم يكون أكبر من السعر، أو اتركه فارغاً");
+  }
   return { ...pkg, total_days: computeTotalDays(pkg) };
 }
 

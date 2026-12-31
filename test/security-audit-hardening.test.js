@@ -9,6 +9,7 @@ import { getClientCheckins } from '../src/api/controllers/checkin.controller.js'
 import { User, ProgressPhoto, Program, CheckinSubmission } from '../src/api/models/index.js';
 import sequelize from '../src/api/config/database.js';
 import { requireAdmin } from '../src/api/middlewares/auth.middleware.js';
+import { issueIntakeDraftToken } from '../src/api/utils/intakeDraftToken.js';
 
 test('Security Audit & Hardening Suite (IDOR, Ownership, Router Coverage & DB Password Protections)', async (t) => {
   let traineeA;
@@ -78,8 +79,22 @@ test('Security Audit & Hardening Suite (IDOR, Ownership, Router Coverage & DB Pa
     assert.equal(resDataMismatch.user, null, 'Mismatched phone must return null user');
     assert.equal(resDataMismatch.submission, null);
 
-    // 2.3 Code and phone matching -> Returns valid user draft shell
-    const reqValid = { query: { client_code: '9001', phone_number: '01099990001' } };
+    // 2.3 Code and phone alone are not a secret: matching them returns no personal data
+    let resDataAnonymous = null;
+    await getClientIntakeDraft(
+      { query: { client_code: '9001', phone_number: '01099990001' } },
+      { status: () => ({ json: (data) => { resDataAnonymous = data; } }) },
+    );
+    assert.equal(resDataAnonymous.user, null, 'Code and phone alone must not return user data');
+    assert.equal(resDataAnonymous.submission, null);
+    assert.equal(resDataAnonymous.login_required, true);
+
+    // 2.4 With the draft's own proof -> Returns valid user draft shell
+    await traineeA.reload();
+    const reqValid = {
+      query: { client_code: '9001', phone_number: '01099990001' },
+      headers: { 'x-intake-draft-token': issueIntakeDraftToken(traineeA) }
+    };
     let resDataValid = null;
     const resValid = {
       status: (code) => ({

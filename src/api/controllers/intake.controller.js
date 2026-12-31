@@ -9,7 +9,7 @@ import { toEngineInput, unwrapAnswers } from "../../intake-decision-engine/adapt
 import { resolveDailySteps, stepsActivityFactor } from "../../steps-source/resolve-daily-steps.js";
 import { IntakeValidationError } from "../../intake-decision-engine/validation/intake-validation-error.js";
 import { buildMasterEngineV2 } from "../../../src/master-engine-v2/index.js";
-import { resolvePublishMedicalReview, MEDICAL_REVIEW_CONFIRMATION_REQUIRED, PLAN_BLOCKED, resolveCountryFromPhone, archiveSupersededActivePrograms, createProgramRow } from "./program.controller.js";
+import { resolvePublishMedicalReview, MEDICAL_REVIEW_CONFIRMATION_REQUIRED, PLAN_BLOCKED, resolveCountryFromPhone, archiveSupersededActivePrograms, createProgramRow, refusePlanDelivery } from "./program.controller.js";
 import { User, Program, IntakeSubmission } from "../models/index.js";
 import { startCycleOnPublish } from "../services/trainingCycleService.js";
 import { encryptMedicalData, decryptMedicalData } from "../../utils/crypto.js";
@@ -25,6 +25,8 @@ import { evaluateResourceOwnership, normalizeRole } from "../../execution-engine
 import { requireAuth } from "../middlewares/auth.middleware.js";
 import { isPurged } from "../services/deletionLifecycle.service.js";
 import { hasReopenTag, removeReopenTag } from "../utils/intakeReopen.js";
+import { SUBMITTED_INTAKE_STATUSES } from "../utils/intakeStatus.js";
+import { findInvalidAttachment } from "../utils/intakeAttachments.js";
 import { loadAppSettings, resolvePackage } from "../services/appSettings.service.js";
 import { canonicalizePackageCode } from "../services/packageCatalog.js";
 import { applyFreezeResume } from "../../execution-engines/subscription-freeze-engine.js";
@@ -310,6 +312,12 @@ async function mayAttachByPhone(req, user) {
   return Boolean(session && (session.id === user.id || session.role === "ADMIN" || session.role === "COACH"));
 }
 
+// An account with a password is written only by its own session, staff, or the draft's token.
+const LOGIN_REQUIRED = Object.freeze({
+  code: "LOGIN_REQUIRED",
+  error: "الحساب ده له كلمة مرور. سجّل الدخول الأول علشان تكمل الاستمارة.",
+});
+
 // 0. Fetch existing intake draft or submitted status for client
 export const getClientIntakeDraft = async (req, res) => {
   try {
@@ -355,9 +363,21 @@ export const getClientIntakeDraft = async (req, res) => {
 
     // Reopened by the coach: the form opens again, prefilled with the last answers.
     const reopened = hasReopenTag(user.notes);
-    const isSubmitted = !reopened && submission && ["PENDING_COACH_REVIEW", "PAYMENT_CONFIRMED", "DRAFT_GENERATED", "APPROVED"].includes(submission.status);
+    const isSubmitted = !reopened && submission && SUBMITTED_INTAKE_STATUSES.includes(submission.status);
     const isApproved = submission && submission.status === "APPROVED";
 
+    // Code + phone are not a secret (codes are sequential): the answers and the personal data go
+    // only to the account's own session, staff, or the holder of the draft's token.
+    if (!(await mayWriteTempAccount(req, user, req.headers?.["x-intake-draft-token"]))) {
+      return res.status(200).json({
+        user: null,
+        submission: null,
+        isSubmitted: Boolean(isSubmitted),
+        isApproved: Boolean(!reopened && isApproved),
+        reopened,
+        login_required: true
+      });
+    }
     return res.status(200).json({
       user: {
         id: user.id,
@@ -385,6 +405,8 @@ export const saveDraftIntake = async (req, res) => {
     // Strict validation: reject impossible biometrics or invalid field values even in draft
     adaptIntakePayloadToCanonicalEngine(intakePayload);
     if (!intakeHasConsent(intakePayload)) return res.status(400).json(HEALTH_DATA_CONSENT_REQUIRED);
+    const attachmentProblem = findInvalidAttachment(intakePayload);
+    if (attachmentProblem) return res.status(400).json({ code: "INVALID_ATTACHMENT", error: attachmentProblem });
 
     const rawCode = client_code || code || "";
     const cleanClientCode = String(rawCode).replace(/^#+/, '').trim();
@@ -410,6 +432,8 @@ export const saveDraftIntake = async (req, res) => {
       } else if (user && !mayWriteIntake(user, rawPhone)) {
         await recordFailedAttempt(requestIp(req), cleanClientCode);
         return res.status(403).json(CLIENT_PHONE_MISMATCH);
+      } else if (user?.password && !(await mayWriteTempAccount(req, user, draft_token))) {
+        return res.status(401).json(LOGIN_REQUIRED);
       }
     }
     if (!user && cleanPhone) {
@@ -500,6 +524,8 @@ export const submitPublicIntake = async (req, res) => {
     // Strict validation: reject impossible biometrics or invalid field values
     adaptIntakePayloadToCanonicalEngine(intakePayload);
     if (!intakeHasConsent(intakePayload)) return res.status(400).json(HEALTH_DATA_CONSENT_REQUIRED);
+    const attachmentProblem = findInvalidAttachment(intakePayload);
+    if (attachmentProblem) return res.status(400).json({ code: "INVALID_ATTACHMENT", error: attachmentProblem });
 
     const rawCode = client_code || code || "";
     const cleanClientCode = String(rawCode).replace(/^#+/, '').trim();
@@ -525,6 +551,8 @@ export const submitPublicIntake = async (req, res) => {
         // Already counted once at submit entry (recordIntakeSubmit above);
         // counting again here would double-count one submit.
         return res.status(403).json(CLIENT_PHONE_MISMATCH);
+      } else if (user?.password && !(await mayWriteTempAccount(req, user, draft_token))) {
+        return res.status(401).json(LOGIN_REQUIRED);
       }
     }
     if (!user && cleanPhone) {
@@ -966,6 +994,13 @@ export const approveAndPublishIntake = async (req, res) => {
       };
       program.changed('program_data', true);
     }
+
+    // Same checks as the client's own read, before anything is saved.
+    const refusal = await refusePlanDelivery(submission.user_id, program.program_data, {
+      publish: true,
+      acknowledgeHeldSlots: req.body?.acknowledge_held_slots === true,
+    });
+    if (refusal) return res.status(refusal.status).json(refusal.body);
 
     if (program.status !== "ACTIVE") {
       program.program_data = startCycleOnPublish(program.program_data);

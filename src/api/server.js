@@ -91,6 +91,14 @@ const corsOptionsDelegate = (req, callback) => {
 
 app.use(cors(corsOptionsDelegate));
 app.use(express.json({ limit: "50mb" }));
+// A body over the limit answers in JSON like every other refusal, not with an HTML page.
+app.use((err, req, res, next) => {
+  if (err?.type !== "entity.too.large") return next(err);
+  return res.status(413).json({
+    code: "PAYLOAD_TOO_LARGE",
+    error: "حجم البيانات المرسلة أكبر من المسموح. قلّل حجم الملفات المرفقة أو عددها ثم حاول مرة أخرى.",
+  });
+});
 app.use(securityHeaders);
 app.use(csrfProtection);
 

@@ -26,6 +26,7 @@ import {
   publicPackage
 } from '../services/packageCatalog.js';
 import { User } from '../models/index.js';
+import { normalizeWhatsappNumber } from '../utils/phone.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -639,7 +640,18 @@ export const getAdminSystemSettings = async (req, res) => {
 
 export const saveAdminSystemSettings = async (req, res) => {
   try {
-    const settings = await saveSystemSettings(req.body);
+    const changes = { ...(req.body || {}) };
+    // Every wa.me link on the lock and join screens is built from this number.
+    if (changes.whatsappNumber !== undefined) {
+      changes.whatsappNumber = normalizeWhatsappNumber(changes.whatsappNumber);
+      if (!changes.whatsappNumber) {
+        return res.status(400).json({
+          code: "INVALID_WHATSAPP_NUMBER",
+          error: "رقم الواتساب مطلوب: من 10 إلى 15 رقم، مع كود الدولة (مثال: 201012345678).",
+        });
+      }
+    }
+    const settings = await saveSystemSettings(changes);
     return res.status(200).json({ success: true, message: "تم حفظ وتحديث إعدادات المنظومة بنجاح", settings });
   } catch (err) {
     console.error("saveAdminSystemSettings error:", err);

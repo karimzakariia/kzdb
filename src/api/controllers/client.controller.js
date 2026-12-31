@@ -20,6 +20,7 @@ import { canonicalizePackageCode, normalizePaymentChannel, resolveSubscriptionDa
 import { loadAppSettings, resolvePackage } from "../services/appSettings.service.js";
 import { resolveEffectiveSubscription } from "../../execution-engines/subscription-state-engine.js";
 import { hasReopenTag } from "../utils/intakeReopen.js";
+import { normalizePhone } from "../utils/phone.js";
 import { resolveStoredCardioStepsReview } from "../services/cardioStepsReview.js";
 import { PROGRESS_PHOTOS_DIR } from "../config/storagePaths.js";
 
@@ -77,14 +78,23 @@ export const addClient = async (req, res) => {
     if (!phone_number) {
       return res.status(400).json({ error: "phone_number is required" });
     }
+    const phone = normalizePhone(phone_number);
+    if (!phone) {
+      return res.status(400).json({
+        code: "INVALID_PHONE",
+        error: "رقم الموبايل غير صحيح. اكتب رقم مصري (01 وبعده 9 أرقام) أو رقم دولي يبدأ بـ + وكود الدولة.",
+      });
+    }
 
-    const existingUser = await User.findOne({ where: { phone_number } });
+    // The same number typed any other way (+20, 0020, spaces, Arabic digits) is the same account.
+    const existingUser = (await User.findAll({ attributes: ['id', 'role', 'client_code', 'full_name', 'phone_number'] }))
+      .find((u) => u.phone_number === phone_number || normalizePhone(u.phone_number) === phone);
     if (existingUser) {
       if (existingUser.role === 'CLIENT') {
-        return res.status(200).json({ 
-          client: existingUser, 
-          user: existingUser, 
-          message: `المشترك مسجل بالفعل بكود #${existingUser.client_code}` 
+        return res.status(409).json({
+          code: "PHONE_ALREADY_REGISTERED",
+          error: `المشترك مسجل بالفعل بكود #${existingUser.client_code}`,
+          existing: { client_code: existingUser.client_code, full_name: existingUser.full_name },
         });
       } else {
         return res.status(400).json({ error: "رقم الهاتف مسجل بالفعل كحساب مدرب في المنظومة" });
@@ -106,7 +116,7 @@ export const addClient = async (req, res) => {
     endDate.setDate(startDate.getDate() + durationDays);
 
     const newUser = await createClientWithNextCode({
-      phone_number,
+      phone_number: phone,
       full_name,
       subscription_package: canonicalPackage,
       subscription_price: subscription_price || pkg.price_egp,
@@ -237,11 +247,15 @@ export const getClients = async (req, res) => {
       else if (/health|fitness|لياقة|صحة/i.test(rawGoalStr)) cleanGoal = 'صحة عامة ولياقة';
 
       // 7. Clinical & Medical alert
+      // The form stores ['none'] for "no condition": that is not a condition.
+      const isNone = (entry) => String(entry).toLowerCase() === 'none';
+      const selectedConditions = [].concat(intakeAns?.medical_conditions?.selected || []);
+      const onlyNone = selectedConditions.length > 0 && selectedConditions.every(isNone);
       const hasMedical = Boolean(
-        intakeAns?.medical_conditions?.has_conditions ||
-        intakeAns?.medical_conditions?.selected?.length ||
+        (intakeAns?.medical_conditions?.has_conditions && !onlyNone) ||
+        selectedConditions.some((entry) => !isNone(entry)) ||
         activeProg?.clinical_safety_shield?.status === 'ACTIVE' ||
-        (activeProg?.client_profile?.conditions && activeProg?.client_profile?.conditions?.length > 0)
+        [].concat(activeProg?.client_profile?.conditions || []).some((entry) => !isNone(entry))
       );
 
       // Checkin submissions resolution & triage (authoritative source of truth)

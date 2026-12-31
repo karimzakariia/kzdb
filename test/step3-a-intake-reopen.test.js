@@ -21,7 +21,8 @@ let app, coach, client, approved;
 const submit = (weight) => app.request("POST", "/api/v1/intake/submit", {
   body: { client_code: client.client_code, phone_number: PHONE, ...answers(weight) },
 });
-const draftOf = () => app.request("GET", `/api/v1/intake/client-draft?client_code=${client.client_code}&phone_number=${PHONE}`);
+// The answers are served to the account's own session only.
+const draftOf = () => app.request("GET", `/api/v1/intake/client-draft?client_code=${client.client_code}&phone_number=${PHONE}`, { token: tokenFor(client) });
 
 test.before(async () => {
   await AppSetting.sync();

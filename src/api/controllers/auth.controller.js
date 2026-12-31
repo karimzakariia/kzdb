@@ -13,6 +13,7 @@ import { restoreClientAccountService, isPurged } from "../services/deletionLifec
 import { isCoachEntryAllowed, COACH_ENTRY_COOKIE, coachEntryCookieOptions } from "../utils/coachEntry.js";
 import { loadAppSettings, resolvePackage } from "../services/appSettings.service.js";
 import { resolveEffectiveSubscription } from "../../execution-engines/subscription-state-engine.js";
+import { userWithIntakeStatus } from "../utils/intakeStatus.js";
 
 // Compared when there is no hash to check, so every refused email login does
 // the same work. Same cost (10) as the stored password hashes.
@@ -196,7 +197,7 @@ export const setClientPassword = async (req, res) => {
 
     resetAuthAttempts(ip);
     const token = generateToken(user.id, nextVersion);
-    return res.status(200).json({ user, token });
+    return res.status(200).json({ user: await userWithIntakeStatus(user), token });
   } catch (err) {
     console.error("setClientPassword error:", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -389,7 +390,7 @@ export const completeTempPasswordChange = async (req, res) => {
 
     resetAuthAttempts(ip);
     const token = generateToken(user.id, nextVersion);
-    return res.status(200).json({ success: true, user, token });
+    return res.status(200).json({ success: true, user: await userWithIntakeStatus(user), token });
   } catch (err) {
     console.error("completeTempPasswordChange error:", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -497,7 +498,7 @@ export const loginFast = async (req, res) => {
 
     resetAuthAttempts(ip);
     const token = generateToken(user);
-    return res.status(200).json({ user, token });
+    return res.status(200).json({ user: await userWithIntakeStatus(user), token });
   } catch (err) {
     console.error("loginFast error:", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -573,7 +574,7 @@ export const loginEmail = async (req, res) => {
       });
     }
 
-    return res.status(200).json({ user, token });
+    return res.status(200).json({ user: await userWithIntakeStatus(user), token });
   } catch (err) {
     console.error("loginEmail error:", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -588,7 +589,7 @@ export const getProfile = async (req, res) => {
     await loadAppSettings();
     const pkg = resolvePackage(user.subscription_package);
     return res.status(200).json({
-      user,
+      user: await userWithIntakeStatus(user),
       // The subscription as it stands now; the client app locks its screens by this.
       subscription: {
         ...resolveEffectiveSubscription(user),
