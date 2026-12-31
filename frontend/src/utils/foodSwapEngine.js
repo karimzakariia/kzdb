@@ -14,6 +14,7 @@
  * 4. Pre-Engineered Dining Blueprints (Grilled Skewers, Diet Shawarma, Emergency Supermarket)
  */
 
+import { isEggText } from './eggText.js';
 import { RECIPES, RECIPE_REFERENCE } from '../data/recipeReference.js';
 import { isCloseInValue } from './swapExchangeRules.js';
 
@@ -2284,7 +2285,7 @@ export function isFoodClinicallySafe(foodItem, clinicalProfile = {}) {
         return false;
       }
       // Eggs
-      if ((a.includes('EGG') || a.includes('بيض')) && (foodItem.allergens?.includes('EGGS') || foodItem.code?.includes('EGG'))) {
+      if (isEggText(a) && (foodItem.allergens?.includes('EGGS') || isEggText(foodItem.code))) {
         return false;
       }
       // Peanuts
@@ -2842,7 +2843,7 @@ export function formatItemPortionDisplay({
   } else if (upperCode.includes('EGG_WHITE')) {
     const count = Math.max(1, Math.round(g / 33));
     handDesc = `ما يعادل بياض ${count} بيضات مسلوقة`;
-  } else if (upperCode.includes('WHOLE_EGG')) {
+  } else if (isEggText(upperCode)) {
     const count = Math.max(1, Math.round(g / 50));
     handDesc = `ما يعادل ${count} حبات بيض كامل`;
   } else if (upperCode.includes('COTTAGE_CHEESE')) {

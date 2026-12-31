@@ -194,9 +194,10 @@ export function evaluateAutoPublish({
   subscription_active = true,
   clinical_lockout = null,
   blocked = false,
+  delivery_reasons_ar = [],
   now = new Date(),
 } = {}) {
-  const reasons = [];
+  const reasons = [...delivery_reasons_ar];
 
   if (blocked) {
     reasons.push("الاستمارة مرفوضة ويجب استكمالها أولاً، فلا تُنشر دورة جديدة.");

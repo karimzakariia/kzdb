@@ -13,6 +13,7 @@ const SETUP_BY_ENVIRONMENT = Object.freeze({
   home_gym: "HOME",
   minimal_equipment: "HOME",
   calisthenics_bands: "BANDS",
+  home_bodyweight: "BANDS",
 });
 const NARROWNESS = Object.freeze({ GYM: 0, HOME: 1, BANDS: 2 });
 

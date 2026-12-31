@@ -37,7 +37,9 @@ import { isLiveSwapEquivalent, liveSwapOilAddition, liveSwapValueWithOil, liveSw
 import { isNoSwapFood, NO_SWAP_NOTE_AR } from "../../../frontend/src/utils/swapExchangeRules.js";
 import { getActiveClinicalLockout } from "../services/clinicalSafetyService.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
-import { evaluateCulinaryPreflight, evaluateCulinaryMeal } from "../../../src/nutrition-plan-preflight/evaluate-culinary-preflight.js";
+import { evaluateCulinaryPreflight, evaluateCulinaryMeal, CulinaryPreflightIssueCode } from "../../../src/nutrition-plan-preflight/evaluate-culinary-preflight.js";
+import { listHeldSlots, withoutHeldRows } from "../utils/heldSlots.js";
+import { resolveIntakeStatus } from "../utils/intakeStatus.js";
 import { evaluateHiitSave, isBetaBlockerMedication, isHiitCardio } from "../utils/hiitSaveGuard.js";
 import { buildSessionMobilityProtocol } from "../../../src/mobility-warmup-engine-v2/index.js";
 import { buildAllergenContext, retitleMealsToServedProtein } from "../../../src/nutrition-meal-context-v2/build-culinary-meals.js";
@@ -390,7 +392,7 @@ function buildPreviewClientView({ canonicalIntake, intakePayload, masterProgram,
   ];
   const injuries = answers.injuries_map?.has_injuries === false ? [] : (answers.injuries_map?.selected_areas || []).filter((a) => a && a !== "none");
   const setup = String(answers.training_environment || "").toLowerCase();
-  const machinesAvailable = !["calisthenics_bands", "minimal_equipment", "home_gym"].includes(setup);
+  const machinesAvailable = !["calisthenics_bands", "home_bodyweight", "minimal_equipment", "home_gym"].includes(setup);
   const engineStrategy = masterProgram.cardio_program?.plan_specification?.strategy;
   const cardio = {
     ...getPracticalCardioPrescription({
@@ -1019,8 +1021,19 @@ export const getUserPrograms = async (req, res) => {
       where: { user_id: req.user.id },
       order: [["createdAt", "DESC"]]
     });
-    
-    return res.status(200).json({ programs });
+    if (["COACH", "ADMIN"].includes(req.dbUser?.role)) return res.status(200).json({ programs });
+    // A client gets what programs/active would give: published rows only (never a DRAFT), once
+    // approved, servable, and without the coach's empty (held) exercise slots.
+    const served = [];
+    const owner = await User.findByPk(req.user.id, { attributes: ["plan_approval_status"] });
+    if (["APPROVED", "PUBLISHED"].includes(owner?.plan_approval_status)) {
+      for (const program of programs.filter((p) => p.status === "ACTIVE" || p.status === "ARCHIVED")) {
+        const { culinaryBlock, allergyViolations } = await evaluatePlanServability(req.user.id, program.program_data);
+        if (culinaryBlock || allergyViolations.length > 0) continue;
+        served.push({ ...program.toJSON(), program_data: withoutHeldRows(program.program_data) });
+      }
+    }
+    return res.status(200).json({ programs: served });
   } catch (err) {
     console.error("getUserPrograms error:", err);
     return res.status(500).json({ error: "Internal server error" });
@@ -1769,6 +1782,10 @@ export const setFastingOverride = async (req, res) => {
     if (!user) return res.status(404).json({ error: "المتدرب غير موجود" });
     const program = await Program.findOne({ where: { user_id: user.id }, order: [["id", "DESC"]] });
     if (!program) return res.status(404).json({ error: "لا توجد خطة لهذا المتدرب" });
+    // The client's day caches follow the version: a changed override on the live plan moves it.
+    if (program.status === "ACTIVE" && (program.program_data?.fasting_override || FASTING_OVERRIDES.AUTO) !== override) {
+      program.version = (Number(program.version) || 1) + 1;
+    }
     program.program_data = { ...(program.program_data || {}), fasting_override: override };
     if (typeof program.changed === "function") program.changed("program_data", true);
     await program.save();
@@ -2054,7 +2071,20 @@ export const prepareNextCycle = async (req, res) => {
       flagged_exercises: resolvePainFlaggedExercises(checkins),
     });
 
+    // Contract 5a: what the client could not be served, or what has held slots, does not go live
+    // by itself. Same check as the coach's own publish.
+    const refusal = await refusePlanDelivery(
+      user.id,
+      reconcilePlanConsistencyOnSave(structuredClone(program_data)),
+      { publish: true },
+    );
+    const delivery_reasons_ar = [
+      ...(refusal?.body.issues || []).map((issue) => issue.message_ar),
+      ...(refusal?.body.held_slots || []).map((slot) => `خانة تمرين فاضية «${slot.name}» (يوم ${slot.day}): ${slot.reason_ar || "تحتاج اختيارك."}`),
+    ];
+
     const decision = evaluateAutoPublish({
+      delivery_reasons_ar,
       summary,
       medical_review_required: medicalReview?.required === true,
       last_checkin_at: checkins[0]?.createdAt || null,
@@ -2220,6 +2250,109 @@ export const getMyActiveProgram = async (req, res) => {
   return getActiveProgramByUserId({ user: req.user, params: { user_id: String(me.client_code || me.id) } }, res);
 };
 
+/**
+ * Why the client's own read would withhold this plan, or nothing: the one check shared by that read
+ * and by every save that goes live. Two layers for the plate (the stored build-time flag, then an
+ * intrinsic re-check of the stored meals) and the client's own allergy exclusions.
+ */
+export async function evaluatePlanServability(userId, programData) {
+  const meals = servedCulinaryMeals(programData || {});
+  const stored = programData?.nutrition_program?.culinary_preflight;
+  let culinaryBlock = null;
+  if (stored?.status === "REVIEW_REQUIRED") {
+    culinaryBlock = stored;
+  } else if (meals.length > 0) {
+    const intrinsic = evaluateCulinaryPreflight(meals);
+    if (intrinsic.status === "REVIEW_REQUIRED") culinaryBlock = intrinsic;
+  }
+
+  let allergyViolations = [];
+  if (meals.length > 0) {
+    const answers = (await loadLatestIntakeAnswers(userId).catch(() => null)) || {};
+    let context = {};
+    try {
+      context = buildAllergenContext(adaptIntakePayloadToCanonicalEngine(structuredClone(answers)), answers);
+    } catch {
+      context = {};
+    }
+    allergyViolations = plateAllergyViolations(meals, context);
+  }
+  return { culinaryBlock, allergyViolations };
+}
+
+const allergyLabels = (violation) => violation.matched_flags.map((f) => ALLERGY_FLAG_LABELS_AR[f] || f).join("، ");
+
+/**
+ * The refusal ({ status, body }) for a save the client would see, or null. Nothing is saved on a
+ * refusal. Held exercise slots only stop a publish, until the coach acknowledges them.
+ */
+export async function refusePlanDelivery(userId, programData, { publish = false, acknowledgeHeldSlots = false } = {}) {
+  const { culinaryBlock, allergyViolations } = await evaluatePlanServability(userId, programData);
+  if (culinaryBlock || allergyViolations.length > 0) {
+    const issues = [
+      ...(culinaryBlock?.issues || [])
+        .filter((i) => i.severity !== "note")
+        .map((i) => ({ meal: i.meal_number ?? null, code: i.code, message_ar: i.message_ar })),
+      ...allergyViolations.map((v) => ({
+        meal: v.meal_index + 1,
+        code: "ALLERGY_VIOLATION",
+        message_ar: `الوجبة ${v.meal_index + 1}: «${v.item_name || v.item_code}» فيه ${allergyLabels(v)} وهو من حساسيات العميل المسجلة. استبدله أو احذفه.`,
+      })),
+    ];
+    return {
+      status: 422,
+      body: {
+        code: "PLAN_NOT_SERVABLE",
+        error: "الخطة دي مش هتظهر للعميل بوضعها الحالي، ولذلك لم يتم حفظها. صحّح النقاط المذكورة ثم أعد المحاولة.",
+        issues,
+      },
+    };
+  }
+  if (publish && !acknowledgeHeldSlots) {
+    const held = listHeldSlots(programData);
+    if (held.length > 0) {
+      return {
+        status: 409,
+        body: {
+          code: "HELD_SLOTS_UNFILLED",
+          error: "في الخطة خانات تمارين فاضية محجوزة للمدرب. املأها، أو أكّد النشر بدونها.",
+          held_slots: held,
+        },
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * A build-time REVIEW_REQUIRED flag describes the plate as generated. After a coach edit the plate
+ * is checked again; a forbidden-food finding stays while that food is still on it.
+ */
+function refreshStoredCulinaryPreflight(programData) {
+  const stored = programData?.nutrition_program?.culinary_preflight;
+  if (stored?.status !== "REVIEW_REQUIRED") return;
+  const meals = servedCulinaryMeals(programData);
+  const present = new Set();
+  for (const meal of meals) {
+    for (const item of meal?.items || []) {
+      present.add(String(item.food_code || item.code || ""));
+      for (const swap of item.swaps || []) present.add(String(typeof swap === "string" ? swap : swap?.food_code || swap?.code || ""));
+    }
+  }
+  const forbidden = (stored.issues || []).filter((i) =>
+    [CulinaryPreflightIssueCode.MEAL_FORBIDDEN_FOOD, CulinaryPreflightIssueCode.MEAL_UNSAFE_SWAP].includes(i.code)
+    && (i.codes || []).some((code) => present.has(String(code))));
+  const fresh = evaluateCulinaryPreflight(meals);
+  programData.nutrition_program = {
+    ...programData.nutrition_program,
+    culinary_preflight: {
+      ...fresh,
+      status: forbidden.length > 0 ? "REVIEW_REQUIRED" : fresh.status,
+      issues: [...fresh.issues, ...forbidden],
+    },
+  };
+}
+
 export const getActiveProgramByUserId = async (req, res) => {
   try {
     const rawTarget = req.params.user_id || req.params.code || "";
@@ -2263,8 +2396,12 @@ export const getActiveProgramByUserId = async (req, res) => {
     // computed plan fields at all.
     const isStaffRequest = String(req.user?.id) !== String(user.id);
     const isClientApproved = user.plan_approval_status === "APPROVED" || user.plan_approval_status === "PUBLISHED";
+    // Every answer to the client says whether their intake is still to be filled.
+    const intakeStatus = isStaffRequest ? undefined : await resolveIntakeStatus(user).catch(() => undefined);
+    const intakeField = intakeStatus ? { intake_status: intakeStatus } : {};
     if (!isStaffRequest && !isClientApproved) {
       return res.status(200).json({
+        ...intakeField,
         has_program: false,
         is_pending_review: true,
         plan_approval_status: user.plan_approval_status || "PENDING_COACH_REVIEW",
@@ -2310,6 +2447,7 @@ export const getActiveProgramByUserId = async (req, res) => {
       }).catch(() => null);
 
       return res.status(200).json({
+        ...intakeField,
         has_program: false,
         is_pending_review: true,
         plan_approval_status: user.plan_approval_status || "PENDING_COACH_REVIEW",
@@ -2339,19 +2477,13 @@ export const getActiveProgramByUserId = async (req, res) => {
     // the full payload (coach review needs it). Two layers: the stored
     // build-time flag (full check, incl. forbidden foods and swap lists),
     // and an intrinsic re-check of the stored meals (covers editor saves
-    // and pre-fix programs that carry no flag).
-    if (!isStaffRequest) {
-      const storedCulinary = program.program_data?.nutrition_program?.culinary_preflight;
-      const storedMeals = servedCulinaryMeals(program.program_data || {});
-      let culinaryBlock = null;
-      if (storedCulinary?.status === "REVIEW_REQUIRED") {
-        culinaryBlock = storedCulinary;
-      } else if (storedMeals.length > 0) {
-        const intrinsic = evaluateCulinaryPreflight(storedMeals);
-        if (intrinsic.status === "REVIEW_REQUIRED") culinaryBlock = intrinsic;
-      }
+    // and pre-fix programs that carry no flag). See evaluatePlanServability.
+    const servability = isStaffRequest ? null : await evaluatePlanServability(user.id, program.program_data);
+    if (servability) {
+      const { culinaryBlock } = servability;
       if (culinaryBlock) {
         return res.status(200).json({
+          ...intakeField,
           has_program: false,
           is_pending_review: true,
           culinary_review_required: true,
@@ -2380,47 +2512,32 @@ export const getActiveProgramByUserId = async (req, res) => {
     // pre-fix programs, which no build-time check ever saw: the served meals
     // are checked against the client's own allergy exclusions, and any match
     // withholds the plate with the offending items named.
-    if (!isStaffRequest) {
-      const allergyMeals = servedCulinaryMeals(program.program_data || {});
-      if (allergyMeals.length > 0) {
-        const allergyAnswers = (await loadLatestIntakeAnswers(user.id).catch(() => null)) || {};
-        let allergyContext = {};
-        try {
-          allergyContext = buildAllergenContext(
-            adaptIntakePayloadToCanonicalEngine(structuredClone(allergyAnswers)),
-            allergyAnswers,
-          );
-        } catch {
-          allergyContext = {};
-        }
-        const allergyViolations = plateAllergyViolations(allergyMeals, allergyContext);
-        if (allergyViolations.length > 0) {
-          const violationDesc = allergyViolations.map((v) => {
-            const labels = v.matched_flags.map((f) => ALLERGY_FLAG_LABELS_AR[f] || f).join("، ");
-            return `${v.item_name || v.item_code} (يحتوي على: ${labels})`;
-          }).join("؛ ");
-          return res.status(200).json({
-            has_program: false,
-            is_pending_review: true,
-            allergy_review_required: true,
-            allergy_violations: allergyViolations,
-            plan_approval_status: user.plan_approval_status || "PENDING_COACH_REVIEW",
-            program_id: program.id,
-            user: {
-              id: user.id,
-              client_code: user.client_code,
-              full_name: user.full_name || `متدرب #${user.client_code}`,
-              phone_number: user.phone_number,
-              email: user.email,
-              subscription_package: user.subscription_package,
-              plan_approval_status: user.plan_approval_status,
-              role: user.role,
-            },
-            master_program: null,
-            message: `الخطة تحت مراجعة الكوتش: فيها أصناف تتعارض مع حساسية مسجلة عندك (${violationDesc})، ومش هتظهر لحد ما تتظبط.`,
-          });
-        }
-      }
+    const allergyViolations = servability?.allergyViolations || [];
+    if (allergyViolations.length > 0) {
+      const violationDesc = allergyViolations
+        .map((v) => `${v.item_name || v.item_code} (يحتوي على: ${allergyLabels(v)})`)
+        .join("؛ ");
+      return res.status(200).json({
+        ...intakeField,
+        has_program: false,
+        is_pending_review: true,
+        allergy_review_required: true,
+        allergy_violations: allergyViolations,
+        plan_approval_status: user.plan_approval_status || "PENDING_COACH_REVIEW",
+        program_id: program.id,
+        user: {
+          id: user.id,
+          client_code: user.client_code,
+          full_name: user.full_name || `متدرب #${user.client_code}`,
+          phone_number: user.phone_number,
+          email: user.email,
+          subscription_package: user.subscription_package,
+          plan_approval_status: user.plan_approval_status,
+          role: user.role,
+        },
+        master_program: null,
+        message: `الخطة تحت مراجعة الكوتش: فيها أصناف تتعارض مع حساسية مسجلة عندك (${violationDesc})، ومش هتظهر لحد ما تتظبط.`,
+      });
     }
 
     const isApproved = program.status === "ACTIVE" || user.plan_approval_status === "APPROVED";
@@ -2473,7 +2590,7 @@ export const getActiveProgramByUserId = async (req, res) => {
     const injuries = answers.injuries_map?.has_injuries === false ? [] : (answers.injuries_map?.selected_areas || []).filter((a) => a && a !== "none");
     const latestWeight = Number((await CheckinSubmission.findOne({ where: { user_id: user.id }, order: [["week_number", "DESC"], ["id", "DESC"]], attributes: ["average_weight_kg"] }).catch(() => null))?.average_weight_kg);
     const setup = String(answers.training_environment || "").toLowerCase();
-    const machinesAvailable = !["calisthenics_bands", "minimal_equipment", "home_gym"].includes(setup);
+    const machinesAvailable = !["calisthenics_bands", "home_bodyweight", "minimal_equipment", "home_gym"].includes(setup);
     const engineStrategy = program.program_data?.cardio_program?.plan_specification?.strategy;
     const cardio = {
       ...getPracticalCardioPrescription({
@@ -2613,7 +2730,9 @@ export const getActiveProgramByUserId = async (req, res) => {
     }
 
     const progression = await loadProgressionState(user.id, now);
-    const trainingNode = program.program_data?.training || program.program_data?.training_program || {};
+    // The client never receives the coach's empty (held) exercise slots; staff see them.
+    const viewerProgramData = isStaffRequest ? program.program_data : withoutHeldRows(program.program_data);
+    const trainingNode = viewerProgramData?.training || viewerProgramData?.training_program || {};
     let sessionRaw = null;
     if (Array.isArray(trainingNode.sessions) && trainingNode.sessions.length > 0) {
       sessionRaw = trainingNode.sessions[0];
@@ -2671,13 +2790,13 @@ export const getActiveProgramByUserId = async (req, res) => {
     const servedCulinaryForResponse = servedCulinaryMeals(program.program_data || {});
     const servedProgramData = servedCulinaryForResponse.length > 0
       ? {
-          ...program.program_data,
+          ...viewerProgramData,
           nutrition_program: {
-            ...(program.program_data?.nutrition_program || {}),
+            ...(viewerProgramData?.nutrition_program || {}),
             culinary_meals: annotateServedMealsLogistics(annotateServedMeals(servedCulinaryForResponse)),
           },
         }
-      : program.program_data;
+      : viewerProgramData;
 
     // B34-A: a newer DRAFT beside the ACTIVE plan (a fresh intake draft or
     // a prepared next cycle) is the row updateCustomProgram overwrites on
@@ -2776,6 +2895,7 @@ export const getActiveProgramByUserId = async (req, res) => {
     };
 
     return res.status(200).json({
+      ...intakeField,
       has_program: isApproved,
       is_pending_review: !isApproved,
       plan_approval_status: user.plan_approval_status || (isApproved ? "APPROVED" : "PENDING_COACH_REVIEW"),
@@ -3367,7 +3487,12 @@ function syncEditorTrainingIntoTrainingProgram(programData) {
     const rir = finiteNumber(editorEx?.rir);
     const rest = finiteNumber(editorEx?.restSec ?? editorEx?.rest_seconds);
     const repNumbers = String(editorEx?.reps ?? "").match(/\d+/g)?.map(Number) || [];
+    // Sent and empty means the coach cleared it; absent (older clients) keeps the stored value.
+    const cleared = (key) => !exerciseCode(editorEx).startsWith("HELD_SLOT")
+      && key in (editorEx || {}) && (editorEx[key] === null || String(editorEx[key]).trim() === "");
     return {
+      clearSets: cleared("sets"),
+      clearReps: cleared("reps"),
       sets: sets !== null && sets > 0 ? sets : null,
       rir: rir !== null && rir >= 0 ? rir : null,
       rest: rest !== null && rest > 0 ? rest : null,
@@ -3378,6 +3503,14 @@ function syncEditorTrainingIntoTrainingProgram(programData) {
   };
   const applyDose = (exercise, dose) => {
     const prescription = { ...(exercise.prescription && typeof exercise.prescription === "object" ? exercise.prescription : {}) };
+    if (dose.clearSets) {
+      for (const key of ["sets", "target_sets"]) { delete exercise[key]; delete prescription[key]; }
+    }
+    if (dose.clearReps) {
+      for (const key of ["reps", "target_reps"]) { delete exercise[key]; delete prescription[key]; }
+      delete prescription.target_min;
+      delete prescription.target_max;
+    }
     if (dose.sets !== null) {
       prescription.sets = dose.sets;
       exercise.sets = dose.sets;
@@ -3401,7 +3534,7 @@ function syncEditorTrainingIntoTrainingProgram(programData) {
       exercise.rest_seconds = dose.rest;
       exercise.restSec = dose.rest;
     }
-    if (Object.keys(prescription).length > 0) exercise.prescription = prescription;
+    if (Object.keys(prescription).length > 0 || dose.clearSets || dose.clearReps) exercise.prescription = prescription;
     return exercise;
   };
   // A swapped/added exercise is built from the editor row alone: the
@@ -3994,6 +4127,7 @@ export const updateCustomProgram = async (req, res) => {
       where: { user_id: user.id },
       order: [["id", "DESC"]]
     });
+    const acknowledgeHeldSlots = req.body.acknowledge_held_slots === true;
 
     if (!program) {
       // Pre-launch item 1: an editor save's gram/set edits live on the
@@ -4002,17 +4136,21 @@ export const updateCustomProgram = async (req, res) => {
       // save (macro calculator) is never rewritten from its flat copy.
       if (!master_program && program_data && typeof program_data === "object") {
         syncCoachEditorEditsIntoProgram(program_data);
+        refreshStoredCulinaryPreflight(program_data);
       }
       if (program_data && typeof program_data === "object") {
         program_data = reconcilePlanConsistencyOnSave(program_data);
+      }
+      const newData = syncProgramDataNutritionTargets(program_data || {}, null, Boolean(master_program && !rawProgramData));
+      if (shouldPublish) {
+        const refusal = await refusePlanDelivery(user.id, newData, { publish: true, acknowledgeHeldSlots });
+        if (refusal) return res.status(refusal.status).json(refusal.body);
       }
       // Gap #7: the create goes through the shared save helper, so a
       // published first draft archives any ACTIVE program beside it.
       program = await createProgramRow(
         user.id,
-        shouldPublish
-          ? startCycleOnPublish(syncProgramDataNutritionTargets(program_data || {}, null, Boolean(master_program && !rawProgramData)))
-          : syncProgramDataNutritionTargets(program_data || {}, null, Boolean(master_program && !rawProgramData)),
+        shouldPublish ? startCycleOnPublish(newData) : newData,
         shouldPublish ? "ACTIVE" : "DRAFT"
       );
     } else {
@@ -4040,6 +4178,7 @@ export const updateCustomProgram = async (req, res) => {
         // is never rewritten from its possibly stale flat copy.
         if (!master_program && typeof program_data === "object") {
           syncCoachEditorEditsIntoProgram(program_data);
+          refreshStoredCulinaryPreflight(program_data);
         }
         if (typeof program_data === "object") {
           program_data = reconcilePlanConsistencyOnSave(program_data);
@@ -4049,6 +4188,17 @@ export const updateCustomProgram = async (req, res) => {
         if (typeof program.changed === "function") {
           program.changed("program_data", true);
         }
+      }
+      // A save that the client will see (a publish, or a change to the live plan) passes the same
+      // checks as the client's own read, before anything is written.
+      const wasLive = program.status === "ACTIVE";
+      if (shouldPublish || (wasLive && program_data)) {
+        const refusal = await refusePlanDelivery(user.id, program.program_data, { publish: shouldPublish, acknowledgeHeldSlots });
+        if (refusal) return res.status(refusal.status).json(refusal.body);
+      }
+      // The client's day caches follow the version, so a change to the live plan moves it too.
+      if (!shouldPublish && wasLive && (program_data || coach_notes !== undefined)) {
+        program.version = (Number(program.version) || 1) + 1;
       }
       if (shouldPublish) {
         // A draft going live starts its cycle today; re-publishing a live plan keeps its dates.

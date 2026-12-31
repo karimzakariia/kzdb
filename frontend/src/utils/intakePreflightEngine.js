@@ -39,7 +39,7 @@ export function auditIntakeClinicalAndBiomechanicalSafety(rawPayload = {}) {
   const neat = String(answers.neat_level || 'sedentary').toLowerCase();
   const daysPerWeek = Number(answers.training_logistics?.days_per_week || answers.available_days_per_week || 4);
   const env = String(answers.training_environment || 'commercial_gym').toLowerCase();
-  const isHome = ['home_gym', 'minimal_equipment', 'calisthenics_bands'].includes(env);
+  const isHome = ['home_gym', 'minimal_equipment', 'calisthenics_bands', 'home_bodyweight'].includes(env);
 
   // 2. Projected Metabolic Targets (BMR & TDEE)
   const bmr = isMale

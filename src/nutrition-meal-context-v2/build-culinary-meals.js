@@ -1,5 +1,6 @@
 // P2-C3: the backend re-export of the frontend food module is deleted; the meal
 // generator imports the shared utility directly (same pattern as swapExchangeRules below).
+import { isEggText } from "../../frontend/src/utils/eggText.js";
 import { getFoodClinicalProperties } from "../../frontend/src/utils/foodSwapEngine.js";
 import { CLINICAL_GUIDELINES } from "../config/clinical-guidelines.js";
 import { dislikedFoodCodes, applyDislikedNames, expandFoodExclusionCodes } from "../intake-decision-engine/adapters/disliked-foods.js";
@@ -2276,7 +2277,7 @@ const TITLE_PROTEIN_CLAIMS = Object.freeze([
   { phrase: /لحم بقري/, codes: ["LEAN_BEEF"], itemName: /بقري/ },
   { phrase: /جبن قريش/, codes: ["COTTAGE_CHEESE"], itemName: /قريش/ },
   { phrase: /زبادي يوناني/, codes: ["GREEK_YOGURT"], itemName: /زبادي يوناني/ },
-  { phrase: /بيض/, codes: ["EGGS_OMELETTE", "EGG_WHITE_COOKED", "EGG_WHOLE_HARD_BOILED"], itemName: /بيض/ },
+  { phrase: { test: isEggText }, codes: ["EGGS_OMELETTE", "EGG_WHITE_COOKED", "EGG_WHOLE_HARD_BOILED"], itemName: { test: isEggText } },
   { phrase: /يخنة بقوليات|بقوليات/, codes: ["MIXED_LEGUMES_STEW"], itemName: /بقوليات/ },
 ]);
 
@@ -2299,6 +2300,38 @@ export function retitleMealsToServedProtein(meals = []) {
       || (mealNum === 1 ? "وجبة الإفطار" : mealNum === 2 ? "وجبة الغداء" : mealNum === 3 ? "وجبة العشاء" : mealNum >= 4 ? "سناك" : "وجبة");
     return { ...meal, recipe_title_ar: plain };
   });
+}
+
+// Ingredient words recipe texts use for each allergen the client may have excluded.
+const RECIPE_ALLERGEN_WORDS = Object.freeze({
+  dairy: /زبادي|لبنة|لبن(?!ة)|حليب(?! ?(ال)?(شوفان|لوز|أرز|رز|جوز))|جبن|قشطة|كريمة|زبدة(?! (ال)?(فول|لوز|فستق))|yogh?urt|\bmilk\b|cheese|\bbutter\b|labneh/i,
+  nuts: /مكسرات|لوز|فول (ال)?سوداني|عين (ال)?جمل|جوز(?!ة)(?! (ال)?هند)|كاجو|فستق|بندق|almond|peanut|walnut|cashew|pistachio|hazelnut/i,
+  fish: /سمك|أسماك|تونة|تونا|سلمون|جمبري|fish|tuna|salmon|shrimp/i,
+  egg: /بيض(?!اء|ا)|\beggs?\b/i,
+});
+
+/** A recipe without the options, ingredients, steps and tips that name an excluded allergen. */
+export function recipeForClient(recipe, allergenContext = {}) {
+  if (!recipe) return recipe;
+  const { isVegan, isDairyExcluded, isLactoseIntolerant, isNutsExcluded, isFishExcluded, isEggsExcluded } = allergenContext;
+  const banned = [
+    (isDairyExcluded || isLactoseIntolerant || isVegan) && "dairy",
+    isNutsExcluded && "nuts",
+    (isFishExcluded || isVegan) && "fish",
+    (isEggsExcluded || isVegan) && "egg",
+  ].filter(Boolean).map((key) => RECIPE_ALLERGEN_WORDS[key]);
+  if (banned.length === 0) return recipe;
+  // "خالي من المكسرات" and "لاكتوز فري" name what is absent, not an ingredient.
+  const safe = (value) => {
+    const text = JSON.stringify(value ?? "").replace(/(خالي[ةه]? من )[^"()،]*|(حليب|لبن|زبادي|جبن[ةه]?)[^"+،]*(خالي من اللاكتوز|لاكتوز فري)/g, "");
+    return !banned.some((pattern) => pattern.test(text));
+  };
+  const out = { ...recipe };
+  for (const key of ["prep_options", "ingredients_breakdown", "cooking_instructions"]) {
+    if (Array.isArray(out[key])) out[key] = out[key].filter(safe);
+  }
+  if (out.cooking_tip && !safe(out.cooking_tip)) out.cooking_tip = null;
+  return out;
 }
 
 export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {}, rawIntake = {}) {
@@ -4866,7 +4899,7 @@ export function buildCulinaryRecipeMeals(universalTargets, canonicalIntake = {},
     // plates of an operated stomach keep their exact composition, swaps included.
     const mealContextForSwaps = mealNum === 1 ? "BREAKFAST" : mealNum === 2 ? "LUNCH" : mealNum === 3 ? "DINNER" : "SNACK";
     const enrichedItems = items.map(it => {
-      const recipe = getRecipeDetailsForFood(it.food_code);
+      const recipe = recipeForClient(getRecipeDetailsForFood(it.food_code), allergenContext);
       const needsFatSwaps = !fixedPortions && it?.category === "FATS" && (!Array.isArray(it.swaps) || it.swaps.length === 0);
       return {
         ...it,

@@ -31,7 +31,7 @@ export function evaluateCardioModality(optionId, profile = {}) {
   if (profile.is_pregnant === true && (HIGH_IMPACT.has(id) || id === 'assault_bike' || id === 'mountain_climbers')) blocked.push('الحمل: صدمات وشدة عالية.');
 
   const environment = String(profile.training_environment || '').toLowerCase();
-  if (MACHINES.has(id) && (environment === 'calisthenics_bands' || environment === 'minimal_equipment')) {
+  if (MACHINES.has(id) && (['calisthenics_bands', 'home_bodyweight', 'minimal_equipment'].includes(environment))) {
     blocked.push('العميل بيتمرن بأوزان جسم وأحبال أو أدوات بسيطة: مفيش جهاز.');
   }
   if (blocked.length > 0) return { allowed: false, reasons_ar: blocked };
