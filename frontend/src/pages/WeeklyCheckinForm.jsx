@@ -4,8 +4,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../config/api';
 import { getUpcomingFastingAlert } from '../utils/seasonalFastingRadar';
 import { optimizeImageFile } from '../utils/imageOptimizer';
+import { useClientSubscription } from './ClientInteractiveApp/hooks/useClientSubscription';
+import { SubscriptionLockScreen } from './ClientInteractiveApp/components/SubscriptionNotices';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
+import { cleanDecimal as cleanArabicNumStr } from './ClientInteractiveApp/utils/numberInput.js';
 
 const PAIN_AREAS = [
   { id: 'KNEE', label: 'الركبة' },
@@ -16,15 +19,6 @@ const PAIN_AREAS = [
   { id: 'ANKLE', label: 'الكاحل' },
   { id: 'NECK', label: 'الرقبة' },
 ];
-
-function cleanArabicNumStr(val) {
-  if (val === null || val === undefined) return '';
-  return String(val)
-    .replace(/[٠١٢٣٤٥٦٧٨٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/[۰۱۲۳۴۵۶۷۸۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-    .replace(/,/g, '.')
-    .replace(/[^\d.]/g, '');
-}
 
 // B28 (P11 / C22): a typed number next to a range slider. The sliders
 // used to be settable only by tapping the track — in RTL the tap lands on
@@ -98,24 +92,67 @@ const formatCairo = (iso) => {
   return d.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 };
 
-/** When the check-in window opens and closes, shown before the client fills the form. */
-function CheckinScheduleNotice({ clientCode }) {
-  const [schedule, setSchedule] = useState(null);
-  useEffect(() => {
-    const token = localStorage.getItem('kz_client_token') || localStorage.getItem('token') || localStorage.getItem('z_auth_token');
-    if (!token) return undefined;
-    let cancelled = false;
-    const query = clientCode ? `?client_id=${encodeURIComponent(String(clientCode).replace(/^#+/, ''))}` : '';
-    Promise.resolve(fetch(`${API_BASE}/api/v1/checkin/schedule${query}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }))
-      .then((res) => (res?.ok ? res.json() : null))
-      .then((data) => { if (!cancelled && data?.schedule) setSchedule(data.schedule); })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [clientCode]);
+// The server refuses a submission for these, so the form is not offered.
+const CLOSED_CODES = ['DUPLICATE_CHECKIN_SUBMISSION', 'CHECKIN_WINDOW_NOT_OPEN', 'CHECKIN_WINDOW_EXPIRED'];
 
+const formValue = (v) => (v === null || v === undefined ? '' : String(v));
+
+/** The stored pending check-in as form values. Safety answers are not stored, so they are asked again. */
+function formFromStored(row, empty) {
+  const bio = row.biofeedback || {};
+  const pain = Array.isArray(row.pain_reports) ? row.pain_reports[0] : null;
+  const days = Array.isArray(row.daily_weights_kg) && row.daily_weights_kg.length === 7 ? row.daily_weights_kg.map(String) : empty.daily_weights;
+  return {
+    ...empty,
+    weight_kg: formValue(row.average_weight_kg),
+    daily_weights: days,
+    has_joint_pain: pain ? true : null,
+    pain_area: pain?.area || '',
+    pain_level: pain?.pain_level ?? null,
+    average_daily_calories: formValue(row.analysis_output?.reported_intake_kcal),
+    average_daily_steps: formValue(bio.average_daily_steps),
+    waist_circumference_cm: formValue(row.waist_circumference_cm),
+    nutrition_adherence_percent: row.nutrition_adherence_percent ?? null,
+    workouts_completed: row.workouts_completed ?? null,
+    biofeedback: { energyLevel: bio.energy_10 ?? null, sleepQuality: bio.sleep_10 ?? null, hungerLevel: bio.hunger_10 ?? null },
+    client_notes: bio.client_notes || '',
+    lifestyle_variance: row.lifestyle_variance ?? null,
+    bowel_regularity: row.bowel_regularity ?? null,
+    sleep_stress_composite: row.sleep_stress_composite ?? null,
+    menstrual_phase: row.menstrual_phase ?? null,
+    next_week_travel: row.next_week_travel ?? null,
+    next_week_gym_available: row.next_week_gym_available ?? null,
+    next_week_realistic_days: row.next_week_realistic_days ?? null,
+    next_week_notes: row.next_week_notes || '',
+  };
+}
+
+/**
+ * On an edit, a field left empty that was not filled from the stored check-in is not sent, so the
+ * server keeps what it has. A field the client emptied is sent empty.
+ */
+function dropUntouched(payload, filled) {
+  const empty = (v) => v === null || v === undefined || v === '';
+  const out = { ...payload, biofeedback: { ...payload.biofeedback } };
+  for (const key of ['waist_circumference_cm', 'client_notes', 'lifestyle_variance', 'bowel_regularity', 'sleep_stress_composite', 'menstrual_phase', 'next_week_travel', 'next_week_gym_available', 'next_week_realistic_days', 'next_week_notes']) {
+    if (empty(out[key]) && empty(filled?.[key])) delete out[key];
+  }
+  for (const [camel, snake] of [['energyLevel', 'energy_level'], ['sleepQuality', 'sleep_quality'], ['hungerLevel', 'hunger_level']]) {
+    if (empty(out.biofeedback[camel]) && empty(filled?.biofeedback?.[camel])) {
+      delete out.biofeedback[camel];
+      delete out.biofeedback[snake];
+    }
+  }
+  return out;
+}
+
+/** When the check-in window opens and closes, shown before the client fills the form. */
+function CheckinScheduleNotice({ schedule }) {
   if (!schedule?.message_ar) return null;
-  const opens = formatCairo(schedule.window_opens_at);
-  const closes = formatCairo(schedule.window_closes_at);
+  // While editing, or after approval, these dates describe the window already used.
+  const used = schedule.code === 'CHECKIN_EDITABLE_PENDING' || schedule.code === 'DUPLICATE_CHECKIN_SUBMISSION';
+  const opens = used ? '' : formatCairo(schedule.window_opens_at);
+  const closes = used ? '' : formatCairo(schedule.window_closes_at);
   return (
     <div data-testid="checkin-schedule" style={{ background: schedule.allowed ? '#F0FDF4' : '#FFFBEB', border: `1px solid ${schedule.allowed ? '#BBF7D0' : '#FDE68A'}`, borderRadius: '8px', padding: '12px 16px', fontSize: '12.5px', color: '#0F172A', lineHeight: 1.7 }}>
       <strong style={{ display: 'block' }}>{schedule.message_ar}</strong>
@@ -126,6 +163,7 @@ function CheckinScheduleNotice({ clientCode }) {
 
 export default function WeeklyCheckinForm() {
   const navigate = useNavigate();
+  const { subscription, isLocked } = useClientSubscription();
   const [searchParams] = useSearchParams();
   const [step, setStep] = useState(1);
   const [showExtraDetails, setShowExtraDetails] = useState(false);
@@ -219,6 +257,39 @@ export default function WeeklyCheckinForm() {
     next_week_realistic_days: null,
     next_week_notes: ''
   });
+
+  // The check-in window and, when this week's check-in is still waiting for the coach, its stored values.
+  const [schedule, setSchedule] = useState(null);
+  const [loadingStored, setLoadingStored] = useState(false);
+  const filledRef = useRef(null);
+  useEffect(() => {
+    const token = localStorage.getItem('kz_client_token') || localStorage.getItem('token') || localStorage.getItem('z_auth_token');
+    if (!token) return undefined;
+    let cancelled = false;
+    const code = String(initialClientCode || '').replace(/^#+/, '');
+    const get = (path) => Promise.resolve(fetch(`${API_BASE}/api/v1/checkin/${path}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }))
+      .then((res) => (res?.ok ? res.json() : null));
+    setSchedule(null);
+    filledRef.current = null;
+    setLoadingStored(true);
+    get(`schedule${code ? `?client_id=${encodeURIComponent(code)}` : ''}`)
+      .then(async (data) => {
+        if (cancelled || !data?.schedule) return;
+        setSchedule(data.schedule);
+        const id = data.schedule.editable_checkin_id;
+        if (!id) return;
+        const history = await get(`client/${encodeURIComponent(code || data.schedule.user_id)}`);
+        const row = history?.checkins?.find((c) => c.id === id);
+        if (cancelled || !row) return;
+        setFormData((current) => {
+          filledRef.current = formFromStored(row, current);
+          return filledRef.current;
+        });
+      })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLoadingStored(false); });
+    return () => { cancelled = true; };
+  }, [initialClientCode]);
 
   // Weekly Progress Photos (Front, Side, Back)
   const [photos, setPhotos] = useState({
@@ -426,6 +497,8 @@ export default function WeeklyCheckinForm() {
           : [],
         exertional_chest_pain: formData.exertional_chest_pain == null ? null : Boolean(formData.exertional_chest_pain),
         syncope: formData.syncope == null ? null : Boolean(formData.syncope),
+        // The form asks about fainting and severe dizziness in one question: its answer is both (T3-10).
+        concerning_dizziness: formData.syncope == null ? null : Boolean(formData.syncope),
         client_notes: formData.client_notes,
         fasting_transition: formData.fasting_transition,
         photos: photosPayload,
@@ -454,7 +527,7 @@ export default function WeeklyCheckinForm() {
           'Content-Type': 'application/json',
           ...(submitToken ? { Authorization: `Bearer ${submitToken}` } : {})
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(schedule?.editable_checkin_id ? dropUntouched(payload, filledRef.current) : payload)
       });
 
       const data = await res.json().catch(() => null);
@@ -507,6 +580,24 @@ export default function WeeklyCheckinForm() {
       biofeedback: { ...formData.biofeedback, [field]: parseInt(value) }
     });
   };
+
+  // An expired or frozen subscription cannot send a check-in: say so before the form is filled.
+  if (isLocked) return <SubscriptionLockScreen subscription={subscription} />;
+
+  // Nothing to fill when the server would refuse it: show the reason only.
+  if (step !== 4 && schedule?.allowed === false && CLOSED_CODES.includes(schedule.code)) {
+    return (
+      <div dir="rtl" style={{ minHeight: '100vh', background: '#F8FAFC', color: '#0F172A', fontFamily: 'Cairo, sans-serif', padding: '24px 16px', boxSizing: 'border-box' }}>
+        <div style={{ maxWidth: '580px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <h1 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>استمارة التقييم الأسبوعي</h1>
+          <CheckinScheduleNotice schedule={schedule} />
+          <button type="button" onClick={() => navigate('/client/today')} style={{ height: '42px', borderRadius: '8px', background: '#0F172A', color: '#FFFFFF', fontSize: '13px', fontWeight: 700, border: 'none', cursor: 'pointer' }}>
+            العودة إلى تطبيقي اليومي
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div 
@@ -574,7 +665,7 @@ export default function WeeklyCheckinForm() {
         {step !== 4 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
-            <CheckinScheduleNotice clientCode={initialClientCode} />
+            <CheckinScheduleNotice schedule={schedule} />
             
             {/* Client Identification Card */}
             <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '16px', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.04)' }}>
@@ -1565,7 +1656,7 @@ export default function WeeklyCheckinForm() {
             <button 
               type="button"
               onClick={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || loadingStored}
               style={{
                 width: '100%',
                 height: '44px',

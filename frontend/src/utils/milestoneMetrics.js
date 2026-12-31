@@ -10,13 +10,15 @@
  * unknown the card must refuse to render instead of celebrating fiction.
  */
 function finiteNumber(value) {
+  if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
 export function resolveMilestoneMetrics({ client = {}, activeCheckin = {}, history = [] } = {}) {
   const list = Array.isArray(history) ? history : [];
-  const first = list[0] || {};
+  // A single check-in is today's reading, not a starting point.
+  const first = (list.length > 1 && list[0]) || {};
   const last = list[list.length - 1] || {};
   const metrics = activeCheckin?.metrics || {};
   const bio = activeCheckin?.biofeedback || {};

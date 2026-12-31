@@ -145,15 +145,15 @@ export default function InteractivePhotoComparisonStudio({
   const availableWeeks = history && history.length > 0 ? history : [
     { 
       week: 0, 
-      weight: client.start_weight || client.weight_kg || 78.5, 
-      waist: 88, 
+      weight: client.start_weight || client.weight_kg || null,
+      waist: null,
       date: 'نقطة البداية',
       photos: { front: null, side: null, back: null }
     },
     { 
       week: activeCheckin.week_number || 4, 
-      weight: activeCheckin.metrics?.current_weight || 74.0, 
-      waist: activeCheckin.metrics?.waist_current || 82, 
+      weight: activeCheckin.metrics?.current_weight || null,
+      waist: activeCheckin.metrics?.waist_current || null,
       date: activeCheckin.submission_date || 'التقييم الحالي',
       photos: activeCheckin.photos || { front: null, side: null, back: null }
     }
@@ -164,6 +164,9 @@ export default function InteractivePhotoComparisonStudio({
 
   const beforeEntry = availableWeeks[beforeWeekIdx] || availableWeeks[0];
   const afterEntry = availableWeeks[afterWeekIdx] || availableWeeks[availableWeeks.length - 1];
+
+  // One check-in cannot be compared with itself.
+  const hasComparison = beforeEntry.week !== afterEntry.week;
 
   // استخراج رابط الصورة الفعلي لكل مرحلة وزاوية
   const getPhotoFor = (stage, selectedAngle) => {
@@ -196,18 +199,18 @@ export default function InteractivePhotoComparisonStudio({
     return entry[`${angleKey}_url`] || entry[`${angleKey}_photo`] || null;
   };
 
-  const beforePhoto = getPhotoFor('BEFORE', angle);
+  const beforePhoto = hasComparison ? getPhotoFor('BEFORE', angle) : uploadedPhotos.before[angle];
   const afterPhoto = getPhotoFor('CURRENT', angle);
 
   // إحصائيات التحول
   const stats = calculateTransformationStats({
-    beforeWeight: beforeEntry.weight,
+    beforeWeight: hasComparison ? beforeEntry.weight : null,
     afterWeight: afterEntry.weight,
-    beforeWaist: beforeEntry.waist || 85,
-    afterWaist: afterEntry.waist || 80,
+    beforeWaist: hasComparison ? beforeEntry.waist : null,
+    afterWaist: afterEntry.waist,
     beforeWeek: beforeEntry.week,
     afterWeek: afterEntry.week,
-    adherence: afterEntry.adherence || 94
+    adherence: afterEntry.adherence ?? null
   });
 
   // معالجة رفع صورة محلياً (مضغوطة بدقة فائقة)
@@ -246,14 +249,14 @@ export default function InteractivePhotoComparisonStudio({
         beforeData: {
           week: beforeEntry.week,
           weight: beforeEntry.weight,
-          waist: beforeEntry.waist || 85,
+          waist: beforeEntry.waist,
           date: beforeEntry.date,
           photoUrl: beforePhoto
         },
         afterData: {
           week: afterEntry.week,
           weight: afterEntry.weight,
-          waist: afterEntry.waist || 80,
+          waist: afterEntry.waist,
           date: afterEntry.date,
           photoUrl: afterPhoto
         },
@@ -349,6 +352,7 @@ export default function InteractivePhotoComparisonStudio({
           {/* كبسولة محددات المقارنة المنظمة */}
           <div style={{
             display: 'inline-flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             gap: '6px',
             background: '#F8FAFC',
@@ -415,7 +419,10 @@ export default function InteractivePhotoComparisonStudio({
           <button
             type="button"
             onClick={() => setShowMarketingModal(true)}
+            disabled={!hasComparison}
+            title={hasComparison ? undefined : 'لا توجد متابعة سابقة للمقارنة'}
             style={{
+              opacity: hasComparison ? 1 : 0.5,
               padding: '6px 12px',
               borderRadius: '8px',
               border: 'none',
@@ -461,15 +468,15 @@ export default function InteractivePhotoComparisonStudio({
 
       {/* 2. منطقة المقارنة البصرية (عرض متجاور هادئ ومنظم) */}
       <div style={{ position: 'relative', background: '#FAFAFA', padding: '16px', minHeight: '320px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', width: '100%', maxWidth: '720px' }}>
+        <div className="z-stack-phone" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', width: '100%', maxWidth: '720px' }}>
           
           {/* كارت قبل (BEFORE) */}
           <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '12px', display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative' }}>
             <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #F1F5F9', paddingBottom: '6px', marginBottom: '8px' }}>
               <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#64748B' }}>
-                الأسبوع {beforeEntry.week} (البداية)
+                {hasComparison ? `الأسبوع ${beforeEntry.week} (البداية)` : 'قبل'}
               </span>
-              <span style={{ fontSize: '10.5px', color: '#94A3B8' }}>{beforeEntry.date}</span>
+              <span style={{ fontSize: '10.5px', color: '#94A3B8' }}>{hasComparison ? beforeEntry.date : ''}</span>
             </div>
 
             {/* الصورة أو المجسم */}
@@ -522,8 +529,12 @@ export default function InteractivePhotoComparisonStudio({
 
             {/* أرقام القياسات */}
             <div style={{ width: '100%', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '6px', padding: '6px 8px', display: 'flex', justifyContent: 'space-around', fontSize: '11px', marginTop: '8px' }}>
-              <span>الوزن: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono' }}>{beforeEntry.weight} كجم</strong></span>
-              {beforeEntry.waist && <span>الخصر: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono' }}>{beforeEntry.waist} سم</strong></span>}
+              {hasComparison ? (
+                <>
+                  <span>الوزن: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono' }}>{beforeEntry.weight} كجم</strong></span>
+                  {beforeEntry.waist && <span>الخصر: <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono' }}>{beforeEntry.waist} سم</strong></span>}
+                </>
+              ) : <span>لا توجد متابعة سابقة للمقارنة</span>}
             </div>
           </div>
 
@@ -603,20 +614,20 @@ export default function InteractivePhotoComparisonStudio({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '11px' }}>
           <span>
-            فارق الوزن: <strong style={{ color: stats.weightDiff < 0 ? '#16A34A' : (stats.weightDiff === 0 ? '#64748B' : '#DC2626'), fontFamily: 'JetBrains Mono' }}>
-              {stats.weightDiff > 0 ? `+${stats.weightDiff}` : stats.weightDiff} كجم
+            فارق الوزن: <strong style={{ color: stats.weightDiff === null || stats.weightDiff === 0 ? '#64748B' : (stats.weightDiff < 0 ? '#16A34A' : '#DC2626'), fontFamily: 'JetBrains Mono' }}>
+              {stats.weightDiff === null ? 'غير معروف' : `${stats.weightDiff > 0 ? '+' : ''}${stats.weightDiff} كجم`}
             </strong>
           </span>
           <span>
-            تغير الخصر: <strong style={{ color: stats.waistDiff <= 0 ? '#16A34A' : '#DC2626', fontFamily: 'JetBrains Mono' }}>
-              {stats.waistDiff > 0 ? `+${stats.waistDiff}` : stats.waistDiff} سم
+            تغير الخصر: <strong style={{ color: stats.waistDiff === null ? '#64748B' : (stats.waistDiff <= 0 ? '#16A34A' : '#DC2626'), fontFamily: 'JetBrains Mono' }}>
+              {stats.waistDiff === null ? 'غير معروف' : `${stats.waistDiff > 0 ? '+' : ''}${stats.waistDiff} سم`}
             </strong>
           </span>
           <span style={{ color: '#64748B' }}>
-            المدة: <strong style={{ color: '#0F172A' }}>{formatWeeksCountAr(stats.weeksCount)}</strong>
+            المدة: <strong style={{ color: '#0F172A' }}>{hasComparison ? formatWeeksCountAr(stats.weeksCount) : 'غير معروف'}</strong>
           </span>
           <span style={{ color: '#64748B' }}>
-            الالتزام: <strong style={{ color: '#673DE6' }}>{stats.adherenceRate}%</strong>
+            الالتزام: <strong style={{ color: '#673DE6' }}>{stats.adherenceRate === null ? 'غير معروف' : `${stats.adherenceRate}%`}</strong>
           </span>
         </div>
       </div>
@@ -683,7 +694,7 @@ export default function InteractivePhotoComparisonStudio({
             </div>
 
             {/* محتوى النافذة */}
-            <div style={{ padding: '16px', display: 'grid', gridTemplateColumns: '1fr 340px', gap: '16px', background: '#F8FAFC' }}>
+            <div className="z-stack-tablet" style={{ padding: '16px', display: 'grid', gridTemplateColumns: '1fr 340px', gap: '16px', background: '#F8FAFC' }}>
               
               {/* المعاينة الحية للكارت */}
               <div style={{ background: '#0F172A', borderRadius: '10px', padding: '14px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '440px', position: 'relative' }}>
@@ -837,12 +848,14 @@ export default function InteractivePhotoComparisonStudio({
             {/* فوتر النافذة */}
             <div style={{ padding: '12px 18px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11.5px' }}>
               <span style={{ color: '#475569' }}>
-                {stats.weightDiff < 0 ? (
-                  <>الكارت يوثق نزول <strong>{Math.abs(stats.weightDiff)} كجم</strong> خلال <strong>{formatWeeksCountAr(stats.weeksCount)}</strong> بنسبة التزام <strong>{stats.adherenceRate}%</strong></>
+                {stats.weightDiff === null ? (
+                  <>لا توجد قراءتان للوزن، فلا يُعرض فارق.</>
+                ) : stats.weightDiff < 0 ? (
+                  <>الكارت يوثق نزول <strong>{Math.abs(stats.weightDiff)} كجم</strong> خلال <strong>{formatWeeksCountAr(stats.weeksCount)}</strong>{stats.adherenceRate === null ? null : <> بنسبة التزام <strong>{stats.adherenceRate}%</strong></>}</>
                 ) : stats.weightDiff > 0 ? (
-                  <>الكارت يوثق زيادة <strong>{Math.abs(stats.weightDiff)} كجم</strong> خلال <strong>{formatWeeksCountAr(stats.weeksCount)}</strong> بنسبة التزام <strong>{stats.adherenceRate}%</strong></>
+                  <>الكارت يوثق زيادة <strong>{Math.abs(stats.weightDiff)} كجم</strong> خلال <strong>{formatWeeksCountAr(stats.weeksCount)}</strong>{stats.adherenceRate === null ? null : <> بنسبة التزام <strong>{stats.adherenceRate}%</strong></>}</>
                 ) : (
-                  <>الكارت يوثق <strong>ثبات الوزن</strong> خلال <strong>{formatWeeksCountAr(stats.weeksCount)}</strong> بنسبة التزام <strong>{stats.adherenceRate}%</strong></>
+                  <>الكارت يوثق <strong>ثبات الوزن</strong> خلال <strong>{formatWeeksCountAr(stats.weeksCount)}</strong>{stats.adherenceRate === null ? null : <> بنسبة التزام <strong>{stats.adherenceRate}%</strong></>}</>
                 )}
               </span>
               <button
@@ -917,12 +930,12 @@ export default function InteractivePhotoComparisonStudio({
             </div>
 
             <div style={{ padding: '24px', display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#F1F5F9', minHeight: '420px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', width: '100%', maxWidth: '800px' }}>
+              <div className="z-stack-phone" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', width: '100%', maxWidth: '800px' }}>
                 
                 {/* كارت قبل في ملء الشاشة */}
                 <div style={{ background: '#FFFFFF', padding: '16px', borderRadius: '10px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
                   <span style={{ fontSize: '13px', fontWeight: 800, color: '#64748B', display: 'block', marginBottom: '8px' }}>
-                    الأسبوع {beforeEntry.week} (البداية) • {beforeEntry.weight} كجم
+                    {hasComparison ? `الأسبوع ${beforeEntry.week} (البداية) • ${beforeEntry.weight} كجم` : 'قبل'}
                   </span>
                   <div style={{ height: '320px', overflow: 'hidden', borderRadius: '6px', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {beforePhoto ? (
@@ -952,7 +965,7 @@ export default function InteractivePhotoComparisonStudio({
 
             <div style={{ padding: '12px 18px', background: '#FFFFFF', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
               <span style={{ color: '#64748B' }}>
-                مقارنة بين الأسبوع <strong>{beforeEntry.week}</strong> والأسبوع <strong>{afterEntry.week}</strong> ({stats.weeksCount} أسابيع)
+                {hasComparison ? <>مقارنة بين الأسبوع <strong>{beforeEntry.week}</strong> والأسبوع <strong>{afterEntry.week}</strong> ({stats.weeksCount} أسابيع)</> : 'لا توجد متابعة سابقة للمقارنة'}
               </span>
               <button
                 type="button"

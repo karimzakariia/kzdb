@@ -44,18 +44,17 @@ export function biofeedbackDisplay10(biofeedback) {
  * energy_in_gym survives only as a legacy alias: the server reads it as
  * an input alias but never stores it, so reading it first made the
  * composite (and the energy bar) a constant 4 whatever the client sent.
- * Fallbacks are the page's own (sleep 4, energy 4, hunger 3, stress 2).
+ * A value the check-in does not carry is null: the page says so, it never
+ * fills one in (T3-14). A stored stress of 2 is treated as not carried: no
+ * form asks about stress, and the server used to store 2 by default.
  */
 export function biofeedbackEngineTrio(biofeedback) {
   const bio = biofeedback && typeof biofeedback === "object" ? biofeedback : {};
-  const read = (v, fallback) => {
-    const n = finiteNumberOrNull(v);
-    return n === null ? fallback : n;
-  };
+  const stress = finiteNumberOrNull(bio.stress_level);
   return {
-    sleep: read(bio.sleep_quality, 4),
-    energy: read(bio.energy_level ?? bio.energy_in_gym, 4),
-    hunger: read(bio.hunger_level, 3),
-    stress: read(bio.stress_level, 2),
+    sleep: finiteNumberOrNull(bio.sleep_quality),
+    energy: finiteNumberOrNull(bio.energy_level ?? bio.energy_in_gym),
+    hunger: finiteNumberOrNull(bio.hunger_level),
+    stress: stress === 2 ? null : stress,
   };
 }

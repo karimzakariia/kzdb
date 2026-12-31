@@ -131,7 +131,7 @@ function resolveTrioValue(biofeedback, snakeKey, camelKey, extraKey, fallback) {
 
 export async function submitCheckin(req, res) {
   try {
-    const {
+    let {
       user_id,
       client_id,
       week_number,
@@ -314,28 +314,6 @@ export async function submitCheckin(req, res) {
       targetWeekNumber = (Number(lastWeek) || 0) + 1;
     }
 
-    // P1-B10: weekly weight = MEDIAN of the 7 morning weigh-ins when given
-    // (one bad scale day no longer drags the week), else the single entry.
-    const dailyWeights = validDailyWeights ? req.body.daily_weights_kg.map((w) => Number(w)) : null;
-    const weeklyWeight = dailyWeights
-      ? Math.round((medianOfNumbers(dailyWeights) ?? parsedWeight) * 100) / 100
-      : parsedWeight;
-    // Optional: the client's own average daily calories this week (feeds the adaptive TDEE).
-    const reportedIntake = Number(req.body.average_daily_calories);
-    const reportedIntakeKcal = Number.isFinite(reportedIntake) && reportedIntake >= 800 && reportedIntake <= 6000 ? Math.round(reportedIntake) : null;
-    // B37-4: the actual average daily steps this week — OPTIONAL. Absent
-    // stays absent and never breaks the check-in; an answered value is
-    // stored in the existing biofeedback JSON (no new column/migration)
-    // so the coach's steps-upgrade decision rests on real adherence.
-    const actualSteps = resolveActualAverageDailySteps(req.body);
-    if (actualSteps.invalid) {
-      return res.status(400).json({
-        success: false,
-        code: "INVALID_AVERAGE_DAILY_STEPS",
-        error: "متوسط الخطوات اليومية لازم يكون رقم بين 0 و 100000 خطوة، أو سيبه فاضي لأنه اختياري.",
-      });
-    }
-
     // Prevent duplicate check-in submission for the same trainee and week.
     // B29-P2 (Karim's decision 2026-11-12): a still-unapproved
     // (PENDING_REVIEW) check-in for this week is editable — the same
@@ -356,6 +334,53 @@ export async function submitCheckin(req, res) {
         error: `تم اعتماد متابعة الأسبوع (${targetWeekNumber}) ولا يمكن تعديلها بعد الاعتماد`,
         code: "CHECKIN_ALREADY_APPROVED",
         existing_checkin_id: existingCheckin.id,
+      });
+    }
+
+    // Editing the pending check-in (T3-13): a field that was not sent keeps its stored value.
+    // A field sent empty was emptied on purpose. Safety answers are never carried over.
+    const kept = isResubmitOfPending ? existingCheckin : null;
+    const storedBio = kept?.biofeedback || {};
+    if (kept) {
+      const unsent = (key, value) => (req.body[key] === undefined ? kept[key] ?? value : value);
+      waist_circumference_cm = unsent("waist_circumference_cm", waist_circumference_cm);
+      workouts_completed = unsent("workouts_completed", workouts_completed);
+      pain_reports = unsent("pain_reports", pain_reports);
+      lifestyle_variance = unsent("lifestyle_variance", lifestyle_variance);
+      bowel_regularity = unsent("bowel_regularity", bowel_regularity);
+      sleep_stress_composite = unsent("sleep_stress_composite", sleep_stress_composite);
+      menstrual_phase = unsent("menstrual_phase", menstrual_phase);
+      next_week_travel = unsent("next_week_travel", next_week_travel);
+      next_week_gym_available = unsent("next_week_gym_available", next_week_gym_available);
+      next_week_realistic_days = unsent("next_week_realistic_days", next_week_realistic_days);
+      next_week_notes = unsent("next_week_notes", next_week_notes);
+      if (req.body.client_notes === undefined && req.body.notes === undefined) client_notes = storedBio.client_notes || "";
+    }
+
+    // P1-B10: weekly weight = MEDIAN of the 7 morning weigh-ins when given
+    // (one bad scale day no longer drags the week), else the single entry.
+    let dailyWeights = validDailyWeights ? req.body.daily_weights_kg.map((w) => Number(w)) : null;
+    if (kept && req.body.daily_weights_kg === undefined && kept.daily_weights_kg?.length === 7 && parsedWeight === Number(kept.average_weight_kg)) {
+      dailyWeights = kept.daily_weights_kg.map(Number);
+    }
+    const weeklyWeight = dailyWeights
+      ? Math.round((medianOfNumbers(dailyWeights) ?? parsedWeight) * 100) / 100
+      : parsedWeight;
+    // Optional: the client's own average daily calories this week (feeds the adaptive TDEE).
+    const reportedIntake = Number(req.body.average_daily_calories === undefined ? kept?.analysis_output?.reported_intake_kcal : req.body.average_daily_calories);
+    const reportedIntakeKcal = Number.isFinite(reportedIntake) && reportedIntake >= 800 && reportedIntake <= 6000 ? Math.round(reportedIntake) : null;
+    // B37-4: the actual average daily steps this week — OPTIONAL. Absent
+    // stays absent and never breaks the check-in; an answered value is
+    // stored in the existing biofeedback JSON (no new column/migration)
+    // so the coach's steps-upgrade decision rests on real adherence.
+    const actualSteps = resolveActualAverageDailySteps(req.body.average_daily_steps === undefined && storedBio.average_daily_steps != null
+      ? { ...req.body, average_daily_steps: storedBio.average_daily_steps }
+      : req.body);
+    if (actualSteps.invalid) {
+      return res.status(400).json({
+        success: false,
+        code: "INVALID_AVERAGE_DAILY_STEPS",
+        error: "متوسط الخطوات اليومية لازم يكون رقم بين 0 و 100000 خطوة، أو سيبه فاضي لأنه اختياري.",
       });
     }
 
@@ -446,12 +471,28 @@ export async function submitCheckin(req, res) {
     // absent, never fabricated); a value the client never chose stays
     // absent too (resolveTrioValue with a null fallback).
     const formBiofeedbackScale10 = Number(req.body.biofeedback_scale) === 10;
-    const rawEnergy10 = formBiofeedbackScale10
-      ? nullableNumber(resolveTrioValue(biofeedback, "energy_level", "energyLevel", "energy_in_gym", null))
-      : null;
-    const rawSleep10 = formBiofeedbackScale10
-      ? nullableNumber(resolveTrioValue(biofeedback, "sleep_quality", "sleepQuality", null, null))
-      : null;
+    // T3-14: only what was answered is stored. An absent value is not replaced by a default (the engine
+    // fires nothing on an absent one); an explicit null stays null, "asked but not chosen".
+    const trio = {};
+    const raw10 = {};
+    for (const [key, camel, extra, key10] of [
+      ["hunger_level", "hungerLevel", null, "hunger_10"],
+      ["energy_level", "energyLevel", "energy_in_gym", "energy_10"],
+      ["sleep_quality", "sleepQuality", null, "sleep_10"],
+    ]) {
+      const value = resolveTrioValue(biofeedback, key, camel, extra, undefined);
+      if (value !== undefined) {
+        trio[key] = toEngineScale(value, req.body.biofeedback_scale);
+        if (formBiofeedbackScale10 && nullableNumber(value) != null) raw10[key10] = nullableNumber(value);
+      } else {
+        if (storedBio[key] !== undefined) trio[key] = storedBio[key];
+        if (storedBio[key10] !== undefined) raw10[key10] = storedBio[key10];
+      }
+    }
+    for (const [key, camel] of [["sleep_hours", "sleepHours"], ["stress_level", "stressLevel"]]) {
+      const value = biofeedback[key] ?? biofeedback[camel] ?? storedBio[key];
+      if (nullableNumber(value) != null) trio[key] = Number(value);
+    }
 
     const evalInput = {
       primary_goal: primaryGoal,
@@ -468,16 +509,11 @@ export async function submitCheckin(req, res) {
       workouts_completed: Number(workouts_completed),
       workouts_scheduled: effectiveWorkoutsScheduled,
       biofeedback: {
-        hunger_level: toEngineScale(resolveTrioValue(biofeedback, "hunger_level", "hungerLevel", null, 2), req.body.biofeedback_scale),
-        energy_level: toEngineScale(resolveTrioValue(biofeedback, "energy_level", "energyLevel", "energy_in_gym", 4), req.body.biofeedback_scale),
-        sleep_quality: toEngineScale(resolveTrioValue(biofeedback, "sleep_quality", "sleepQuality", null, 4), req.body.biofeedback_scale),
+        ...trio,
         // C37: the sent 1-10 values, for the coach review page's "/10"
-        // cells. Absent when the client never chose, or the input was
+        // cells and for reopening the form. Absent when the client never chose, or the input was
         // not on the 1-10 scale — never fabricated, never a fallback.
-        ...(rawEnergy10 != null ? { energy_10: rawEnergy10 } : {}),
-        ...(rawSleep10 != null ? { sleep_10: rawSleep10 } : {}),
-        sleep_hours: Number(biofeedback.sleep_hours ?? biofeedback.sleepHours ?? 7),
-        stress_level: Number(biofeedback.stress_level ?? biofeedback.stressLevel ?? 2),
+        ...raw10,
         // B37-4: the optional actual average daily steps, stored only
         // when answered — absence is never fabricated into a number.
         ...(actualSteps.value != null ? { average_daily_steps: actualSteps.value } : {}),
@@ -1898,7 +1934,9 @@ export async function approveCheckin(req, res) {
     // (which asserts non-sending only inside that block) is unaffected.
     User.findByPk(checkin.user_id, { attributes: ["client_code"] }).then((owner) => {
       if (owner?.client_code) {
-        return notifyCheckinReviewed(owner.client_code, coach_notes || "");
+        return notifyCheckinReviewed(owner.client_code, coach_notes || "", {
+          programAdapted: Boolean((shouldAdaptProgram && latestProgram?.program_data) || safetyCorrectionApplied),
+        });
       }
       return null;
     }).catch((notifyErr) => {
@@ -2443,12 +2481,18 @@ export async function logWorkout(req, res) {
       }
     }
 
+    // The time of training as the client's device saw it (an offline log arrives later). Only a
+    // time from the last 14 days, never a future one; otherwise the column's default (now).
+    const trainedAt = Date.parse(req.body.completed_at);
+    const age = Date.now() - trainedAt;
+
     const log = await WorkoutLog.create({
       user_id: userObj.id,
       program_id,
       week_number,
       day_number,
       session_title,
+      ...(age >= 0 && age <= 14 * 86400000 ? { completed_at: new Date(trainedAt) } : {}),
       is_quick_completed: Boolean(is_quick_completed),
       logged_exercises: cleanExercises,
       duration_minutes,

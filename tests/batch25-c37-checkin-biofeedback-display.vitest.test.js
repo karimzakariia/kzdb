@@ -73,9 +73,9 @@ describe('biofeedbackEngineTrio (C37)', () => {
     expect(biofeedbackEngineTrio(STORED_AFTER_FIX)).toEqual({ sleep: 4, energy: 4, hunger: 3, stress: 3 });
   });
 
-  it('keeps the page defaults for a missing biofeedback object', () => {
-    expect(biofeedbackEngineTrio(null)).toEqual({ sleep: 4, energy: 4, hunger: 3, stress: 2 });
-    expect(biofeedbackEngineTrio({})).toEqual({ sleep: 4, energy: 4, hunger: 3, stress: 2 });
+  it('returns unknown, never a default, for a missing biofeedback object', () => {
+    expect(biofeedbackEngineTrio(null)).toEqual({ sleep: null, energy: null, hunger: null, stress: null });
+    expect(biofeedbackEngineTrio({})).toEqual({ sleep: null, energy: null, hunger: null, stress: null });
   });
 
   it('still honours the legacy energy_in_gym alias when energy_level is absent', () => {

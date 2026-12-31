@@ -167,12 +167,13 @@ export const notifyProgramPublished = (clientCode, planName = "الخطة الت
   });
 };
 
-export const notifyCheckinReviewed = (clientCode, coachFeedbackSummary = "") => {
-  const preview = coachFeedbackSummary ? `\nتوجيه الكوتش: ${coachFeedbackSummary.substring(0, 80)}...` : "";
+export const notifyCheckinReviewed = (clientCode, coachFeedbackSummary = "", { programAdapted = false } = {}) => {
+  const note = String(coachFeedbackSummary || "");
+  const preview = note ? `\nتوجيه الكوتش: ${note.length > 80 ? `${note.substring(0, 80)}...` : note}` : "";
   return deliverNotification({
     clientCode,
     title: "تمت مراجعة تقرير الشيك إن الأسبوعي",
-    body: `قام الكوتش بمراجعة قياساتك وصورك وإرفاق التقييم والتعديلات المطلوبة.${preview}`,
+    body: `${programAdapted ? "راجع الكوتش متابعتك الأسبوعية وحدّث برنامجك." : "راجع الكوتش متابعتك الأسبوعية."}${preview}`,
     payload: { type: "CHECKIN_REVIEWED", client_code: String(clientCode).trim() },
   });
 };

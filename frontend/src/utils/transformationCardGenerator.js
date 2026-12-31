@@ -43,21 +43,23 @@ export function formatWeeksCountAr(count) {
  * حساب إحصائيات وفوارق التحول بالأرقام الدقيقة
  */
 export function calculateTransformationStats({
-  beforeWeight = 80,
-  afterWeight = 72,
-  beforeWaist = 88,
-  afterWaist = 78,
+  beforeWeight = null,
+  afterWeight = null,
+  beforeWaist = null,
+  afterWaist = null,
   beforeWeek = 0,
   afterWeek = 8,
-  adherence = 94
+  adherence = null
 }) {
   const bWeight = Number(beforeWeight) || 0;
   const aWeight = Number(afterWeight) || 0;
   const bWaist = Number(beforeWaist) || 0;
   const aWaist = Number(afterWaist) || 0;
 
-  const weightDiff = Number((aWeight - bWeight).toFixed(1));
-  const waistDiff = Number((aWaist - bWaist).toFixed(1));
+  // A change needs two real readings; without them it is unknown, never computed from a stand-in.
+  const change = (before, after) => (before > 0 && after > 0 ? Number((after - before).toFixed(1)) : null);
+  const weightDiff = change(bWeight, aWeight);
+  const waistDiff = change(bWaist, aWaist);
   const weeksCount = Math.max(1, Math.abs(Number(afterWeek) - Number(beforeWeek)));
 
   return {
@@ -68,11 +70,11 @@ export function calculateTransformationStats({
     weightDiff,
     waistDiff,
     weeksCount,
-    adherenceRate: Math.min(100, Math.max(0, Number(adherence) || 94)),
-    isWeightLoss: weightDiff < 0,
-    isWaistLoss: waistDiff < 0,
-    weightText: weightDiff < 0 ? `${Math.abs(weightDiff)} كجم نزول` : (weightDiff > 0 ? `+${weightDiff} كجم زيادة` : 'ثبات تام'),
-    waistText: waistDiff < 0 ? `${Math.abs(waistDiff)} سم نزول` : (waistDiff > 0 ? `+${waistDiff} سم` : 'ثبات الخصر')
+    adherenceRate: adherence === null || adherence === '' || !Number.isFinite(Number(adherence)) ? null : Math.min(100, Math.max(0, Number(adherence))),
+    isWeightLoss: weightDiff !== null && weightDiff < 0,
+    isWaistLoss: waistDiff !== null && waistDiff < 0,
+    weightText: weightDiff === null ? 'غير معروف' : weightDiff < 0 ? `${Math.abs(weightDiff)} كجم نزول` : (weightDiff > 0 ? `+${weightDiff} كجم زيادة` : 'ثبات تام'),
+    waistText: waistDiff === null ? 'غير معروف' : waistDiff < 0 ? `${Math.abs(waistDiff)} سم نزول` : (waistDiff > 0 ? `+${waistDiff} سم` : 'ثبات الخصر')
   };
 }
 
@@ -188,8 +190,8 @@ function drawCoverImage(ctx, img, x, y, width, height) {
 export async function renderTransformationCard(canvas, {
   format = CARD_FORMATS.PORTRAIT_4_5,
   client = { name: 'المشترك المعتمد', code: '12' },
-  beforeData = { week: 0, weight: 80, waist: 88, date: 'البداية', photoUrl: null },
-  afterData = { week: 8, weight: 72, waist: 78, date: 'الأسبوع 8', photoUrl: null },
+  beforeData = { week: 0, weight: null, waist: null, date: 'البداية', photoUrl: null },
+  afterData = { week: 8, weight: null, waist: null, date: 'الأسبوع 8', photoUrl: null },
   privacy = {
     blurFace: false,
     hideClientName: true,
@@ -213,8 +215,7 @@ export async function renderTransformationCard(canvas, {
     beforeWaist: beforeData.waist,
     afterWaist: afterData.waist,
     beforeWeek: beforeData.week,
-    afterWeek: afterData.week,
-    adherence: 95
+    afterWeek: afterData.week
   });
 
   // 1. الفخامة والعمق: خلفية متدرجة كحلية داكنة ملكية
@@ -381,10 +382,10 @@ export async function renderTransformationCard(canvas, {
   const metricCards = [
     {
       title: 'فارق الوزن الصافي',
-      value: calculatedStats.weightDiff === 0 
+      value: calculatedStats.weightDiff === null ? 'غير معروف' : calculatedStats.weightDiff === 0
         ? '0.0 كجم' 
         : (calculatedStats.weightDiff < 0 ? `-${Math.abs(calculatedStats.weightDiff)} كجم` : `+${calculatedStats.weightDiff} كجم`),
-      sub: calculatedStats.weightDiff === 0 
+      sub: calculatedStats.weightDiff === null ? '' : calculatedStats.weightDiff === 0
         ? 'ثبات الوزن' 
         : (calculatedStats.weightDiff < 0 ? 'نزول دهون صافي' : 'بناء عضلي'),
       highlightColor: calculatedStats.weightDiff === 0 
@@ -393,10 +394,10 @@ export async function renderTransformationCard(canvas, {
     },
     {
       title: 'تغير محيط الوسط',
-      value: calculatedStats.waistDiff === 0 
+      value: calculatedStats.waistDiff === null ? 'غير معروف' : calculatedStats.waistDiff === 0
         ? '0 سم' 
         : (calculatedStats.waistDiff < 0 ? `-${Math.abs(calculatedStats.waistDiff)} سم` : `+${calculatedStats.waistDiff} سم`),
-      sub: calculatedStats.waistDiff === 0 ? 'ثبات المقاس' : 'انخفاض في مقاس الخصر',
+      sub: calculatedStats.waistDiff === null ? '' : calculatedStats.waistDiff === 0 ? 'ثبات المقاس' : calculatedStats.waistDiff < 0 ? 'انخفاض في مقاس الخصر' : 'زيادة في مقاس الخصر',
       highlightColor: '#22C55E'
     },
     {
@@ -407,7 +408,7 @@ export async function renderTransformationCard(canvas, {
     },
     {
       title: 'معدل الالتزام',
-      value: `${calculatedStats.adherenceRate}%`,
+      value: calculatedStats.adherenceRate === null ? 'غير معروف' : `${calculatedStats.adherenceRate}%`,
       sub: 'انضباط رياضي عالي',
       highlightColor: '#C4952D'
     }
@@ -491,7 +492,7 @@ export function buildTransformationWhatsAppShare({ client = {}, stats = null, be
     `أبرز نتائج الالتزام خلال ${calculated.weeksCount} أسابيع:`,
     `- فارق الوزن: ${calculated.weightText}`,
     `- تغير محيط الوسط: ${calculated.waistText}`,
-    `- نسبة الالتزام الإجمالية: ${calculated.adherenceRate}%`,
+    ...(calculated.adherenceRate === null ? [] : [`- نسبة الالتزام الإجمالية: ${calculated.adherenceRate}%`]),
     ``,
     `التفاصيل الكاملة والتوثيق البصري معتمد ومسجل بالمنظومة.`
   ];

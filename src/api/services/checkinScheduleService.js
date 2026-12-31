@@ -294,7 +294,10 @@ export async function evaluateClientCheckinSchedule(userId, now = new Date()) {
     allowed = true;
     code = "CHECKIN_WINDOW_OPEN";
     const hoursRemaining = Math.max(1, Math.round((closesAtMs - nowMs) / (60 * 60 * 1000)));
-    messageAr = `نافذة تسجيل المتابعة مفتوحة الآن (متبقي ${hoursRemaining} ساعة على انتهاء فترة السماح 72 ساعة).`;
+    // The first cycle opens at activation, before its due date: no 72-hour countdown yet (T3-12).
+    messageAr = nowMs < currentSchedule.windowOpensAt.getTime()
+      ? `نافذة تسجيل المتابعة مفتوحة الآن. موعد الاستحقاق ${currentSchedule.dueCairoYmd}، وبعده فترة سماح 72 ساعة.`
+      : `نافذة تسجيل المتابعة مفتوحة الآن (متبقي ${hoursRemaining} ساعة على انتهاء فترة السماح 72 ساعة).`;
   } else {
     // nowMs > closesAtMs
     status = "EXPIRED";

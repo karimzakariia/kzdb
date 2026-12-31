@@ -36,8 +36,10 @@ export function generateCheckinApprovalWhatsAppMessage(options = {}) {
     if (weightDiff !== undefined && weightDiff !== null && weightDiff !== 0) {
       const sign = weightDiff > 0 ? '+' : '';
       weightLine = `• الميزان الحالي: ${currentWeight} كجم (${sign}${weightDiff} كجم عن الأسبوع السابق)`;
-    } else {
+    } else if (weightDiff === 0) {
       weightLine = `• الميزان الحالي: ${currentWeight} كجم (ثبات ممتاز)`;
+    } else {
+      weightLine = `• الميزان الحالي: ${currentWeight} كجم`;
     }
   }
 

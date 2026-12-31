@@ -58,6 +58,11 @@ import { TierFilter } from '@/shared/components/tier-filter';
 // Real targets arrive from the lazy program fetch below; until then the
 // coach types numbers by hand, and handleApprove still sends only typed
 // fields (P0-A6).
+// The answers the check-in form stores, in Arabic. Anything else was not answered.
+const LIFESTYLE_LABELS = { NORMAL_WORK: 'روتين عمل طبيعي', HOME_VACATION: 'إجازة بالمنزل', TRAVEL_AWAY: 'سفر وتنقلات', DOUBLED_EFFORT: 'مجهود مضاعف', SICK_RECOVERY: 'وعكة أو إرهاق' };
+const BOWEL_LABELS = { REGULAR: 'منتظمة', IRREGULAR: 'متقلبة / عسر هضم', CONSTIPATED: 'إمساك أو انتفاخ' };
+const CYCLE_LABELS = { FOLLICULAR: 'الطور الجريبي', OVULATION: 'التبويض', LUTEAL: 'الطور الأصفري', MENSTRUATION: 'الدورة الحالية' };
+
 const EMPTY_MACRO_DRAFT = {
   calories: '',
   protein: '',
@@ -78,7 +83,6 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
 
   const colorPrimary = isMaxTier ? '#C4952D' : '#0284C7';
 
-  const startPoint = history[0];
   const latestPoint = history[history.length - 1];
   // P1-B11: no invented start (was: fallback 75 kg) and no invented
   // target (was: start minus 6 kg). The start anchor is the first
@@ -90,23 +94,32 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
   const targetWeightVal = Number(targetWeight || client.target_weight || NaN);
 
   const totalWeightDelta = +(currentWeightVal - startWeightVal).toFixed(1);
-  const startWaistVal = Number(startPoint.waist || 0);
-  const currentWaistVal = Number(latestPoint.waist || startWaistVal);
-  const totalWaistDelta = startWaistVal > 0 ? (currentWaistVal - startWaistVal) : 0;
+  // A change needs two real readings.
+  const waists = history.map((h) => Number(h.waist)).filter((w) => w > 0);
+  const totalWaistDelta = waists.length > 1 ? +(waists[waists.length - 1] - waists[0]).toFixed(1) : null;
 
-  const avgAdherence = Math.round(
-    history.reduce((sum, h) => sum + (Number(h.adherence) || 0), 0) / (history.length || 1)
-  );
+  const adherences = history.map((h) => h.adherence).filter((a) => a !== null && a !== undefined);
+  const avgAdherence = adherences.length
+    ? Math.round(adherences.reduce((sum, a) => sum + Number(a), 0) / adherences.length)
+    : null;
 
   // Biofeedback composite (C37: energy reads energy_level, the key the
   // server stores — energy_in_gym is only an input alias, never stored,
   // so reading it first made this a constant 4).
   const bio = activeCheckin?.biofeedback || {};
   const { sleep: sleepVal, energy: energyVal, hunger: hungerVal, stress: stressVal } = biofeedbackEngineTrio(bio);
-  const recoveryScore = Math.round(((sleepVal + energyVal + Math.max(1, 6 - stressVal)) / 15) * 10);
+  const stressScore = stressVal === null ? null : Math.max(1, 6 - stressVal);
+  const recoveryParts = [sleepVal, energyVal, stressScore].filter((v) => v !== null);
+  const recoveryScore = sleepVal === null || energyVal === null
+    ? null
+    : Math.round((recoveryParts.reduce((a, b) => a + b, 0) / (recoveryParts.length * 5)) * 10);
 
-  // Chart data extraction based on activeTab
-  const data = history.map((item, index) => {
+  // Chart data extraction based on activeTab: weeks without the reading are left out
+  const data = history.filter((item) => (
+    activeTab === 'waist' ? Number(item.waist) > 0
+      : activeTab === 'adherence' ? item.adherence !== null && item.adherence !== undefined
+        : true
+  )).map((item, index) => {
     let val = item.weight;
     let unit = 'كجم';
     let label = 'الوزن';
@@ -239,11 +252,11 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
           <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
             تغير محيط الخصر
           </span>
-          <div style={{ fontSize: '1.15rem', fontWeight: 800, color: totalWaistDelta <= 0 ? '#0284C7' : '#D97706', fontFamily: 'JetBrains Mono, Cairo' }}>
-            {startWaistVal > 0 ? `${totalWaistDelta > 0 ? `+${totalWaistDelta}` : totalWaistDelta} سم` : 'مستقر'}
+          <div style={{ fontSize: '1.15rem', fontWeight: 800, color: totalWaistDelta === null || totalWaistDelta <= 0 ? '#0284C7' : '#D97706', fontFamily: 'JetBrains Mono, Cairo' }}>
+            {totalWaistDelta === null ? 'غير معروف' : `${totalWaistDelta > 0 ? `+${totalWaistDelta}` : totalWaistDelta} سم`}
           </div>
           <span style={{ fontSize: '10px', color: '#94A3B8', marginTop: '2px', display: 'block' }}>
-            انكماش الدهون الحشوية
+            من أول قياس إلى آخر قياس
           </span>
         </div>
 
@@ -257,10 +270,10 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
             متوسط الالتزام العام
           </span>
           <div style={{ fontSize: '1.15rem', fontWeight: 800, color: avgAdherence >= 85 ? '#16A34A' : '#EAB308', fontFamily: 'JetBrains Mono, Cairo' }}>
-            {avgAdherence}%
+            {avgAdherence === null ? 'غير معروف' : `${avgAdherence}%`}
           </div>
           <span style={{ fontSize: '10px', color: '#94A3B8', marginTop: '2px', display: 'block' }}>
-            {avgAdherence >= 90 ? 'انضباط فسيولوجي استثنائي' : 'التزام جيد جداً'}
+            {avgAdherence === null ? 'لم تُسجل نسبة' : `متوسط ${adherences.length} متابعة`}
           </span>
         </div>
 
@@ -274,10 +287,10 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
             مؤشر الجاهزية والتعافي
           </span>
           <div style={{ fontSize: '1.15rem', fontWeight: 800, color: recoveryScore >= 7 ? '#8B5CF6' : '#EAB308', fontFamily: 'JetBrains Mono, Cairo' }}>
-            {recoveryScore} / 10
+            {recoveryScore === null ? 'غير معروف' : `${recoveryScore} / 10`}
           </div>
           <span style={{ fontSize: '10px', color: '#94A3B8', marginTop: '2px', display: 'block' }}>
-            {recoveryScore >= 8 ? 'استشفاء عضلي وعصبي ممتاز' : 'جاهزية متوازنة'}
+            {recoveryScore === null ? 'لم يُجب عن الطاقة أو النوم' : recoveryScore >= 8 ? 'استشفاء عضلي وعصبي ممتاز' : 'جاهزية متوازنة'}
           </span>
         </div>
       </div>
@@ -332,7 +345,9 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
       </div>
 
       {/* VIEW 1: SVG Canvas Area for weight, waist, adherence */}
-      {activeTab !== 'biofeedback' ? (
+      {activeTab !== 'biofeedback' && data.length === 0 ? (
+        <div style={{ padding: '24px', textAlign: 'center', fontSize: '12px', color: '#64748B' }}>لا توجد قراءات مسجلة.</div>
+      ) : activeTab !== 'biofeedback' ? (
         <div style={{ position: 'relative', width: '100%', height: '190px', userSelect: 'none' }}>
           <svg
             viewBox={`0 0 ${svgWidth} ${svgHeight}`}
@@ -548,7 +563,7 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
             { label: 'جودة النوم والراحة الليلية', score: sleepVal, max: 5, color: '#0284C7', desc: 'استشفاء عضلي ونوم عميق' },
             { label: 'مستوى الطاقة بالتمرين', score: energyVal, max: 5, color: '#16A34A', desc: 'كفاءة الجهد والجاهزية البدنية' },
             { label: 'التحكم في الشهية والجوع', score: hungerVal, max: 5, color: '#D97706', desc: 'استقرار الشبع والالتزام بالدايت' },
-            { label: 'مقاومة الإجهاد والتوتر', score: Math.max(1, 6 - stressVal), max: 5, color: '#8B5CF6', desc: 'تنظيم الاستشفاء ومقاومة الإجهاد' }
+            { label: 'مقاومة الإجهاد والتوتر', score: stressScore, max: 5, color: '#8B5CF6', desc: 'تنظيم الاستشفاء ومقاومة الإجهاد' }
           ].map((item, idx) => (
             <div key={idx} style={{
               background: '#F8FAFC',
@@ -558,10 +573,10 @@ function ProgressTrendChart({ history = [], isMaxTier = false, targetWeight = nu
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <span style={{ fontSize: '11px', fontWeight: 700, color: '#101828' }}>{item.label}</span>
-                <span style={{ fontSize: '12px', fontWeight: 800, color: item.color, fontFamily: 'JetBrains Mono' }}>{item.score} / {item.max}</span>
+                <span style={{ fontSize: '12px', fontWeight: 800, color: item.color, fontFamily: 'JetBrains Mono' }}>{item.score === null ? 'غير معروف' : `${item.score} / ${item.max}`}</span>
               </div>
               <div style={{ height: '6px', background: '#E2E8F0', borderRadius: '9999px', overflow: 'hidden', marginBottom: '6px' }}>
-                <div style={{ width: `${(item.score / item.max) * 100}%`, height: '100%', background: item.color, borderRadius: '9999px', transition: 'width 0.3s ease' }} />
+                <div style={{ width: `${((item.score ?? 0) / item.max) * 100}%`, height: '100%', background: item.color, borderRadius: '9999px', transition: 'width 0.3s ease' }} />
               </div>
               <span style={{ fontSize: '9.5px', color: '#64748B', display: 'block', lineHeight: 1.3 }}>{item.desc}</span>
             </div>
@@ -736,7 +751,7 @@ export default function CheckinReviewDashboard() {
                 return {
                   week: Number(pc.week_number) || 1,
                   weight: Number(pc.average_weight_kg) || 0,
-                  waist: Number(pc.waist_circumference_cm) || 0,
+                  waist: Number(pc.waist_circumference_cm) || null,
                   adherence: getCheckinAdherencePercent(pc),
                   date: `الأسبوع ${pc.week_number}`,
                   photos: {
@@ -750,7 +765,7 @@ export default function CheckinReviewDashboard() {
               clientHistory = [{
                 week: ch.week_number || 1,
                 weight: ch.average_weight_kg || 0,
-                waist: ch.waist_circumference_cm || 0,
+                waist: ch.waist_circumference_cm || null,
                 adherence: getCheckinAdherencePercent(ch),
                 date: `الأسبوع ${ch.week_number || 1}`,
                 photos: currentWeekPhotos
@@ -799,7 +814,7 @@ export default function CheckinReviewDashboard() {
               metrics: {
                 previous_weight: previous?.average_weight_kg ?? null,
                 current_weight: ch.average_weight_kg || null,
-                weight_change: ch.weight_change_kg ?? null,
+                weight_change: previous ? ch.weight_change_kg ?? null : null,
                 waist_previous: previousWaist,
                 waist_current: ch.waist_circumference_cm || null,
                 waist_change: previousWaist != null && ch.waist_circumference_cm != null
@@ -814,20 +829,18 @@ export default function CheckinReviewDashboard() {
                 off_plan_meals: null,
                 water_liters: null
               },
-              biofeedback: ch.biofeedback || {
-                energy: 4, sleep: 4, hunger: 3, recovery: 4,
-                stress_level: 3, digestion_status: 'good', cycle_phase: null
-              },
+              biofeedback: ch.biofeedback || {},
               pain_reports: ch.pain_reports || [],
               analysis_output: ch.analysis_output || {},
               is_deload_recommended: ch.analysis_output?.is_deload_recommended || false,
               client_notes: ch.biofeedback?.client_notes || '',
-              lifestyle_variance: ch.lifestyle_variance || 'normal_routine',
-              bowel_regularity: ch.bowel_regularity || 'regular_daily',
-              sleep_stress_composite: ch.sleep_stress_composite || (ch.biofeedback?.sleep_stress_composite ?? 2),
+              // Missing stays null: the screen says it was not answered (T3-14).
+              lifestyle_variance: ch.lifestyle_variance || null,
+              bowel_regularity: ch.bowel_regularity || null,
+              sleep_stress_composite: ch.sleep_stress_composite ?? ch.biofeedback?.sleep_stress_composite ?? null,
               menstrual_phase: ch.menstrual_phase || null,
-              next_week_travel: Boolean(ch.next_week_travel),
-              next_week_gym_available: ch.next_week_gym_available !== undefined ? Boolean(ch.next_week_gym_available) : true,
+              next_week_travel: ch.next_week_travel == null ? null : Boolean(ch.next_week_travel),
+              next_week_gym_available: ch.next_week_gym_available == null ? null : Boolean(ch.next_week_gym_available),
               next_week_realistic_days: ch.next_week_realistic_days || null,
               next_week_notes: ch.next_week_notes || '',
               ai_analysis: {
@@ -1437,7 +1450,7 @@ export default function CheckinReviewDashboard() {
         </div>
 
         {/* 2. Scalable Master-Detail Architecture (Queue Sidebar on Right / Workspace on Left) */}
-        <div style={{ display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gap: '16px', alignItems: 'start' }}>
+        <div className="z-stack-phone z-checkin-grid" style={{ display: 'grid', gridTemplateColumns: '320px minmax(0, 1fr)', gap: '16px', alignItems: 'start' }}>
           
           {/* =========================================================================
               RIGHT SIDEBAR: The Client Queue (Scales up to 20-50 clients effortlessly)
@@ -1618,7 +1631,8 @@ export default function CheckinReviewDashboard() {
                           </span>
 
                           {(() => {
-                            const delta = item?.metrics?.weight_change || 0;
+                            const delta = item?.metrics?.weight_change;
+                            if (delta === null || delta === undefined) return null;
                             if (delta === 0) {
                               return (
                                 <span style={{
@@ -1926,7 +1940,10 @@ export default function CheckinReviewDashboard() {
               let deltaEvaluation = '';
               let deltaColor = '#16A34A';
 
-              if (goalType === 'CUTTING') {
+              if (safeMetrics.weight_change == null) {
+                deltaEvaluation = 'لا يوجد وزن سابق للمقارنة';
+                deltaColor = '#64748B';
+              } else if (goalType === 'CUTTING') {
                 if ((safeMetrics.weight_change || 0) < 0) {
                   deltaEvaluation = 'نزول دهون ممتاز';
                   deltaColor = '#16A34A';
@@ -2039,7 +2056,7 @@ export default function CheckinReviewDashboard() {
                       }}>
                         {safeMetrics.weight_change == null ? <Minus size={16} /> : (safeMetrics.weight_change < 0 ? <TrendingDown size={16} /> : (safeMetrics.weight_change === 0 ? <Minus size={16} /> : <TrendingUp size={16} />))}
                         <span dir="ltr">{safeMetrics.weight_change == null ? 'غير معروف' : (safeMetrics.weight_change > 0 ? `+${safeMetrics.weight_change}` : safeMetrics.weight_change)}</span>
-                        <span style={{ fontSize: '11.5px', fontWeight: 700, fontFamily: 'Cairo, sans-serif' }}>كجم</span>
+                        {safeMetrics.weight_change != null && <span style={{ fontSize: '11.5px', fontWeight: 700, fontFamily: 'Cairo, sans-serif' }}>كجم</span>}
                       </strong>
                       <small style={{ fontSize: '10px', color: deltaColor, display: 'block', marginTop: '2px', fontWeight: 800, fontFamily: 'Cairo, sans-serif' }}>
                         {deltaEvaluation}
@@ -2086,16 +2103,16 @@ export default function CheckinReviewDashboard() {
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>مستوى الطاقة:</span>
-                          <strong style={{ color: '#101828' }}>{displayBio.energy ?? ''}/10</strong>
+                          <strong style={{ color: '#101828' }}>{displayBio.energy == null ? 'غير معروف' : `${displayBio.energy}/10`}</strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>جودة النوم:</span>
-                          <strong style={{ color: '#101828' }}>{displayBio.sleep ?? ''}/10</strong>
+                          <strong style={{ color: '#101828' }}>{displayBio.sleep == null ? 'غير معروف' : `${displayBio.sleep}/10`}</strong>
                         </div>
                         <div>
-                          <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>تراكم السهر:</span>
-                          <strong style={{ color: Number(activeCheckin?.sleep_stress_composite || 0) >= 4 ? '#D97706' : '#0F172A' }}>
-                            {activeCheckin?.sleep_stress_composite !== undefined ? `${activeCheckin.sleep_stress_composite}/5` : 'طبيعي'}
+                          <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>الاستشفاء والضغط (5 ممتاز):</span>
+                          <strong style={{ color: activeCheckin?.sleep_stress_composite != null && activeCheckin.sleep_stress_composite <= 2 ? '#D97706' : '#0F172A' }}>
+                            {activeCheckin?.sleep_stress_composite == null ? 'لم يُجب' : `${activeCheckin.sleep_stress_composite}/5`}
                           </strong>
                         </div>
                       </div>
@@ -2120,7 +2137,7 @@ export default function CheckinReviewDashboard() {
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>مستوى الجوع:</span>
-                          <strong style={{ color: safeBio.hunger > 6 ? '#B45309' : '#0F172A' }}>{safeBio.hunger}/10</strong>
+                          <strong style={{ color: safeBio.hunger_level >= 4 ? '#B45309' : '#0F172A' }}>{safeBio.hunger_10 != null ? `${safeBio.hunger_10}/10` : safeBio.hunger_level != null ? `${safeBio.hunger_level}/5` : 'لم يُجب'}</strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>وجبات خارج الخطة:</span>
@@ -2140,26 +2157,26 @@ export default function CheckinReviewDashboard() {
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', fontSize: '11px' }}>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>كفاءة الهضم:</span>
-                          <strong style={{ color: '#101828' }}>{safeBio.digestion_status || 'طبيعي'}</strong>
+                          <strong style={{ color: '#101828' }}>{safeBio.digestion_status || 'غير معروف'}</strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>حركة الأمعاء:</span>
-                          <strong style={{ color: activeCheckin?.bowel_regularity === 'constipated_3plus' ? '#DC2626' : '#0F172A' }}>
-                            {activeCheckin?.bowel_regularity === 'constipated_3plus' ? 'إمساك (3+ أيام)' : (activeCheckin?.bowel_regularity === 'diarrhea_upset' ? 'عسر هضم' : 'منتظم')}
+                          <strong style={{ color: activeCheckin?.bowel_regularity === 'CONSTIPATED' ? '#DC2626' : '#0F172A' }}>
+                            {BOWEL_LABELS[activeCheckin?.bowel_regularity] || 'لم يُجب'}
                           </strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>
-                            {safeBio.cycle_phase ? 'مرحلة الدورة:' : 'نمط الدوام:'}
+                            {CYCLE_LABELS[activeCheckin?.menstrual_phase] ? 'مرحلة الدورة:' : 'نمط الأسبوع:'}
                           </span>
-                          <strong style={{ color: safeBio.cycle_phase ? '#9D174D' : '#0F172A' }}>
-                            {safeBio.cycle_phase || (activeCheckin?.lifestyle_variance === 'active_spurt' ? 'حركة مضاعفة' : (activeCheckin?.lifestyle_variance === 'lazy_vacation' ? 'خمول / إجازة' : 'طبيعي'))}
+                          <strong style={{ color: CYCLE_LABELS[activeCheckin?.menstrual_phase] ? '#9D174D' : '#0F172A' }}>
+                            {CYCLE_LABELS[activeCheckin?.menstrual_phase] || LIFESTYLE_LABELS[activeCheckin?.lifestyle_variance] || 'لم يُجب'}
                           </strong>
                         </div>
                         <div>
                           <span style={{ color: '#64748B', display: 'block', fontSize: '10.5px' }}>مستوى الإجهاد والتوتر:</span>
-                          <strong style={{ color: Number(safeBio.stress_level || 0) > 6 ? '#B45309' : '#0F172A' }}>
-                            {safeBio.stress_level ? `${safeBio.stress_level}/10` : 'معتدل'}
+                          <strong style={{ color: biofeedbackEngineTrio(safeBio).stress >= 4 ? '#B45309' : '#0F172A' }}>
+                            {biofeedbackEngineTrio(safeBio).stress == null ? 'غير معروف' : `${biofeedbackEngineTrio(safeBio).stress}/5`}
                           </strong>
                         </div>
                       </div>
@@ -2176,10 +2193,11 @@ export default function CheckinReviewDashboard() {
 
                   {/* False Plateau Triad Alert Banner */}
                   {(() => {
-                    const isConstipated = activeCheckin?.bowel_regularity === 'constipated_3plus';
-                    const isHighSleepStress = Number(activeCheckin?.sleep_stress_composite || 0) >= 4;
+                    const isConstipated = activeCheckin?.bowel_regularity === 'CONSTIPATED';
+                    // The form scores 1 = heavy stress, 5 = full recovery (the engine flags <= 2).
+                    const isHighSleepStress = activeCheckin?.sleep_stress_composite != null && activeCheckin.sleep_stress_composite <= 2;
                     const _isHighAdherence = safeMetrics.adherence != null && safeMetrics.adherence >= 85;
-                    const isWeightStalled = Math.abs(safeMetrics.weight_change || 0) <= 0.2;
+                    const isWeightStalled = safeMetrics.weight_change != null && Math.abs(safeMetrics.weight_change) <= 0.2;
                     const isFalsePlateau = (isConstipated || isHighSleepStress) && (isWeightStalled || activeCheckin?.analysis_output?.lock_reason === 'FALSE_PLATEAU_DETECTED' || activeCheckin?.ai_analysis?.status_badge?.includes('FALSE_PLATEAU') || activeCheckin?.ai_analysis?.recommendation?.includes('ثبات زائف'));
 
                     if (!isFalsePlateau) return null;
@@ -2200,7 +2218,7 @@ export default function CheckinReviewDashboard() {
                           <strong style={{ color: '#78350F', display: 'block', fontSize: '12.5px', marginBottom: '2px' }}>
                             تنبيه سريري: رصد ثالوث الثبات الزائف (False Plateau Triad Detected)
                           </strong>
-                          ثبات الوزن هنا ظاهري ومؤقت ناتج عن احتباس السوائل وتراكم الفضلات بسبب {isConstipated ? 'الإمساك لأكثر من 3 أيام' : 'إجهاد وقلة النوم'} مع التزام عالي بالخطة ({safeMetrics.adherence}%). يوصى بتثبيت السعرات والماكروز وعدم تقليل السعرات لتجنب إدخال المشترك في عجز حاد غير حقيقي.
+                          ثبات الوزن هنا ظاهري ومؤقت ناتج عن احتباس السوائل وتراكم الفضلات بسبب {isConstipated ? 'الإمساك أو الانتفاخ' : 'إجهاد وقلة النوم'}{safeMetrics.adherence == null ? '' : ` (الالتزام ${safeMetrics.adherence}%)`}. يوصى بتثبيت السعرات والماكروز وعدم تقليل السعرات لتجنب إدخال المشترك في عجز حاد غير حقيقي.
                         </div>
                       </div>
                     );
@@ -2222,7 +2240,7 @@ export default function CheckinReviewDashboard() {
               description="التحليل البصري التفاعلي لصور التطور، مسار المنحنى الرقمي، والفحوصات المخبرية في مساحة موحدة مدمجة."
             >
               {/* Inspection Tab Switcher Bar */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid #EAECF0', paddingBottom: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '14px', borderBottom: '1px solid #EAECF0', paddingBottom: '10px' }}>
                 <button
                   type="button"
                   onClick={() => setInspectionTab('PHOTOS')}
@@ -2511,7 +2529,7 @@ export default function CheckinReviewDashboard() {
                       <strong style={{ fontSize: '11px', color: '#475569' }}>رسالة المتدرب الإضافية:</strong>
                     </div>
                     <p style={{ fontSize: '11.5px', color: '#101828', margin: 0, lineHeight: 1.5, fontWeight: 500 }}>
-                      "{activeCheckin?.client_notes || 'لا توجد ملاحظات إضافية'}"
+                      {activeCheckin?.client_notes ? `"${activeCheckin.client_notes}"` : 'لم يكتب رسالة.'}
                     </p>
                   </div>
                 </div>
@@ -2544,7 +2562,7 @@ export default function CheckinReviewDashboard() {
                         <span style={{ fontSize: '10px', color: '#64748B', fontWeight: 700 }}>السفر:</span>
                       </div>
                       <strong style={{ fontSize: '11px', color: activeCheckin?.next_week_travel ? '#B45309' : '#0F172A' }}>
-                        {activeCheckin?.next_week_travel ? 'مسافر خارج المدينة' : 'مستقر محلياً'}
+                        {activeCheckin?.next_week_travel == null ? 'لم يُجب' : activeCheckin.next_week_travel ? 'مسافر خارج المدينة' : 'مستقر محلياً'}
                       </strong>
                     </div>
 
@@ -2559,8 +2577,8 @@ export default function CheckinReviewDashboard() {
                         <Dumbbell size={12} color={activeCheckin?.next_week_gym_available === false ? '#DC2626' : '#16A34A'} />
                         <span style={{ fontSize: '10px', color: '#64748B', fontWeight: 700 }}>صالة الجيم:</span>
                       </div>
-                      <strong style={{ fontSize: '11px', color: activeCheckin?.next_week_gym_available === false ? '#DC2626' : '#16A34A' }}>
-                        {activeCheckin?.next_week_gym_available === false ? 'غير متوفرة' : 'متوفرة بانتظام'}
+                      <strong style={{ fontSize: '11px', color: activeCheckin?.next_week_gym_available == null ? '#64748B' : activeCheckin.next_week_gym_available ? '#16A34A' : '#DC2626' }}>
+                        {activeCheckin?.next_week_gym_available == null ? 'لم يُجب' : activeCheckin.next_week_gym_available ? 'متوفرة بانتظام' : 'غير متوفرة'}
                       </strong>
                     </div>
 
@@ -2576,7 +2594,7 @@ export default function CheckinReviewDashboard() {
                         <span style={{ fontSize: '10px', color: '#64748B', fontWeight: 700 }}>أيام التمرين:</span>
                       </div>
                       <strong style={{ fontSize: '11px', color: '#101828' }}>
-                        {activeCheckin?.next_week_realistic_days ? `${activeCheckin.next_week_realistic_days} أيام` : 'كامل الخطة'}
+                        {activeCheckin?.next_week_realistic_days ? `${activeCheckin.next_week_realistic_days} أيام` : 'لم يُجب'}
                       </strong>
                     </div>
                   </div>
@@ -2586,7 +2604,7 @@ export default function CheckinReviewDashboard() {
                       ملاحظات واستعدادات الأسبوع المقبل:
                     </span>
                     <p style={{ margin: 0, fontSize: '11.5px', color: '#101828', lineHeight: 1.5 }}>
-                      {activeCheckin?.next_week_notes ? `"${activeCheckin.next_week_notes}"` : 'جاهز للالتزام التام بالخطة.'}
+                      {activeCheckin?.next_week_notes ? `"${activeCheckin.next_week_notes}"` : 'لم يُجب'}
                     </p>
                   </div>
                 </div>
@@ -2983,7 +3001,7 @@ export default function CheckinReviewDashboard() {
             </FormSection>
 
             {/* 7. 2-Column Subgrid: Macros & Coach Approval */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', alignItems: 'start' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '14px', alignItems: 'start' }}>
               
               {/* Macro Adjustment Panel */}
               <FormSection
@@ -3383,7 +3401,7 @@ export default function CheckinReviewDashboard() {
                 <div style={{ background: '#FFFFFF', border: '1px solid #EAECF0', borderRadius: '12px', padding: '6px 8px', textAlign: 'center' }}>
                   <div style={{ fontSize: '10px', color: '#64748B', fontWeight: 700 }}>تغير الوزن</div>
                   <div style={{ fontSize: '12.5px', fontWeight: 800, color: Number(safeMetrics?.weight_change || 0) <= 0 ? '#16A34A' : '#D97706', fontFamily: 'JetBrains Mono, Cairo' }}>
-                    {safeMetrics?.weight_change == null ? 'غير معروف' : (Number(safeMetrics.weight_change) > 0 ? `+${safeMetrics.weight_change}` : safeMetrics.weight_change)} كجم
+                    {safeMetrics?.weight_change == null ? 'غير معروف' : `${Number(safeMetrics.weight_change) > 0 ? '+' : ''}${safeMetrics.weight_change} كجم`}
                   </div>
                 </div>
                 <div style={{ background: '#FFFFFF', border: '1px solid #EAECF0', borderRadius: '12px', padding: '6px 8px', textAlign: 'center' }}>
@@ -3539,7 +3557,7 @@ export default function CheckinReviewDashboard() {
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '10px' }}>
                     {/* Copy Text Button */}
                     <button
                       type="button"
