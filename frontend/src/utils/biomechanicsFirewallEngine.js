@@ -417,6 +417,9 @@ export function applyGymRushSwapToProgram(programData, { weekNumber = 1, session
     name_ar: swapResult.biomechanical_swap_ar,
     name_en: swapResult.biomechanical_swap_ar,
     is_gym_rush_swap: true,
+    // The replaced movement's video must not stay on the new one.
+    video_url: '',
+    video_id: '',
     original_exercise_code: targetExercise.code || targetExercise.exercise_code,
     original_exercise_name_ar: swapResult.original_exercise_ar,
     coaching_cue_ar: swapResult.coaching_cue_ar,

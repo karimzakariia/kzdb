@@ -26,6 +26,7 @@ import { newFoodItem } from '../utils/newFoodItem.js';
 import { commitAmountEdit } from '../utils/commitAmount.js';
 import { useUnsavedGuard, confirmLeaveUnsaved } from './useUnsavedGuard.js';
 import { replaceExerciseAcrossWeeks } from '../utils/replaceExercise.js';
+import { swappedRow } from '../utils/swappedRow.js';
 
 import {
   cloneExercise,
@@ -1066,24 +1067,7 @@ export function useCoachEditorData() {
     const code = targetEx.code || targetEx.id;
     const names = getExerciseDisplayNames(targetEx);
     const newId = targetEx.id || `e_${Date.now()}`;
-    const patch = (oldEx, sessionRows) => {
-      // The row is filled now: the engine's held / review marks no longer describe it.
-      const { held_for_review: _h, held_note_ar: _n, coach_action_ar: _a, needs_coach_review: _r, coach_review_reason_ar: _c, ...rest } = oldEx;
-      return withProposedDose({
-        ...rest,
-        id: newId,
-        code: code,
-        name: names.nameEn,
-        name_ar: names.nameAr,
-        name_en: names.nameEn,
-        equipment: targetEx.equipment || oldEx.equipment,
-        safetyNote: targetEx.safety_tip_ar || targetEx.safetyNote || 'أداء محكوم مع عزل المفاصل',
-        profile: targetEx.profile || targetEx.mechanics || oldEx.profile,
-        video_url: targetEx.video_url || (targetEx.video_id ? `https://www.youtube.com/watch?v=${targetEx.video_id}` : oldEx.video_url),
-        image_stretch: targetEx.image_stretch || `/exercises/${code}/0.jpg`,
-        image_contraction: targetEx.image_contraction || `/exercises/${code}/1.jpg`,
-      }, sessionRows);
-    };
+    const patch = (oldEx, sessionRows) => withProposedDose(swappedRow(oldEx, targetEx, { id: newId, code, names }, sessionRows), sessionRows);
 
     setProgram(prev => {
       if (!prev?.training) return prev;
