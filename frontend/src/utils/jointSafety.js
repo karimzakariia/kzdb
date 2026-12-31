@@ -219,6 +219,42 @@ export function loadsPainfulJoint(code, joint) {
   return (JOINT_PAIN_SETS[joint] || []).some((set) => set.has(upper(code)));
 }
 
+// The elbow and wrist sets above list the codes the plan generator picks from. A swap may come from
+// the wider catalogue (weighted push-ups, a band curl), so the same movement families are read from
+// the code too. Planks rest on the elbow or hand: not offered either, until the coach decides.
+const ELBOW_WRIST_FAMILY = /PRESS|PUSH_?UPS?|PIKE|HANDSTAND|(^|_)ROWS?(_|$)|PULL_?UPS?|CHIN_?UPS?|PULL_?DOWN|FACE_PULL|CURL|BICEP|TRICEP|SKULL|PUSHDOWN|(^|_)DIPS?(_|$)|PLANK/;
+// Also not offered to the elbow or wrist: weight on the hands or forearms (ab wheel, bird dog,
+// captain's chair), triceps extensions named without "triceps", and chest flys.
+const ELBOW_WRIST_SUPPORT = /ROLLOUT|AB_WHEEL|BIRD_DOG|CAPTAINS_CHAIR|OVERHEAD_EXTENSION|CROSS_EXTENSION/;
+const CHEST_FLY = /CHEST_FLY|CABLE_FLY|CROSSOVER|^PEC_DECK/;
+const SHOULDER_FAMILY = /PUSH_?UPS?|PIKE|HANDSTAND|(^|_)DIPS?(_|$)|INCLINE_.*PRESS|SMITH_MACHINE_BENCH|LATERAL_RAISE|ROLLOUT|AB_WHEEL|CAPTAINS_CHAIR/;
+const LEG_WORK = /LEG_PRESS|LEG_CURL|HAMSTRING|NORDIC|LEG_EXT/;
+
+// Hanging from a bar loads grip, elbow and shoulder (hang cleans too), and needs a bar.
+export const HANGING_PATTERN = /(^|_)HANG(S|ING)?(_|$)|TOES_TO_BAR/;
+
+/** True when a swap candidate must not be offered to a client with this painful or injured joint. */
+export function swapLoadsJoint(code, joint) {
+  if (loadsPainfulJoint(code, joint)) return true;
+  const c = upper(code);
+  // Loaded trunk flexion and the ab wheel.
+  if (joint === 'LOWER_BACK') return ABDOMINAL_FLEXION_PATTERN.test(c);
+  if (['SHOULDER', 'ELBOW', 'WRIST'].includes(joint) && HANGING_PATTERN.test(c)) return true;
+  if (joint === 'SHOULDER') return SHOULDER_FAMILY.test(c);
+  if (joint !== 'ELBOW' && joint !== 'WRIST') return false;
+  return !LEG_WORK.test(c) && (ELBOW_WRIST_FAMILY.test(c) || ELBOW_WRIST_SUPPORT.test(c) || CHEST_FLY.test(c));
+}
+
+// "Healthy" placeholders the plan stores where the injuries would be.
+const NO_INJURY_TEXT = /^\s*(none\b|healthy|no injur|سليم|لا يوجد|لا توجد|بدون)/i;
+
+/** The recorded injuries as text, without the healthy placeholders. */
+export function realInjuries(list) {
+  return [...new Set((Array.isArray(list) ? list : [list])
+    .map((i) => String((typeof i === 'string' ? i : (i?.area || i?.code || i?.name)) || '').trim())
+    .filter((text) => text && !NO_INJURY_TEXT.test(text)))];
+}
+
 /**
  * Plans now use the unified catalog codes; logged history is still under the old code.
  * `factor` scales the carried weight down where the new movement is harder per kilogram.

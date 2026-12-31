@@ -11,6 +11,8 @@ import {
   isAbdominalWallArea,
   isAbdominalWallForbidden,
   isKneeRuleForbidden,
+  swapLoadsJoint,
+  HANGING_PATTERN,
 } from "../execution-engines/joint-safety.js";
 
 /** Exercises a client's blood pressure / heart condition or osteoporosis rules out, whatever offers them. */
@@ -87,6 +89,13 @@ function equipmentNamedByCode(code) {
   return needs;
 }
 
+// A wheel or a ball, which the catalogue records do not state (the ab wheel is listed as body
+// weight). A gym has them; a home setup does not. A bench for dumbbells and a low bar for inverted
+// rows are still assumed, as the pinned swap rules expect (owner decision).
+const GYM_GEAR_CODES = ["BARBELL_AND_PLATES", "CABLE_STATION", "SELECTORIZED_MACHINES", "SMITH_MACHINE"];
+const hasUnstatedGear = (code, ownedSet) => (!/AB_WHEEL|SWISS_BALL/.test(code) && (!HANGING_PATTERN.test(code) || ownedSet.has("PULL_UP_BAR")))
+  || GYM_GEAR_CODES.some((eq) => ownedSet.has(eq));
+
 /**
  * True when the client owns everything a swap candidate needs. Mirrors the mesocycle's
  * exerciseFitsEquipment (ANY_OF -> MACHINE_ONLY -> V2 record -> V1 fallback -> name-implied),
@@ -96,6 +105,7 @@ function equipmentNamedByCode(code) {
  */
 function candidateFitsOwnedEquipment(candidate, ownedSet) {
   const code = String(candidate.exercise_code || "").toUpperCase().trim();
+  if (!hasUnstatedGear(code, ownedSet)) return false;
   const anyOf = ANY_OF_EQUIPMENT[code];
   if (anyOf && anyOf.length) return anyOf.some((eq) => ownedSet.has(eq));
   const machineOnly = MACHINE_ONLY_EQUIPMENT[code];
@@ -1616,6 +1626,8 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
       const stressList = getExerciseJointStress(exCode, c);
 
       const hasConflict = normalizedInjuries.some((injury) => {
+        // The generator's own rule first; the lists below only add to it.
+        if (swapLoadsJoint(exCode, injury)) return true;
         if (injury === "LOWER_BACK" || injury.includes("BACK") || injury.includes("DISC") || injury.includes("SPINE")) {
           return stressList.includes("LOWER_BACK");
         }
@@ -1663,10 +1675,12 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     // stays as the fallback when no owned set is supplied.
     const owned = ownedSet || EQUIPMENT_BY_ENVIRONMENT[environment] || null;
     const taken = new Set([...addedCodes, ...candidates.map((c) => String(c.exercise_code).toUpperCase())]);
-    const fits = (ex) => !owned || (ex.equipment_requirements || []).every((req) => owned.has(String(req.equipment_code).toUpperCase()));
+    const fits = (ex) => !owned || (hasUnstatedGear(ex.exercise_code, owned) &&
+      (ex.equipment_requirements || []).every((req) => owned.has(String(req.equipment_code).toUpperCase())));
     const safe = (ex) => !ruledOut(ex.exercise_code) &&
       !(normalizedInjuries.includes("ABDOMINAL_WALL") && (isAbdominalWallForbidden(ex.exercise_code) || getExerciseJointStress(ex.exercise_code).includes("LOWER_BACK"))) &&
-      !getExerciseJointStress(ex.exercise_code).some((joint) => normalizedInjuries.includes(joint));
+      !getExerciseJointStress(ex.exercise_code).some((joint) => normalizedInjuries.includes(joint)) &&
+      !normalizedInjuries.some((injury) => swapLoadsJoint(ex.exercise_code, injury));
     const pool = EXERCISE_CATALOG_V2.exercises.filter((ex) => !taken.has(ex.exercise_code) && fits(ex) && safe(ex));
     // A sore knee on a leg exercise: glute bridge / hip thrust first, then a Romanian deadlift (the
     // plan's own knee rule), never a heavy conventional deadlift.
@@ -1701,12 +1715,31 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     }
   }
 
+  // The front of the shin is the calf's opposite: it never replaces a calf raise. And one movement is
+  // listed once, even when the catalogue knows it under two codes.
+  const isShin = (code) => /TIBIALIS/.test(String(code || "").toUpperCase());
+  const namesSeen = new Set();
+  candidates = candidates.filter((c) => {
+    const name = String(c.name_en || c.exercise_code || "").toLowerCase().trim();
+    if ((isShin(c.exercise_code) && !isShin(normalizedCode)) || namesSeen.has(name)) return false;
+    namesSeen.add(name);
+    return true;
+  });
+
   const defaultPattern = entry?.movement_pattern || catalogEx?.biomechanical_focus || "STRENGTH_HYPERTROPHY";
   const defaultMuscleAr = entry?.target_muscle_ar || catalogEx?.muscle_ar || catalogEx?.target_muscle || "العضلة المستهدفة";
   const defaultHeadAr = entry?.target_head_ar || catalogEx?.muscle_group || "Target Area";
 
+  // The new movement's own catalogue video, when it has one.
+  const videoOf = (code) => {
+    const id = String(code || "").toUpperCase().trim();
+    const own = catalog.find((e) => [e.id, e.code, ...(e.aliases || [])].some((k) => String(k || "").toUpperCase().trim() === id));
+    return own?.video_url || (own?.video_id ? `https://www.youtube.com/watch?v=${own.video_id}` : "");
+  };
+
   return candidates.map((c) => ({
     ...c,
+    video_url: c.video_url || videoOf(c.exercise_code),
     joint_stress: getExerciseJointStress(c.exercise_code, c),
     base_movement_pattern: c.base_movement_pattern || defaultPattern,
     target_muscle_ar: c.target_muscle_ar || defaultMuscleAr,

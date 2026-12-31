@@ -3,7 +3,8 @@
  * coach's manual swaps. The joint rules are the server swap engine's own (JOINT_STRESS_BY_NAME in
  * src/exercise-swap-engine), kept identical by test/exercise-safety-drift-guard.test.js.
  */
-import { isAbdominalWallArea, isAbdominalWallForbidden, isKneeRuleForbidden } from './jointSafety.js';
+import { isAbdominalWallArea, isAbdominalWallForbidden, isKneeRuleForbidden, painJoints, realInjuries, swapLoadsJoint, HANGING_PATTERN } from './jointSafety.js';
+import { ownedEquipmentForSetup } from './biomechanicsFirewallEngine.js';
 
 export const JOINT_STRESS_BY_NAME = Object.freeze({
   KNEE: /SQUAT|LUNGE|LEG_EXT|LEG_PRESS|HACK|STEP_UP|SPLIT|PISTOL|JUMP|SISSY|WALL_SIT/,
@@ -26,6 +27,51 @@ const INJURY_TO_JOINTS = [
 ];
 const GYM_GEAR = /BARBELL|CABLE|MACHINE|SMITH|LEG_PRESS|HACK|LAT_PULLDOWN|PEC_DECK|EZ_BAR|T_BAR/;
 const FREE_WEIGHTS = /DUMBBELL|KETTLEBELL|GOBLET/;
+
+/**
+ * What a client owns, from their training_environment. `codes` are the Gym Rush gate's own set
+ * (ownedEquipmentForSetup); `labels` are the exercise-catalog equipment labels. Null when the client
+ * has the full room (commercial gym): nothing to narrow.
+ */
+export function ownedEquipmentForEnvironment(trainingEnvironment) {
+  const env = String(trainingEnvironment || '').toLowerCase();
+  const band = ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS', 'BODYWEIGHT_BAND'];
+  const byEnv = {
+    home_bodyweight: { labels: ['BODYWEIGHT'], labelAr: 'وزن الجسم فقط' },
+    calisthenics_bands: { labels: band, labelAr: 'وزن الجسم + أحبال مقاومة' },
+    minimal_equipment: { labels: [...band, 'DUMBBELL'], labelAr: 'وزن الجسم + دمبلز + أحبال مقاومة' },
+    home_gym: { labels: [...band, 'DUMBBELL'], labelAr: 'وزن الجسم + دمبلز + أحبال مقاومة' },
+    machines_only: { labels: ['BODYWEIGHT', 'MACHINE'], labelAr: 'وزن الجسم + أجهزة' },
+  };
+  return byEnv[env] ? { codes: ownedEquipmentForSetup(env), ...byEnv[env] } : null;
+}
+
+const EQUIPMENT_AR = { BARBELL: 'بار', DUMBBELL: 'دمبلز', CABLE: 'كابل', MACHINE: 'أجهزة', RESISTANCE_BAND: 'أحبال مقاومة', RESISTANCE_BANDS: 'أحبال مقاومة', AB_WHEEL: 'عجلة بطن', ROMAN_CHAIR: 'كرسي روماني', FITNESS_BALL: 'كرة تمرين', PULL_UP_BAR: 'بار عقلة' };
+const SHARED_JOINT_AR = { ...JOINT_AR, HIP: 'الحوض', ANKLE: 'الكاحل', ABDOMINAL_WALL: 'الجدار البطني' };
+
+/**
+ * Why a swap candidate does not suit this client (empty when it does): the warnings below, the
+ * client swap's own joint rule (swapLoadsJoint), and the equipment the client owns.
+ * `owned` is ownedEquipmentForEnvironment's answer (null = a full gym).
+ */
+export function swapUnsuitableReasons(exerciseCode, equipment, profile = {}, owned = null) {
+  const code = String(exerciseCode || '').toUpperCase();
+  const reasons = exerciseConflicts(code, profile);
+  const kneePain = profile.knee_pain_level ?? profile.injuries_map?.pain_level ?? null;
+  for (const injury of realInjuries(profile.injuries || [])) {
+    for (const joint of painJoints(injury)) {
+      if (joint === 'KNEE' && /LEG_EXT/.test(code) && !isKneeRuleForbidden(code, kneePain)) continue;
+      const label = SHARED_JOINT_AR[joint];
+      if (swapLoadsJoint(code, joint) && !reasons.some((reason) => reason.includes(label))) reasons.push(`بيحمّل ${label} والعميل عنده إصابة فيها`);
+    }
+  }
+  if (owned && HANGING_PATTERN.test(code) && !reasons.some((reason) => reason.startsWith('محتاج'))) reasons.push('محتاج بار عقلة والعميل مش عنده');
+  const gear = String(equipment || '').toUpperCase();
+  if (owned && gear && !owned.labels.includes(gear) && !reasons.some((reason) => reason.startsWith('محتاج'))) {
+    reasons.push(`محتاج ${EQUIPMENT_AR[gear] || 'أداة'} والعميل مش عنده`);
+  }
+  return reasons;
+}
 
 /** Arabic reasons this exercise does not suit the client (empty when it does). */
 export function exerciseConflicts(exerciseCode, profile = {}) {

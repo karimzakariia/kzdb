@@ -5,7 +5,7 @@
  * Zero External Dependencies
  */
 
-import { isAbdominalWallArea } from './jointSafety.js';
+import { isAbdominalWallArea, painJoints, realInjuries, swapLoadsJoint } from './jointSafety.js';
 
 // 1. استراتيجيات جسر قفزات الأوزان في الدنابل (The Dumbbell Jump Paradox & Micro-Progression Bridge)
 export const MICRO_PROGRESSION_STRATEGIES = {
@@ -285,19 +285,49 @@ export const GYM_RUSH_EQUIVALENCE_CATALOG = {
  * B23-27 Q3: never fall back to a band/bodyweight variant, the catalog's equivalence is
  * specific). Without an owned set the behaviour is unchanged.
  */
-// Equivalents that load an injured area the busy machine did not: never offered to that client.
-const RUSH_SWAP_CONFLICTS = Object.freeze({
-  db_walking_lunges: ['KNEE'],
-  bulgarian_split_squat: ['KNEE'],
-  db_romanian_deadlift: ['LOWER_BACK', 'ABDOMINAL_WALL'],
+// Each equivalent under the catalogue code the shared joint rules know it by, plus what those rules
+// do not list. An equivalent that loads an injured joint is never offered to that client.
+const RUSH_SWAP_RULES = Object.freeze({
+  single_arm_cable_pulldown: { code: 'SINGLE_ARM_CABLE_LAT_PULLDOWN' },
+  db_walking_lunges: { code: 'DUMBBELL_WALKING_LUNGES', also: ['KNEE'] },
+  floor_db_fly_press: { code: 'DUMBBELL_FLOOR_PRESS', also: ['SHOULDER'] },
+  chest_supported_db_row: { code: 'CHEST_SUPPORTED_INCLINE_DB_ROW' },
+  behind_back_cable_lateral_raise: { code: 'CABLE_LATERAL_RAISE' },
+  spanish_squat_banded: { code: 'BODYWEIGHT_SQUAT' },
+  db_romanian_deadlift: { code: 'DUMBBELL_ROMANIAN_DEADLIFT', also: ['LOWER_BACK', 'ABDOMINAL_WALL'] },
+  bulgarian_split_squat: { code: 'BULGARIAN_SPLIT_SQUAT', also: ['KNEE'] },
+  incline_db_fly: { code: 'INCLINE_DUMBBELL_BENCH_PRESS' },
 });
-const rushInjuryAreas = (injuries) => (injuries || []).flatMap((injury) => {
-  const text = String(injury?.area || injury?.code || injury || '');
+/** The joints one recorded injury protects; an empty list means the text was not recognised. */
+const rushInjuryAreas = (text) => {
   if (isAbdominalWallArea(text)) return ['ABDOMINAL_WALL'];
-  if (/knee|ركب/i.test(text)) return ['KNEE'];
-  if (/back|spine|disc|lumbar|ظهر|فقر|ديسك/i.test(text)) return ['LOWER_BACK'];
-  return [];
+  const areas = painJoints(text);
+  if (/knee|ركب|رضف/i.test(text)) areas.push('KNEE');
+  if (/back|spine|disc|lumbar|ظهر|فقر|ديسك|انزلاق|قطن|عرق النسا/i.test(text)) areas.push('LOWER_BACK');
+  if (/rotator|كتاف/i.test(text)) areas.push('SHOULDER');
+  if (/مرفق/.test(text)) areas.push('ELBOW');
+  return areas;
+};
+const rushConflicts = (swapId, injuries) => {
+  const rule = RUSH_SWAP_RULES[swapId];
+  return realInjuries(injuries || []).some((injury) => {
+    const areas = rushInjuryAreas(injury);
+    // Fail closed: an injury nothing here understands, or an equivalent with no rule.
+    if (areas.length === 0 || !rule) return true;
+    return areas.some((area) => (rule.also || []).includes(area) || swapLoadsJoint(rule.code, area));
+  });
+};
+
+/** What a training setup owns, in adapter EquipmentCodes. An unknown setup owns body weight only. */
+const SETUP_EQUIPMENT = Object.freeze({
+  commercial_gym: ['DUMBBELLS', 'BARBELL_AND_PLATES', 'CABLE_STATION', 'SELECTORIZED_MACHINES', 'ROMAN_CHAIR', 'BODYWEIGHT'],
+  machines_only: ['SELECTORIZED_MACHINES', 'BODYWEIGHT'],
+  home_gym: ['DUMBBELLS', 'ADJUSTABLE_BENCH', 'RESISTANCE_BANDS', 'BODYWEIGHT'],
+  minimal_equipment: ['DUMBBELLS', 'RESISTANCE_BANDS', 'BODYWEIGHT'],
+  calisthenics_bands: ['BODYWEIGHT', 'RESISTANCE_BANDS'],
+  home_bodyweight: ['BODYWEIGHT'],
 });
+export const ownedEquipmentForSetup = (environment) => SETUP_EQUIPMENT[String(environment || '').toLowerCase()] || ['BODYWEIGHT'];
 
 export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null, injuries = []) {
   const normalizedKey = String(equipmentKey).toUpperCase();
@@ -317,8 +347,7 @@ export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null, in
     };
   }
 
-  const areas = rushInjuryAreas(injuries);
-  if ((RUSH_SWAP_CONFLICTS[swap.swap_id] || []).some((area) => areas.includes(area))) {
+  if (rushConflicts(swap.swap_id, injuries)) {
     return {
       found: false,
       message_ar: 'بديل الزحمة المسجل للجهاز ده بيحمّل مفصل مصاب عند العميل؛ استنى الجهاز أو اطلب من الكوتش بديل آمن.'
