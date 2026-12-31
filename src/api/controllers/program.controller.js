@@ -1090,6 +1090,9 @@ export const getPendingCheckins = async (req, res) => {
           || plan?.program_data?.nutrition_program?.targets?.resolved_goal
           || intakeGoal || null;
         if (goalCode && ch.user) ch.user.dataValues.goal_code = goalCode;
+        const answers = await loadLatestIntakeAnswers(ch.user_id).catch(() => null);
+        const start = Number(plan?.program_data?.client_profile?.starting_weight ?? answers?.weight_kg ?? answers?.body?.weightKg);
+        if (start > 0 && ch.user) ch.user.dataValues.starting_weight = start;
       } catch { /* ignore — the queue must still load */ }
     }));
     return res.status(200).json({ checkins });

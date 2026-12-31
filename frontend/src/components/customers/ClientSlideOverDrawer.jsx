@@ -131,8 +131,9 @@ export default function ClientSlideOverDrawer({
   const oldestWeight = getWeightVal(oldestSub);
   const latestWeight = getWeightVal(latestSubmission);
 
-  const initialWeight = oldestWeight 
-    ?? (client?.starting_weight ? parseFloat(client.starting_weight) : null)
+  // The recorded starting weight first: a corrected check-in must not move it.
+  const initialWeight = (client?.starting_weight ? parseFloat(client.starting_weight) : null)
+    ?? oldestWeight
     ?? (client?.start_weight_kg ? parseFloat(client.start_weight_kg) : null)
     ?? (client?.weight_kg ? parseFloat(client.weight_kg) : null);
 

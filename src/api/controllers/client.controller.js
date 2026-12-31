@@ -313,6 +313,8 @@ export const getClients = async (req, res) => {
         checkin_interval_days: resolvePackage(c.subscription_package).checkin_interval_days,
         intake_reopened: hasReopenTag(c.notes),
         weight_kg: clientWeight,
+        // Never a check-in weight: the screens read the first check-in only when this is unknown.
+        starting_weight: Number(activeProg?.client_profile?.starting_weight ?? intakeAns?.weight_kg ?? intakeAns?.body?.weightKg) || null,
         height_cm: clientHeight,
         age: clientAge,
         gender: clientGender,

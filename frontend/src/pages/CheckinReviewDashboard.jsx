@@ -802,7 +802,7 @@ export default function CheckinReviewDashboard() {
                 // loss and the goal line read "غير محدد".
                 goal_type: resolveGoalTypeAr(ch.user?.goal_code),
                 target_goal: resolveGoalLabelAr(ch.user?.goal_code),
-                start_weight: allUserCheckins[0]?.average_weight_kg ?? ch.average_weight_kg ?? null,
+                start_weight: ch.user?.starting_weight ?? allUserCheckins[0]?.average_weight_kg ?? ch.average_weight_kg ?? null,
                 target_weight: null,
                 injuries: ch.user?.injuries || []
               },

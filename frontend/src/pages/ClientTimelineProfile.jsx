@@ -208,7 +208,7 @@ export default function ClientTimelineProfile() {
   const handleCopySummary = async () => {
     const oldestCheckin = checkins.length > 0 ? checkins[checkins.length - 1] : null;
     const latestCheckin = checkins.length > 0 ? checkins[0] : null;
-    const initialWeight = oldestCheckin?.average_weight_kg || oldestCheckin?.weight_kg || client?.starting_weight || client?.initial_weight || '--';
+    const initialWeight = client?.starting_weight || oldestCheckin?.average_weight_kg || oldestCheckin?.weight_kg || client?.initial_weight || '--';
     const currentWeight = latestCheckin?.average_weight_kg || latestCheckin?.weight_kg || client?.current_weight || client?.weight_kg || '--';
     const weightDiff = (initialWeight !== '--' && currentWeight !== '--')
       ? (Number(currentWeight) - Number(initialWeight)).toFixed(1)

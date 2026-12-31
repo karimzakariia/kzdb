@@ -11,7 +11,7 @@ import { mergeAdaptedPlanIntoProgram, buildTrainingWeekDiff } from "../utils/pla
 import { medianOfNumbers } from "../../checkin-engine/median.js";
 import { buildReevaluationInput } from "../../checkin-engine/build-reevaluation-input.js";
 import { buildLateWindowOverride, isValidLateWindowOverride } from "../services/checkinLateWindow.js";
-import { resolveClientPrimaryGoal, resolveClientIsFemale, resolveIntakeMedicalReview } from "./program.controller.js";
+import { resolveClientPrimaryGoal, resolveClientIsFemale, resolveIntakeMedicalReview, loadLatestIntakeAnswers } from "./program.controller.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS } from "../services/trainingCycleService.js";
 import { mealCountNoteForCheckin } from "../../checkin-engine/meal-count-note.js";
 import { evaluateClientCheckinSchedule } from "../services/checkinScheduleService.js";
@@ -1375,6 +1375,7 @@ export async function updateCheckinMeasurements(req, res) {
           : (activeProg.program_data || {});
         if (!pData.client_profile) pData.client_profile = {};
         if (parsedWeight !== null) {
+          await keepStartingWeight(pData.client_profile, checkin.user_id);
           pData.client_profile.weight = parsedWeight;
           pData.client_profile.weight_kg = parsedWeight;
           pData.client_profile.latest_checkin_weight = parsedWeight;
@@ -1445,6 +1446,22 @@ function readProgramMacroTargets(programData) {
 }
 
 /**
+ * client_profile.weight_kg means "current weight" and check-ins overwrite it,
+ * so the starting weight is stored once, before the first overwrite: the intake
+ * weight, else the profile weight as long as no check-in has written it.
+ */
+async function keepStartingWeight(clientProfile, userId) {
+  if (Number(clientProfile.starting_weight) > 0) return;
+  const answers = await loadLatestIntakeAnswers(userId).catch(() => null);
+  const intakeWeight = Number(answers?.body?.weightKg ?? answers?.weight_kg ?? answers?.body?.weight_kg);
+  const fromCheckin = clientProfile.measurement_source?.source === "CHECKIN"
+    || clientProfile.latest_checkin_weight !== undefined;
+  const start = intakeWeight > 0 ? intakeWeight
+    : (fromCheckin ? NaN : Number(clientProfile.weight_kg ?? clientProfile.weight));
+  if (start > 0) clientProfile.starting_weight = start;
+}
+
+/**
  * C38 (batch 25): an approved check-in's measurements reach the client
  * file. When the approved check-in is the latest one for the client, its
  * weight and waist are written into the ACTIVE program — both the
@@ -1473,6 +1490,7 @@ async function syncApprovedCheckinMeasurementsToProgram(userId, checkin) {
     if (!pData.client_profile) pData.client_profile = {};
     const weight = Number(checkin.average_weight_kg);
     if (Number.isFinite(weight) && weight > 0) {
+      await keepStartingWeight(pData.client_profile, userId);
       pData.client_profile.weight = weight;
       pData.client_profile.weight_kg = weight;
       pData.client_profile.latest_checkin_weight = weight;
