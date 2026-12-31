@@ -3,7 +3,7 @@ import { ArrowRightLeft, Dumbbell, Search, X, ShieldCheck, Zap } from 'lucide-re
 import { ADD_EX_MUSCLE_CATEGORIES, ADD_EX_EQUIPMENT_OPTIONS } from '../../constants/coachEditorConstants';
 import { getExerciseDisplayNames } from '../../../../utils/exerciseTranslator';
 import { arabizeExerciseCodes } from '../../utils/arabicCodes.js';
-import { arabicSearchMatch } from '../../../../utils/searchUtils';
+import { arabicSearchMatch, normalizeArabic } from '../../../../utils/searchUtils';
 import { getShortMuscleName, getShortEquipmentName } from '../../../ExerciseLibrary';
 import { getTorqueMatchedSwaps, RESISTANCE_PROFILES } from '../../../../utils/biomechanicalSwapEngine';
 import { getGymRushEquivalentSwap, JOINT_PAIN_SWAP_MATRIX } from '../../../../utils/biomechanicsFirewallEngine';
@@ -118,15 +118,11 @@ export function CoachSwapExerciseModal({
       return;
     }
 
-    const lookupKey = candidate.code || candidate.swap_id || candidate.id || candidate.name;
-    const existing = allExercisesList.find(e => 
-      e.id === lookupKey || 
-      e.code === lookupKey || 
-      e.name === lookupKey || 
-      e.name_en === lookupKey ||
-      arabicSearchMatch(e.name_ar, candidate.name_ar || candidate.name) ||
-      arabicSearchMatch(e.name, candidate.name)
-    );
+    // Exact code or alias, then exact name. Never a partial or empty match: it can name another movement.
+    const nameKeys = (row) => [row.name, row.name_en, row.name_ar].filter(Boolean).map(normalizeArabic);
+    const picked = nameKeys(candidate);
+    const existing = [candidate.code, candidate.swap_id, candidate.id].map((key) => findCatalogExercise(allExercisesList, key)).find(Boolean)
+      || allExercisesList.find((e) => nameKeys(e).some((name) => picked.includes(name)));
 
     if (existing) {
       handleExecuteExerciseSwap(swapExModal.sessionIdx, swapExModal.exIdx, existing);
