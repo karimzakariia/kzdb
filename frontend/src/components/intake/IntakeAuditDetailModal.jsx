@@ -41,7 +41,8 @@ const ENVIRONMENT_MAP = {
   machines_only: 'جيم أجهزة فقط',
   home_gym: 'جيم منزلي متطور',
   minimal_equipment: 'أدوات منزلية خفيفة',
-  calisthenics_bands: 'وزن الجسم فقط (Calisthenics)'
+  home_bodyweight: 'وزن الجسم فقط',
+  calisthenics_bands: 'وزن الجسم + أحبال مقاومة'
 };
 
 const EXPERIENCE_MAP = {
@@ -501,7 +502,7 @@ export default function IntakeAuditDetailModal({
         </div>
 
         {/* Body */}
-        <div style={{ padding: '16px', overflowY: 'auto', flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+        <div className="z-stack-phone z-intake-body" style={{ padding: '16px', overflowY: 'auto', flex: 1, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
           
           {/* Intake Preflight & Biomechanical Shield Card */}
           <div style={{
@@ -515,9 +516,10 @@ export default function IntakeAuditDetailModal({
             gap: '10px',
             boxShadow: '0 1px 3px rgba(16, 24, 40, 0.04)'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 240px' }}>
                 <div style={{
+                  flexShrink: 0,
                   width: '28px',
                   height: '28px',
                   borderRadius: '9999px',
@@ -539,7 +541,7 @@ export default function IntakeAuditDetailModal({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                 <span style={{
                   fontSize: '11px',
                   fontWeight: 800,
@@ -704,10 +706,14 @@ export default function IntakeAuditDetailModal({
               <FieldRow label="عملية سمنة سابقة" value={answers.medical_conditions?.bariatric?.is_operated} />
               <FieldRow label="سعة الوجبة (جرام)" value={answers.medical_conditions?.bariatric?.meal_capacity_grams} dictionary={BARIATRIC_CAPACITY_MAP} />
               <FieldRow label="متلازمة الإغراق (Dumping)" value={answers.medical_conditions?.bariatric?.dumping_syndrome} />
-              <FieldRow label="حامل" value={answers.female_pregnancy === 'PREGNANT'} />
-              <FieldRow label="تكيس المبايض (PCOS)" value={answers.medical_conditions?.female_cases?.is_pcos} />
-              <FieldRow label="مرضعة" value={answers.medical_conditions?.female_cases?.is_lactating} />
-              <FieldRow label="ولادة حديثة" value={answers.medical_conditions?.female_cases?.is_postpartum} />
+              {answers.gender !== 'male' && (
+                <>
+                  <FieldRow label="حامل" value={answers.female_pregnancy === 'PREGNANT'} />
+                  <FieldRow label="تكيس المبايض (PCOS)" value={answers.medical_conditions?.female_cases?.is_pcos} />
+                  <FieldRow label="مرضعة" value={answers.medical_conditions?.female_cases?.is_lactating} />
+                  <FieldRow label="ولادة حديثة" value={answers.medical_conditions?.female_cases?.is_postpartum} />
+                </>
+              )}
               <FieldRow label="قائمة الأدوية والمكملات" value={answers.current_meds_supplements_list} dictionary={MEDS_SUPPLEMENTS_MAP} />
               <FieldRow label="تفاصيل الأدوية والمكملات" value={answers.current_meds_supplements} />
               <FieldRow label="التدخين" value={answers.smoking_status} dictionary={SMOKING_MAP} />

@@ -1,11 +1,12 @@
 import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Smartphone, Home, ChevronLeft, Plus } from 'lucide-react';
+import { Smartphone, Home, ChevronLeft, Plus, Menu } from 'lucide-react';
 import NotificationsDropdown from '../NotificationsDropdown';
 import CoachAccountDropdown from './CoachAccountDropdown';
 import GlobalSearchModal from '../modals/GlobalSearchModal';
+import { confirmNavigation } from '../../pages/CoachEditor/hooks/useUnsavedGuard.js';
 
-export function AdminHeader({ onOpenNewClient }) {
+export function AdminHeader({ onOpenNewClient, onOpenMenu, isMenuOpen = false }) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -29,6 +30,7 @@ export function AdminHeader({ onOpenNewClient }) {
 
   return (
     <header 
+      className="z-admin-header"
       style={{
         height: '60px',
         minHeight: '60px',
@@ -44,11 +46,23 @@ export function AdminHeader({ onOpenNewClient }) {
         zIndex: 40
       }}
     >
+      {/* Menu button: shown by CSS at <= 900px only */}
+      <button
+        type="button"
+        className="mobile-sidebar-toggle"
+        onClick={onOpenMenu}
+        aria-label="فتح القائمة"
+        aria-controls="coach-sidebar"
+        aria-expanded={isMenuOpen}
+      >
+        <Menu size={20} />
+      </button>
+
       {/* Breadcrumb on right (Hostinger hPanel Breadcrumb Pattern) */}
-      <nav aria-label="مسار التصفح" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
+      <nav className="z-header-breadcrumbs" aria-label="مسار التصفح" style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
         <button
           type="button"
-          onClick={() => navigate('/')}
+          onClick={() => confirmNavigation() && navigate('/')}
           style={{
             background: 'none',
             border: 'none',
@@ -82,7 +96,7 @@ export function AdminHeader({ onOpenNewClient }) {
                 <>
                   <span 
                     style={{ cursor: 'pointer', color: '#667085', fontWeight: 500, transition: 'color 0.15s ease' }} 
-                    onClick={() => crumb.to ? navigate(crumb.to) : navigate('/')}
+                    onClick={() => confirmNavigation() && navigate(crumb.to || '/')}
                     onMouseEnter={(e) => { e.currentTarget.style.color = '#111827'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.color = '#667085'; }}
                   >
@@ -97,7 +111,7 @@ export function AdminHeader({ onOpenNewClient }) {
       </nav>
 
       {/* Center / Left Toolbar Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <div className="z-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         
         {/* Hostinger Global Search Modal Button */}
         <GlobalSearchModal />
@@ -105,6 +119,7 @@ export function AdminHeader({ onOpenNewClient }) {
         {/* Client App Preview Button (Hostinger Secondary Button) */}
         <button 
           type="button"
+          className="z-header-preview"
           style={{ 
             height: '34px', 
             padding: '0 12px', 
@@ -147,6 +162,8 @@ export function AdminHeader({ onOpenNewClient }) {
         {onOpenNewClient && (
           <button
             type="button"
+            className="z-header-new-client"
+            aria-label="مشترك جديد"
             onClick={onOpenNewClient}
             style={{
               height: '34px',

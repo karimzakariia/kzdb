@@ -25,7 +25,8 @@ import { arabicSearchMatch } from '../utils/searchUtils';
 // Only what the published plan says (the server's plan_summary). A figure the plan does not carry
 // is null and is left out of the screen and of every message.
 function getEnrichedPlanSummary(client) {
-  const plan = client?.plan_summary || {};
+  // No published plan: none of its figures exist, whatever defaults the summary carries.
+  const plan = client?.plan_summary?.cardioHasPlan === false ? {} : (client?.plan_summary || {});
   return {
     hasPlan: Boolean(plan.cardioHasPlan),
     trainingSplit: plan.trainingSplit || null,
@@ -489,7 +490,7 @@ export default function WhatsAppRemindersHub() {
           </div>
 
           {/* Tier Switch & Search */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: '3px', background: '#F1F5F9', padding: '3px', borderRadius: '12px', border: '1px solid #EAECF0' }}>
               {[
                 { id: 'ALL', label: 'الكل' },
@@ -532,7 +533,7 @@ export default function WhatsAppRemindersHub() {
         </div>
 
         {/* 2. Two-Column Workspace: Left = Studio & 360 Blueprint, Right = Clients Queue */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) 1fr', gap: '16px', alignItems: 'start' }}>
+        <div className="z-stack-phone" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.25fr) 1fr', gap: '16px', alignItems: 'start' }}>
           
           {/* RIGHT COLUMN: Actionable Clients List (#01 to #18) */}
           <div style={{
@@ -694,7 +695,7 @@ export default function WhatsAppRemindersHub() {
             boxShadow: '0 1px 3px rgba(15, 23, 42, 0.03)'
           }}>
             {/* Header: Recipient & Stepper */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #F1F5F9', paddingBottom: '10px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', borderBottom: '1px solid #F1F5F9', paddingBottom: '10px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <strong style={{ fontSize: '14px', color: '#0F172A' }}>

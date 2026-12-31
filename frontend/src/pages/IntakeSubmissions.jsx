@@ -528,7 +528,7 @@ export default function IntakeSubmissions() {
                     <th style={{ padding: '12px 16px', textAlign: 'center', width: '115px' }}>رقم الهاتف</th>
                     <th style={{ padding: '12px 16px', textAlign: 'center', width: '90px' }}>الباقة</th>
                     <th style={{ padding: '12px 16px', textAlign: 'center', width: '120px' }}>حالة الاستمارة</th>
-                    <th style={{ padding: '12px 16px', textAlign: 'left', minWidth: '240px' }}>الإجراءات</th>
+                    <th style={{ padding: '12px 16px', textAlign: 'left', minWidth: '190px' }}>الإجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -699,7 +699,7 @@ export default function IntakeSubmissions() {
 
                         {/* 7. Actions */}
                         <td style={{ padding: '12px 16px', textAlign: 'left' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '6px' }}>
                             
                             {/* WhatsApp Nudge Button */}
                             <button

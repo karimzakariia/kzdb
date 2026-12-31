@@ -329,7 +329,7 @@ export default function CoachCommandCenter() {
       isOverdue: false,
       hoursWaiting: 0,
       timeAgo: formatTimeAgo(rawDate),
-      summary: `متبقي ${c?.days_remaining || 0} أيام على نهاية باقة الاشتراك.`,
+      summary: Number(c?.days_remaining) > 0 ? `متبقي ${c.days_remaining} أيام على نهاية باقة الاشتراك.` : 'باقة الاشتراك تنتهي اليوم.',
       suggestedAction: 'مراسلة المشترك لتجديد الاشتراك',
       badgeText: 'تجديد قريب',
       actionUrl: `/coach/financials?code=${cleanCode}`,

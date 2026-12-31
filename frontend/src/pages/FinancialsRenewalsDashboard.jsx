@@ -124,7 +124,7 @@ export default function FinancialsRenewalsDashboard() {
 
             const retentionEvaluation = calculateClientRetentionHealth({
               client: c,
-              checkinHistory: c.checkinSubmissions || c.checkins || [],
+              checkinHistory: c.checkinSubmissions || c.checkins || null,
               subscription: {
                 end_date: c.subscription_end_date,
                 days_left: daysRemaining ?? undefined
@@ -173,7 +173,7 @@ export default function FinancialsRenewalsDashboard() {
   const radarCohort = useMemo(() => {
     return batchEvaluateRetentionRadar(financialsData.map(c => ({
       client: c,
-      checkinHistory: c.checkinSubmissions || c.checkins || [],
+      checkinHistory: c.checkinSubmissions || c.checkins || null,
       subscription: {
         end_date: c.subscription_end_date,
         days_left: c.daysRemaining ?? undefined
@@ -496,13 +496,13 @@ export default function FinancialsRenewalsDashboard() {
                 <div style={{ background: '#F8FAFC', border: '1px solid #EAECF0', borderRadius: '9999px', padding: '4px 10px', fontSize: '11px' }}>
                   <span style={{ color: '#64748B' }}>معدل التجديد التقديري: </span>
                   <strong style={{ color: '#059669', fontFamily: 'JetBrains Mono, Cairo, sans-serif' }}>
-                    {radarCohort.projected_retention_rate_pct}%
+                    {radarCohort.has_checkin_data ? `${radarCohort.projected_retention_rate_pct}%` : '—'}
                   </strong>
                 </div>
                 <div style={{ background: '#F8FAFC', border: '1px solid #EAECF0', borderRadius: '9999px', padding: '4px 10px', fontSize: '11px' }}>
                   <span style={{ color: '#64748B' }}>متوسط صحة الاحتفاظ: </span>
                   <strong style={{ color: '#0284C7', fontFamily: 'JetBrains Mono, Cairo, sans-serif' }}>
-                    {radarCohort.average_retention_score} / 100
+                    {radarCohort.has_checkin_data ? `${radarCohort.average_retention_score} / 100` : '—'}
                   </strong>
                 </div>
               </div>
@@ -672,7 +672,9 @@ export default function FinancialsRenewalsDashboard() {
             </div>
           </div>
 
-          {/* Card 2: Retention Rate -> Reset All */}
+          {/* Card 2: Retention Rate -> Reset All. Renewals are not recorded yet, so the card shows
+              only once there is a real figure; "0%" was never computed from real data. */}
+          {renewedCount > 0 && (
           <div 
             onClick={() => { setRenewalFilter('ALL'); setTierFilter('ALL'); }}
             style={{ 
@@ -716,6 +718,7 @@ export default function FinancialsRenewalsDashboard() {
                   : `${renewedCount} مشترك مجدد من أصل ${financialsData.length}`}
             </div>
           </div>
+          )}
 
           {/* Card 3: Urgent Renewals -> Filter Urgent 3D */}
           <div 
@@ -935,7 +938,7 @@ export default function FinancialsRenewalsDashboard() {
             </div>
 
             {/* Tier & Search */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '3px', background: '#F8FAFC', padding: '2px 3px', borderRadius: '9999px', border: '1px solid #E2E8F0' }}>
                 {[
                   { id: 'ALL', label: 'كافة العملات' },
@@ -1110,11 +1113,11 @@ export default function FinancialsRenewalsDashboard() {
                               </span>
                             ) : isUrgent ? (
                               <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 8px', borderRadius: '9999px', background: '#FFFAEB', color: '#B54708', border: '1px solid #FEDF89', display: 'inline-block' }}>
-                                متبقي {client.daysRemaining} يوم
+                                {client.daysRemaining === 0 ? 'ينتهي اليوم' : `متبقي ${client.daysRemaining} يوم`}
                               </span>
                             ) : (
                               <span style={{ fontSize: '10.5px', fontWeight: 600, padding: '2px 8px', borderRadius: '9999px', background: '#F8FAFC', color: '#475467', border: '1px solid #EAECF0', display: 'inline-block' }}>
-                                متبقي {client.daysRemaining} يوم
+                                {client.daysRemaining === 0 ? 'ينتهي اليوم' : `متبقي ${client.daysRemaining} يوم`}
                               </span>
                             )}
                           </div>
@@ -1148,11 +1151,12 @@ export default function FinancialsRenewalsDashboard() {
                           >
                             <Activity size={12} />
                             <span style={{ fontFamily: 'JetBrains Mono, monospace' }}>
-                              {client.retentionEvaluation?.total_retention_score ?? 80}%
+                              {client.retentionEvaluation?.has_checkin_data ? `${client.retentionEvaluation.total_retention_score}%` : '—'}
                             </span>
                             <span>
-                              {client.retentionEvaluation?.category === 'HIGH_PROPENSITY' ? 'مؤكد' :
-                               client.retentionEvaluation?.category === 'AT_RISK' ? 'خطر' : 'دعم'}
+                              {!client.retentionEvaluation?.has_checkin_data ? 'مفيش متابعات' :
+                               client.retentionEvaluation.category === 'HIGH_PROPENSITY' ? 'مؤكد' :
+                               client.retentionEvaluation.category === 'AT_RISK' ? 'خطر' : 'دعم'}
                             </span>
                           </button>
                         </td>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import AdminHeader from './AdminHeader';
 
@@ -12,6 +13,19 @@ export default function AdminLayout({
     if (saved !== null) return saved === 'true';
     return false;
   });
+
+  // Phone and tablet (<= 900px): the sidebar is a drawer, closed by the overlay, navigation or Escape.
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+
+  useEffect(() => { setIsMenuOpen(false); }, [pathname]);
+
+  useEffect(() => {
+    if (!isMenuOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setIsMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMenuOpen]);
 
   const toggleSidebar = () => {
     setIsCollapsed((prev) => {
@@ -36,8 +50,15 @@ export default function AdminLayout({
     >
       {/* 1. Fixed Sidebar across full window height (Hostinger Architecture) */}
       <Sidebar 
-        isCollapsed={isCollapsed} 
+        isCollapsed={isMenuOpen ? false : isCollapsed}
         onToggleSidebar={toggleSidebar} 
+        isMobileOpen={isMenuOpen}
+        onNavigate={() => setIsMenuOpen(false)}
+      />
+      <div
+        className={`sidebar-mobile-overlay ${isMenuOpen ? 'is-active' : ''}`}
+        onClick={() => setIsMenuOpen(false)}
+        aria-hidden="true"
       />
 
       {/* 2. Main Column beside Sidebar */}
@@ -55,7 +76,7 @@ export default function AdminLayout({
         }}
       >
         {/* Global Toolbar Header atop the workspace */}
-        <AdminHeader onOpenNewClient={onOpenNewClient} />
+        <AdminHeader onOpenNewClient={onOpenNewClient} isMenuOpen={isMenuOpen} onOpenMenu={() => setIsMenuOpen(true)} />
 
         {/* Scrollable Content View beside sidebar, below header */}
         <div 

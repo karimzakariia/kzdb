@@ -64,8 +64,15 @@ export function calculateClientRetentionHealth({
   // 3. Consistency & Biofeedback Component (0 - 20 points)
   // Ratio of expected checkins delivered + sleep & stress scores
   let consistencyScore = 15;
-  const expectedWeeks = Math.max(1, currentWeekNumber || 4);
-  const checkinSubmissionRate = Math.min(1.0, history.length / expectedWeeks);
+  // A check-in is only late once it was due: count whole weeks since the subscription started,
+  // and judge nothing when the caller has no check-in data at all (checkinHistory: null).
+  const startMs = new Date(client.subscription_start_date || subscription?.start_date || '').getTime();
+  const weeksSinceStart = Number.isNaN(startMs) ? null : Math.floor((Date.now() - startMs) / (7 * 24 * 60 * 60 * 1000));
+  const plannedWeeks = currentWeekNumber || 4;
+  const expectedWeeks = weeksSinceStart === null ? plannedWeeks : Math.min(plannedWeeks, weeksSinceStart);
+  const checkinSubmissionRate = !Array.isArray(checkinHistory) || expectedWeeks < 1
+    ? 1.0
+    : Math.min(1.0, history.length / expectedWeeks);
 
   const lastCheckin = history[history.length - 1] || {};
   const sleepVal = Number(lastCheckin.sleep_quality || lastCheckin.biofeedback?.sleep || 4);
@@ -149,6 +156,7 @@ export function calculateClientRetentionHealth({
     client_name: clientName,
     client_code: clientCode,
     goal_label: goalLabel,
+    has_checkin_data: history.length > 0,
     total_retention_score: totalScore,
     category: category,
     status_title_ar: statusTitleAr,
@@ -184,6 +192,7 @@ export function batchEvaluateRetentionRadar(trainees = []) {
 
   return {
     total_trainees: evaluations.length,
+    has_checkin_data: evaluations.some(e => e.has_checkin_data),
     high_propensity_count: highCount,
     nurture_count: nurtureCount,
     at_risk_count: atRiskCount,

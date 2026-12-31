@@ -18,6 +18,7 @@ import {
   CheckCircle2 
 } from 'lucide-react';
 import { API_BASE } from '../config/api';
+import { confirmNavigation } from '../pages/CoachEditor/hooks/useUnsavedGuard.js';
 
 /**
  * إرجاع الأيقونة والتدرج اللوني الدلالي لكل نوع إشعار لتمييزه فورياً
@@ -285,7 +286,7 @@ export default function NotificationsDropdown() {
 
     setNotifications(prev => prev.map(n => n.id === item.id ? { ...n, isRead: true } : n));
     setIsOpen(false);
-    if (item.link) {
+    if (item.link && confirmNavigation()) {
       navigate(item.link);
     }
   };

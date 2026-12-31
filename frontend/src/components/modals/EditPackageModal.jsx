@@ -67,6 +67,12 @@ export default function EditPackageModal({ isOpen, onClose, packageData, onSave,
       return;
     }
 
+    if (formData.original_price_egp !== '' && formData.original_price_egp !== null
+      && !(Number(formData.original_price_egp) > Number(formData.price_egp))) {
+      alert('السعر قبل الخصم لازم يكون أكبر من سعر الباقة، أو سيبه فاضي.');
+      return;
+    }
+
     // Empty optional numbers are sent as null; the server applies its own rules.
     const optional = (value) => (value === '' || value === null ? null : Number(value));
     onSave({

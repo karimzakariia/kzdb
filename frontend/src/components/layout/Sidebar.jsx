@@ -52,7 +52,7 @@ const SIDEBAR_GROUPS = [
   },
 ];
 
-export default function Sidebar({ isCollapsed = false, onToggleSidebar }) {
+export default function Sidebar({ isCollapsed = false, onToggleSidebar, isMobileOpen = false, onNavigate }) {
   const _navigate = useNavigate();
   const location = useLocation();
   const [coachConfig, setCoachConfig] = useState(getStoredCoachConfig());
@@ -329,7 +329,9 @@ export default function Sidebar({ isCollapsed = false, onToggleSidebar }) {
   return (
     <aside
       dir="rtl"
-      className={isCollapsed ? 'sidebar-collapsed' : ''}
+      id="coach-sidebar"
+      className={`z-coach-sidebar ${isCollapsed ? 'sidebar-collapsed' : ''} ${isMobileOpen ? 'is-mobile-open' : ''}`}
+      onClick={(e) => { if (onNavigate && e.target.closest?.('a')) onNavigate(); }}
       style={{
         width: isCollapsed ? '64px' : '244px',
         minWidth: isCollapsed ? '64px' : '244px',
@@ -534,6 +536,7 @@ export default function Sidebar({ isCollapsed = false, onToggleSidebar }) {
 
       {/* 3. Footer Bar & Collapse Action */}
       <div
+        className="z-sidebar-collapse-bar"
         style={{
           borderTop: '1px solid #EAECF0',
           padding: '8px 10px',

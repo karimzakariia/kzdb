@@ -12,6 +12,8 @@ import { usePublicSettings } from '../../pages/ClientInteractiveApp/utils/public
 import { PAYMENT_CHANNELS, paymentChannelLabel } from '../../config/payment-channels';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
 import { daysUntilEnd } from '../../utils/subscriptionStateEngine';
+import { calculateFreezeDays, freezeAllowanceForDays, getFreezeAllowanceForPackage, parseFreezeHistory } from '../../utils/subscriptionFreezeEngine';
+import { getStoredCoachConfig } from '../../utils/themeAndCoachConfig';
 
 // Packages and renewal prices are the ones the coach saved in the settings page.
 const renewalPrice = (pkg) => pkg?.renewal_price_egp ?? pkg?.price_egp ?? '';
@@ -135,11 +137,27 @@ function RenewalForm({
   const startMode = chosenStartMode || (currentDays > 0 ? 'AFTER_REMAINING' : 'FROM_TODAY');
   const addedDays = custom ? Math.max(1, Math.round(Number(customDays)) || 30) : selected.total_days;
 
+  // Renewing a frozen account first closes the freeze and credits its days (same rule as the server).
+  const frozenCreditDays = () => {
+    const status = String(client.subscription_status || client.status || '').toUpperCase();
+    if (status !== 'FROZEN') return 0;
+    const history = parseFreezeHistory(client.notes);
+    const start = client.freeze_info?.active_freeze_start || history.active_freeze_start;
+    if (!start) return 0;
+    const ownPackage = packages.find((p) => p.id === client.subscription_package);
+    const allowance = client.freeze_info?.allowance_days
+      ?? (ownPackage ? freezeAllowanceForDays(ownPackage.total_days) : getFreezeAllowanceForPackage(client.subscription_package));
+    const left = Math.max(0, allowance - (client.freeze_info?.used_days ?? history.used_days));
+    const elapsed = calculateFreezeDays(start);
+    return left > 0 ? Math.min(elapsed, left) : elapsed;
+  };
+
   // Compute new end date
   const computeNewDate = () => {
     let base = new Date();
     if (startMode === 'AFTER_REMAINING' && currentEndDate) {
       const parsed = new Date(currentEndDate);
+      parsed.setTime(parsed.getTime() + frozenCreditDays() * 24 * 60 * 60 * 1000);
       if (!isNaN(parsed.getTime()) && parsed > base) {
         base = parsed;
       }
@@ -160,8 +178,10 @@ function RenewalForm({
 
   const methodLabel = paymentChannelLabel(paymentMethod);
 
+  const coachName = settings?.coachName || getStoredCoachConfig().coachName || '';
+
   // Clean WhatsApp confirmation text, with the end date the server saved
-  const waMessage = (endDateText) => `${greetingText}\nتم تأكيد استلام تحويلك بنجاح لمبلغ ${Number(amountEgp).toLocaleString('en-US')} ${currencySymbol} عن طريق ${methodLabel}.\nتم تفعيل اشتراكك في المنظومة التدريبية (باقة ${targetTier}) لمدة ${durationLabel} حتى ${endDateText}.\nبالتوفيق ومستمرون معاً لتحقيق أفضل نتيجة.\nكابتن كريم زكريا.`;
+  const waMessage = (endDateText) => `${greetingText}\nتم تأكيد استلام تحويلك بنجاح لمبلغ ${Number(amountEgp).toLocaleString('en-US')} ${currencySymbol} عن طريق ${methodLabel}.\nتم تفعيل اشتراكك في المنظومة التدريبية (باقة ${targetTier}) لمدة ${durationLabel} حتى ${endDateText}.\nبالتوفيق ومستمرون معاً لتحقيق أفضل نتيجة.${coachName ? `\nكابتن ${coachName}.` : ''}`;
 
   const handleSave = async (openWhatsApp = false) => {
     if (amountEgp === '' || !(Number(amountEgp) >= 0)) {
@@ -868,7 +888,7 @@ function RenewalForm({
               whiteSpace: 'pre-line',
               fontFamily: 'Cairo, sans-serif'
             }}>
-              {waMessage}
+              {waMessage(displayEndDate)}
             </div>
           </div>
 

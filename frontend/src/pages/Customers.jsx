@@ -424,7 +424,7 @@ export default function Customers() {
             </p>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <RefreshButton onClick={fetchClients} loading={loading} title="تحديث قائمة المشتركين" />
 
             <button

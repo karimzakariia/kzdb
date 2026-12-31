@@ -216,7 +216,9 @@ export function evaluateFreezeEligibility({ packageCode, notes = "", requestedDa
     return {
       eligible: false,
       reason_code: "FREEZE_ALLOWANCE_DEPLETED",
-      message_ar: `تم استهلاك كامل رصيد التجميد المسموح به لهذه الباقة (${totalAllowance} يوم)`,
+      message_ar: totalAllowance > 0
+        ? `تم استهلاك كامل رصيد التجميد المسموح به لهذه الباقة (${totalAllowance} يوم)`
+        : 'الباقة دي مفيهاش رصيد تجميد.',
       remaining_days: 0,
       total_allowance: totalAllowance,
       used_days: usedDays

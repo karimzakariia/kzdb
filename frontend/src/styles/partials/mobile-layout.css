@@ -94,3 +94,272 @@
     padding: 0 16px;
   }
 }
+
+/* Coach shell on phones and tablets. The sidebar and header carry inline styles, hence !important.
+   Nothing here applies above 900px. */
+@media (max-width: 900px) {
+  aside.z-coach-sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    bottom: 0;
+    right: 0;
+    height: 100dvh !important;
+    width: 264px !important;
+    min-width: 264px !important;
+    max-width: 85vw;
+    z-index: 1000 !important;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s !important;
+  }
+
+  aside.z-coach-sidebar.is-mobile-open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.25s ease !important;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.2);
+  }
+
+  aside.z-coach-sidebar .z-sidebar-collapse-bar {
+    display: none !important;
+  }
+
+  .app-layout,
+  .app-layout .main-col {
+    height: 100dvh !important;
+  }
+
+  .app-layout .content-wrap {
+    padding: 16px 12px 48px !important;
+    overflow-x: auto !important;
+  }
+
+  .z-admin-header {
+    padding: 0 10px !important;
+    gap: 8px;
+  }
+
+  .z-header-breadcrumbs {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .z-header-actions {
+    min-width: 0;
+    margin-inline-start: auto;
+  }
+
+  .z-header-preview,
+  .z-account-trigger > span,
+  .z-account-trigger > svg {
+    display: none !important;
+  }
+
+  .z-account-trigger {
+    padding: 3px 4px !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .z-header-breadcrumbs {
+    display: none !important;
+  }
+
+  .z-header-actions {
+    flex: 1;
+  }
+
+  .z-header-actions > div:first-child {
+    flex: 1;
+    min-width: 0;
+    width: auto !important;
+  }
+
+  .z-header-new-client {
+    padding: 0 10px !important;
+  }
+
+  .z-header-new-client > span {
+    display: none;
+  }
+
+  /* Search results and notifications open as sheets under the header. */
+  .z-header-actions > div:first-child > div[style*="max-height"],
+  .z-admin-header button[title="الإشعارات والمهام"] ~ div {
+    position: fixed !important;
+    top: 64px !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - 72px) !important;
+  }
+
+  .z-admin-header button[title="الإشعارات والمهام"] ~ div {
+    overflow-y: auto !important;
+  }
+}
+
+/* Coach editor below desktop width: one column, client list behind a button. */
+.z-editor-list-toggle {
+  display: none;
+}
+
+@media (max-width: 1279px) {
+  .z-editor-shell {
+    flex-direction: column;
+  }
+
+  .z-editor-list-toggle {
+    display: block;
+    flex-shrink: 0;
+    min-height: 40px;
+    border: 1px solid #D0D5DD;
+    border-radius: 9999px;
+    background: #FFFFFF;
+    color: #344054;
+    font: 700 13px Cairo, sans-serif;
+    cursor: pointer;
+  }
+
+  .z-editor-clients,
+  .z-editor-shell.is-list-open > .z-editor-main {
+    display: none !important;
+  }
+
+  .z-editor-shell.is-list-open > .z-editor-clients {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    width: 100%;
+    min-width: 0 !important;
+    max-width: none !important;
+    min-height: 0;
+  }
+
+  .z-editor-main {
+    flex: 1 1 0 !important;
+    min-height: 0;
+  }
+
+  .z-editor-main > * {
+    flex-shrink: 0;
+  }
+
+  .z-editor-tabs {
+    flex-wrap: wrap;
+  }
+
+  .z-editor-tabs > button {
+    flex: 1 1 auto !important;
+    padding: 0 12px;
+  }
+
+  /* Exercise name above its controls, both wrapping. */
+  .z-ex-row,
+  .z-ex-controls {
+    flex-wrap: wrap !important;
+  }
+
+  .z-ex-controls {
+    flex-shrink: 1 !important;
+    min-width: 0;
+  }
+}
+
+/* Header actions must fit beside the breadcrumbs below desktop width. */
+@media (max-width: 1279px) {
+  .z-header-breadcrumbs {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .z-header-actions {
+    min-width: 0;
+  }
+
+  .z-header-preview > span {
+    display: none;
+  }
+
+  .z-header-new-client {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 1279px) {
+  .z-header-actions > div:first-child {
+    min-width: 0;
+    width: auto !important;
+    flex: 0 1 260px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .z-stack-tablet {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Two-column screens become one column on phones. */
+@media (max-width: 767px) {
+  .z-stack-phone {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .z-stack-phone > * {
+    min-width: 0;
+  }
+
+  .z-wrap-phone {
+    flex-wrap: wrap !important;
+    min-width: 0;
+  }
+
+  .z-meal-head > div:first-child {
+    flex: 1 0 100% !important;
+  }
+
+  .z-intake-body [style*="repeat(4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* A sticky queue would cover the review once stacked. */
+  .z-checkin-grid > :first-child {
+    position: static !important;
+    max-height: none !important;
+  }
+}
+
+/* The review detail column is narrow below desktop width. */
+@media (max-width: 1279px) {
+  .z-checkin-grid [style*="repeat(4"],
+  .z-checkin-grid [style*="repeat(3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .z-checkin-grid [style*="grid-template-columns: 1fr 1fr;"],
+  .z-checkin-grid [style*="grid-template-columns: minmax(0px, 1fr) minmax(0px, 1fr)"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .z-checkin-grid div {
+    min-width: 0;
+  }
+}
+
+/* Small desktops: wrap only what does not fit the editor column. */
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .z-editor-tabs,
+  .z-ex-row,
+  .z-ex-controls {
+    flex-wrap: wrap !important;
+  }
+
+  .z-ex-controls {
+    flex-shrink: 1 !important;
+    min-width: 0;
+  }
+}

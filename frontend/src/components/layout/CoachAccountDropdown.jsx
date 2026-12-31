@@ -4,6 +4,7 @@ import { Settings, Users, LogOut, ChevronDown } from 'lucide-react';
 import { getStoredCoachConfig } from '../../utils/themeAndCoachConfig';
 import { API_BASE } from '../../config/api';
 import { clearCsrfToken } from '../../utils/csrfToken';
+import { confirmNavigation } from '../../pages/CoachEditor/hooks/useUnsavedGuard.js';
 
 export default function CoachAccountDropdown() {
   const [isOpen, setIsOpen] = useState(false);
@@ -41,6 +42,7 @@ export default function CoachAccountDropdown() {
   }, []);
 
   const handleLogout = async () => {
+    if (!confirmNavigation()) return;
     // Pre-launch item 4: logout must reach the server so it clears the
     // session cookie AND the /zc gate cookie. Clearing localStorage
     // alone left the gate cookie alive for 12 hours, so the client
@@ -70,6 +72,7 @@ export default function CoachAccountDropdown() {
       {/* 32px Interactive Trigger Pill */}
       <button
         type="button"
+        className="z-account-trigger"
         onClick={() => setIsOpen(!isOpen)}
         style={{
           display: 'flex',

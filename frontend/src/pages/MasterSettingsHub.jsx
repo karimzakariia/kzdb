@@ -70,6 +70,16 @@ export default function MasterSettingsHub() {
 
   const handleSaveSystemSettings = async (e) => {
     if (e) e.preventDefault();
+    // Same rule as the server: checked first so a bad number is not kept in this browser either.
+    const whatsappDigits = String(coachConfig.whatsappNumber ?? '')
+      .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) & 0xf))
+      .replace(/[\s\-().+\u200e\u200f]/g, '')
+      .replace(/^00/, '')
+      .replace(/^(01[0125]\d{8})$/, '2$1');
+    if (!/^\d{10,15}$/.test(whatsappDigits)) {
+      alert('رقم الواتساب مطلوب: من 10 إلى 15 رقم، مع كود الدولة.');
+      return;
+    }
     setSaving(true);
     try {
       const saved = saveCoachConfig(coachConfig);

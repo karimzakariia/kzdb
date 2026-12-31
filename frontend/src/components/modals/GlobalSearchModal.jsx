@@ -22,6 +22,7 @@ import { API_BASE } from '../../config/api';
 import { arabicSearchMatch } from '../../utils/searchUtils';
 import { formatWhatsAppPhone } from '../../utils/whatsappRemindersEngine';
 import FlexibleRenewalModal from './FlexibleRenewalModal';
+import { confirmNavigation } from '../../pages/CoachEditor/hooks/useUnsavedGuard.js';
 
 const SYSTEM_PAGES = [
   {
@@ -278,7 +279,7 @@ export default function GlobalSearchModal() {
     onClose();
     if (item.path.startsWith('http')) {
       window.open(item.path, '_blank');
-    } else {
+    } else if (confirmNavigation()) {
       navigate(item.path);
     }
   };
@@ -562,7 +563,7 @@ export default function GlobalSearchModal() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }} onClick={e => e.stopPropagation()}>
                         <button
                           type="button"
-                          onClick={() => { onClose(); navigate(item.path); }}
+                          onClick={() => { onClose(); if (confirmNavigation()) navigate(item.path); }}
                           style={{
                             height: '26px',
                             padding: '0 8px',
