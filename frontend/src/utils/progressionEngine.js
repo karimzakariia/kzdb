@@ -80,6 +80,9 @@ const BODYWEIGHT_PATTERN = /PUSH_UP|PULL_UP|CHIN_UP|DIPS|PLANK|DEAD_BUG|BIRD_DOG
 /** Smallest practical load jump for the exercise's equipment (kg). 0 = bodyweight. */
 export function resolveIncrementKg(exerciseCode = '') {
   const code = String(exerciseCode).toUpperCase();
+  // A variation code also names the original exercise: the equipment is the one it starts with.
+  if (code.startsWith('DUMBBELL_VARIATION_')) return 2;
+  if (code.startsWith('CABLE_VARIATION_')) return 2.5;
   if (BODYWEIGHT_PATTERN.test(code) && !/BARBELL|DUMBBELL|MACHINE|CABLE/.test(code)) return 0;
   if (/BARBELL|SMITH|EZ_BAR|T_BAR/.test(code)) return 2.5;
   if (/DUMBBELL|GOBLET|KETTLEBELL|_DB_|DB_/.test(code)) return 2;

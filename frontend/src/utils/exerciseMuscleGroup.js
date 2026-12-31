@@ -15,7 +15,7 @@ const MOVEMENTS = [
   [/CRUNCH|PLANK|LEG_RAISE|DEAD_?BUG/, 'CORE'],
   [/LEG_CURL|HAMSTRING|LEG_PRESS|LEG_EXT|SQUAT|LUNGE|DEADLIFT|ROMANIAN|(^|_)RDL(_|$)|THRUST|BRIDGE|PULL_THROUGH|BACK_EXTENSION/, 'LEGS'],
   [/SHOULDER_PRESS|OVERHEAD_PRESS|LATERAL_RAISE|REAR_DELT|FACE_PULL/, 'SHOULDERS'],
-  [/TRICEP|BICEP|PUSHDOWN|CURL|SKULL|(CROSS|OVERHEAD)_EXTENSION|CLOSE_GRIP_PUSH_?UP/, 'ARMS'],
+  [/TRICEP|BICEP|PUSHDOWN|CURL|SKULL|FRENCH_PRESS|(CROSS|OVERHEAD)_EXTENSION|CLOSE_GRIP_PUSH_?UP/, 'ARMS'],
   [/PULL_?DOWN|PULL_?UPS?|CHIN_?UPS?|(^|_)ROWS?(_|$)/, 'BACK'],
   [/BENCH|CHEST|PUSH_?UPS?|(^|_)FLY(_|$)|FLOOR.*PRESS|INCLINE.*PRESS|(^|_)DIPS(_|$)/, 'CHEST'],
 ];
@@ -30,7 +30,8 @@ export function findCatalogExercise(list, code) {
 
 /** The catalogue muscle group of a code, or null when nothing here knows the exercise. */
 export function muscleGroupOf(list, code, storedGroup = '') {
-  const key = upper(code);
+  // "Dumbbell/Cable Variation" of an exercise trains what that exercise trains.
+  const key = upper(code).replace(/^(DUMBBELL|CABLE)_VARIATION_/, '');
   const renamed = Object.keys(LEGACY_CODE_FOR).find((current) => LEGACY_CODE_FOR[current].code === key);
   return findCatalogExercise(list, key)?.muscle_group
     || findCatalogExercise(list, renamed)?.muscle_group

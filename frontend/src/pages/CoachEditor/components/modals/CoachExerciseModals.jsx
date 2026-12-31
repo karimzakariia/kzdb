@@ -10,6 +10,7 @@ import { getGymRushEquivalentSwap, JOINT_PAIN_SWAP_MATRIX } from '../../../../ut
 import { swapUnsuitableReasons, ownedEquipmentForEnvironment } from '../../../../utils/exerciseSafety';
 import { findCatalogExercise, muscleGroupOf } from '../../../../utils/exerciseMuscleGroup';
 import { hidesNordicForKnee } from '../../../../utils/jointSafety';
+import { swapCodeFor } from '../../../../utils/swapCode';
 import CurvedSelect from '../../../../components/common/CurvedSelect';
 
 export { ownedEquipmentForEnvironment };
@@ -129,9 +130,10 @@ export function CoachSwapExerciseModal({
       return;
     }
 
+    const code = String(candidate.code || candidate.swap_id || candidate.id || swapCodeFor(candidate, curId)).toUpperCase();
     const synthetic = {
-      id: candidate.id || candidate.code || `swap_${Date.now()}`,
-      code: (candidate.code || candidate.swap_id || candidate.id || 'SWAP').toUpperCase(),
+      id: candidate.id || candidate.code || code,
+      code,
       name: candidate.name || candidate.name_en || candidate.name_ar || 'بديل تدريبي',
       name_en: candidate.name_en || candidate.name || candidate.name_ar,
       name_ar: candidate.name_ar || candidate.name || 'بديل تدريبي متطابق',
