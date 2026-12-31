@@ -9,7 +9,7 @@ import { getTorqueMatchedSwaps, RESISTANCE_PROFILES } from '../../../../utils/bi
 import { getGymRushEquivalentSwap, JOINT_PAIN_SWAP_MATRIX } from '../../../../utils/biomechanicsFirewallEngine';
 import { swapUnsuitableReasons, ownedEquipmentForEnvironment } from '../../../../utils/exerciseSafety';
 import { findCatalogExercise, muscleGroupOf } from '../../../../utils/exerciseMuscleGroup';
-import { hidesNordicForKnee } from '../../../../utils/jointSafety';
+import { hidesNordicForKnee, legTargetOf, painJoints, realInjuries, LEG_EXTENSION_PATTERN } from '../../../../utils/jointSafety';
 import { swapCodeFor } from '../../../../utils/swapCode';
 import CurvedSelect from '../../../../components/common/CurvedSelect';
 
@@ -23,7 +23,8 @@ export function CoachSwapExerciseModal({
   allExercisesList,
   handleExecuteExerciseSwap,
   clientInjuries,
-  clientTrainingEnvironment
+  clientTrainingEnvironment,
+  clientKneePain
 }) {
   const [activeTab, setActiveTab] = useState('ALL');
   // The coach decides: unsuitable movements are one click away, each with its reason.
@@ -41,7 +42,7 @@ export function CoachSwapExerciseModal({
   const curGroup = curMatch?.muscle_group || muscleGroupOf(allExercisesList, curId, swapExModal.currentEx.muscle_group);
   const twinAltIds = Array.isArray(curMatch?.alternatives) ? curMatch.alternatives : [];
 
-  const profile = { injuries: clientInjuries || [], training_environment: clientTrainingEnvironment };
+  const profile = { injuries: clientInjuries || [], training_environment: clientTrainingEnvironment, knee_pain_level: clientKneePain };
   const reasonsFor = (code, equipment) => swapUnsuitableReasons(code, equipment, profile, owned);
   const toCode = (text) => String(text || '').toUpperCase().replace(/[^A-Z]+/g, '_').replace(/^_|_$/g, '').replace(/^DB_/, 'DUMBBELL_');
   let hiddenCount = 0;
@@ -58,17 +59,25 @@ export function CoachSwapExerciseModal({
     const group = muscleGroupOf(allExercisesList, code);
     return !curGroup || !group || group === curGroup;
   };
+  // LEGS mixes quads, hamstrings, glutes and adductors: a leg extension suggests quads only.
+  const curTarget = curGroup === 'LEGS' ? legTargetOf(curMatch, curId) : null;
+  const legExtension = [curId, curMatch?.id].some((code) => LEG_EXTENSION_PATTERN.test(String(code || '').toUpperCase()));
+  const sameTarget = (code) => !legExtension
+    || legTargetOf(findCatalogExercise(allExercisesList, code), code) === 'QUADS';
   const reasonLine = (row) => row.unsuitable?.length > 0 && (
     <div style={{ fontSize: '10.5px', color: '#B91C1C', fontWeight: 700, marginTop: '2px' }}>غير مناسب: {row.unsuitable.join('، ')}</div>
   );
 
   // 1. Direct Twin alternatives (from Bidirectional Smart Linker)
-  const twinExercises = visible(allExercisesList.filter(e => twinAltIds.includes(e.id) || twinAltIds.includes(e.code)), byCatalog);
+  const twinExercises = visible(allExercisesList.filter(e => (twinAltIds.includes(e.id) || twinAltIds.includes(e.code)) && sameTarget(e.code || e.id)), byCatalog);
 
   // 2. Torque-Matched Biomechanical Swaps
   const torqueData = getTorqueMatchedSwaps(curId || curMatch?.name_en || swapExModal.currentEx.name);
   // A variation is the same movement on other equipment: checked by its own name and the original's.
-  const torqueSwaps = visible(Array.isArray(torqueData?.matched_swaps) ? torqueData.matched_swaps : [], (swap) => [...new Set([
+  // A "Variation" row is the current movement itself, so it keeps its target.
+  const torqueRows = (Array.isArray(torqueData?.matched_swaps) ? torqueData.matched_swaps : [])
+    .filter((swap) => /Variation/.test(swap.name) || sameTarget(toCode(swap.name)));
+  const torqueSwaps = visible(torqueRows, (swap) => [...new Set([
     ...reasonsFor(toCode(swap.name), null),
     ...(/Variation/.test(swap.name) ? reasonsFor(curId, null).filter((reason) => !reason.startsWith('محتاج')) : []),
   ])]);
@@ -77,7 +86,7 @@ export function CoachSwapExerciseModal({
   const rushKey = curId || curMatch?.name_en || swapExModal.currentEx.name;
   const gatedRush = getGymRushEquivalentSwap(rushKey, owned?.codes || null, clientInjuries);
   const anyRush = getGymRushEquivalentSwap(rushKey);
-  const rushRows = visible(anyRush.found && sameGroup(toCode(anyRush.swap_id)) ? [gatedRush.found ? gatedRush : anyRush] : [], () => (gatedRush.found
+  const rushRows = visible(anyRush.found && sameGroup(toCode(anyRush.swap_id)) && sameTarget(toCode(anyRush.swap_id)) ? [gatedRush.found ? gatedRush : anyRush] : [], () => (gatedRush.found
     ? []
     : [getGymRushEquivalentSwap(rushKey, null, clientInjuries).found ? 'محتاج أداة مش عند العميل' : 'بيحمّل مفصل مصاب عند العميل']));
   const gymRushData = rushRows[0] || { found: false };
@@ -86,13 +95,17 @@ export function CoachSwapExerciseModal({
   let jointPainMatches = [];
   const normalizedCurId = String(curId || '').toUpperCase();
   Object.entries(JOINT_PAIN_SWAP_MATRIX).forEach(([jointKey, jointData]) => {
-    const isForbidden = jointData.forbidden_movements.some(m => normalizedCurId.includes(m) || m.includes(normalizedCurId));
+    // The knee entry names the open-chain code only: it serves every leg extension of an injured knee.
+    const isForbidden = jointData.forbidden_movements.some(m => normalizedCurId.includes(m) || m.includes(normalizedCurId))
+      || (jointKey === 'KNEE_PATELLAR' && legExtension && realInjuries(clientInjuries || []).some((i) => painJoints(i).includes('KNEE')));
     if (isForbidden) {
       jointPainMatches.push({
         joint: jointKey,
-        swaps: visible(jointData.recommended_swaps.filter((swap) => sameGroup(toCode(swap.id))), (swap) => {
+        swaps: visible(jointData.recommended_swaps.filter((swap) => sameGroup(toCode(swap.id)) && sameTarget(toCode(swap.id))), (swap) => {
           const code = toCode(swap.id);
-          return reasonsFor(code, allExercisesList.find(e => e.code === code || e.id === code)?.equipment);
+          // The banded squat has no library record, and it does need its band.
+          return reasonsFor(code, allExercisesList.find(e => e.code === code || e.id === code)?.equipment
+            || (/BANDED/.test(code) ? 'RESISTANCE_BAND' : undefined));
         })
       });
     }
@@ -103,14 +116,26 @@ export function CoachSwapExerciseModal({
     if (e.id === curId || e.code === curId || (!swapExSearch && e === curMatch)) return false;
     if (twinAltIds.includes(e.id) || twinAltIds.includes(e.code)) return false;
     // An unknown exercise gets no suggestions rather than the whole library.
-    if (!swapExSearch) return Boolean(curGroup) && e.muscle_group === curGroup;
+    if (!swapExSearch) return Boolean(curGroup) && e.muscle_group === curGroup && sameTarget(e.code || e.id);
     return arabicSearchMatch(e.name_ar, swapExSearch) ||
       arabicSearchMatch(e.name_en, swapExSearch) ||
       arabicSearchMatch(e.name, swapExSearch) ||
       arabicSearchMatch(e.id, swapExSearch) ||
       (Array.isArray(e.aliases) && e.aliases.some(a => arabicSearchMatch(a, swapExSearch)));
   }), byCatalog);
-  const jointCount = jointPainMatches.reduce((acc, m) => acc + m.swaps.length, 0);
+  // 6. Library exercises for the same muscle with nothing against them: the joint card's own rows.
+  // Fails closed: an injury with no known joint cannot be promised spared.
+  const injured = realInjuries(clientInjuries || []);
+  const matrixCodes = new Set(jointPainMatches.flatMap((m) => m.swaps.map((swap) => toCode(swap.id))));
+  const jointSafeRows = !curGroup || injured.length === 0 || injured.some((i) => painJoints(i).length === 0) ? []
+    : allExercisesList.filter((e) => e !== curMatch && e.id !== curId && e.code !== curId
+      && e.muscle_group === curGroup && (curGroup !== 'LEGS' || (curTarget && legTargetOf(e) === curTarget))
+      && !matrixCodes.has(String(e.code || e.id).toUpperCase())
+      && !(legExtension && LEG_EXTENSION_PATTERN.test(String(e.code || e.id).toUpperCase()))
+      && !hidesNordicForKnee(e, clientInjuries) && byCatalog(e).length === 0);
+  const jointCount = jointPainMatches.reduce((acc, m) => acc + m.swaps.length, 0) + jointSafeRows.length;
+  const jointRowsOnly = activeTab === 'JOINT_SAFE' && !swapExSearch;
+  const libraryRows = jointRowsOnly ? jointSafeRows : otherCandidates;
   const emptyTab = { TWIN: twinExercises.length, TORQUE: torqueSwaps.length, GYM_RUSH: rushRows.length, JOINT_SAFE: jointCount }[activeTab] === 0;
 
   const handleSelectSwapCandidate = (candidate) => {
@@ -494,11 +519,11 @@ export function CoachSwapExerciseModal({
           )}
 
           {/* Section 5: Other Anatomically Compatible Exercises */}
-          {(activeTab === 'ALL' || swapExSearch) && (
+          {(activeTab === 'ALL' || swapExSearch || (jointRowsOnly && jointSafeRows.length > 0)) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {!swapExSearch && (
                 <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748B', marginTop: '4px' }}>
-                  تمارين بديلة متوافقة تشريحياً من المكتبة:
+                  {jointRowsOnly ? 'تمارين من المكتبة لنفس العضلة، ولا تحمّل المفصل المصاب عند العميل:' : 'تمارين بديلة متوافقة تشريحياً من المكتبة:'}
                 </span>
               )}
 
@@ -508,7 +533,7 @@ export function CoachSwapExerciseModal({
                 </div>
               )}
 
-              {otherCandidates.slice(0, 35).map((targetEx, teIdx) => (
+              {libraryRows.slice(0, 35).map((targetEx, teIdx) => (
                 <div
                   key={targetEx.id || teIdx}
                   style={{
@@ -557,7 +582,7 @@ export function CoachSwapExerciseModal({
                 </div>
               ))}
 
-              {otherCandidates.length === 0 && twinExercises.length === 0 && torqueSwaps.length === 0 && (
+              {!jointRowsOnly && otherCandidates.length === 0 && twinExercises.length === 0 && torqueSwaps.length === 0 && (
                 <div style={{ padding: '20px', textAlign: 'center', color: '#64748B', fontSize: '11.5px' }}>
                   لا توجد تمارين بديلة مطابقة لبحثك.
                 </div>

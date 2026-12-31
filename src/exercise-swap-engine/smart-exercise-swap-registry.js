@@ -14,6 +14,8 @@ import {
   NORDIC_CURL_PATTERN,
   swapLoadsJoint,
   HANGING_PATTERN,
+  LEG_EXTENSION_PATTERN,
+  legTargetOf,
 } from "../execution-engines/joint-safety.js";
 
 /** Exercises a client's blood pressure / heart condition or osteoporosis rules out, whatever offers them. */
@@ -1666,6 +1668,11 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
     (shoulderPressSwap && SHOULDER_UNSAFE_PRESS_SWAP.test(String(code || "").toUpperCase()));
   candidates = candidates.filter((c) => !ruledOut(c.exercise_code));
 
+  // A leg extension trains the quadriceps: never a hamstring or glute move in its place.
+  const legExtension = LEG_EXTENSION_PATTERN.test(normalizedCode);
+  const sameTarget = (code, record) => !legExtension || legTargetOf(getExerciseV2ByCode(code) || record, code) === "QUADS";
+  candidates = candidates.filter((c) => sameTarget(c.exercise_code, c));
+
   // Too few swaps left for this setup and these injuries (a barbell squat for a client with bands
   // only, a split squat for a sore knee): complete the list from the full exercise catalog - same
   // movement slot, then same main muscle, and for a knee a hip-dominant exercise that spares it -
@@ -1682,10 +1689,10 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
       !(normalizedInjuries.includes("ABDOMINAL_WALL") && (isAbdominalWallForbidden(ex.exercise_code) || getExerciseJointStress(ex.exercise_code).includes("LOWER_BACK"))) &&
       !getExerciseJointStress(ex.exercise_code).some((joint) => normalizedInjuries.includes(joint)) &&
       !normalizedInjuries.some((injury) => swapLoadsJoint(ex.exercise_code, injury));
-    const pool = EXERCISE_CATALOG_V2.exercises.filter((ex) => !taken.has(ex.exercise_code) && fits(ex) && safe(ex));
+    const pool = EXERCISE_CATALOG_V2.exercises.filter((ex) => !taken.has(ex.exercise_code) && fits(ex) && safe(ex) && sameTarget(ex.exercise_code, ex));
     // A sore knee on a leg exercise: glute bridge / hip thrust first, then a Romanian deadlift (the
     // plan's own knee rule), never a heavy conventional deadlift.
-    const kneeLegDay = normalizedInjuries.includes("KNEE") && original && ["QUADS", "GLUTES", "HAMSTRINGS"].includes(original.primary_muscle);
+    const kneeLegDay = !legExtension && normalizedInjuries.includes("KNEE") && original && ["QUADS", "GLUTES", "HAMSTRINGS"].includes(original.primary_muscle);
     const tiers = original ? [
       ...(kneeLegDay ? [
         (ex) => /BRIDGE|HIP_THRUST/.test(ex.exercise_code),

@@ -11,6 +11,7 @@ import {
 } from './CoachEditor/components';
 import { useNavigate } from 'react-router-dom';
 import { useCoachEditorData } from './CoachEditor/hooks';
+import { kneePainOfPlan } from '../utils/exerciseSafety.js';
 import PublishedPlanCard from './CoachEditor/components/modals/PublishedPlanCard';
 import PublishBlockedModal from './CoachEditor/components/modals/PublishBlockedModal';
 
@@ -347,6 +348,7 @@ export default function CoachEditor() {
           handleExecuteExerciseSwap={handleExecuteExerciseSwap}
           clientInjuries={program?.client_profile?.injuries || []}
           clientTrainingEnvironment={program?.client_profile?.training_environment || 'commercial_gym'}
+          clientKneePain={kneePainOfPlan(program)}
         />
 
         {/* Cardio Swap Modal */}

@@ -18,7 +18,7 @@ import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator';
 import { collectCoachAlerts } from '../../../utils/coachAlerts.js';
 import { cleanMealTitle } from '../../ClientInteractiveApp/utils/programAdapters.js';
 import { evaluateCardioModality } from '../../../utils/cardioModalitySafety.js';
-import { swapUnsuitableReasons } from '../../../utils/exerciseSafety.js';
+import { swapUnsuitableReasons, kneePainOfPlan } from '../../../utils/exerciseSafety.js';
 import { getClientTier } from '../../../utils/tierBadgeHelper';
 import { doseForEditorExercise, withProposedDose, fillEmptyWeeks, listMissingDoses } from '../utils/exerciseDose.js';
 import { programDataForSave } from '../utils/savePayload.js';
@@ -1083,7 +1083,7 @@ export function useCoachEditorData() {
     });
     setSwapExModal({ open: false, sessionIdx: null, exIdx: null, currentEx: null });
     // The coach decides, but is told when the pick loads an injured joint or needs missing equipment.
-    const conflicts = swapUnsuitableReasons(targetEx.code || targetEx.id, null, program?.client_profile || {});
+    const conflicts = swapUnsuitableReasons(targetEx.code || targetEx.id, null, { ...program?.client_profile, knee_pain_level: kneePainOfPlan(program) });
     const scope = program?.training?.weeks?.length > 1 ? ' في هذا الأسبوع والأسابيع التالية' : '';
     showToast(conflicts.length > 0 ? `تم الاستبدال${scope}، لكن انتبه: التمرين ${conflicts.join('، و')}.` : `تم استبدال التمرين${scope}`, conflicts.length > 0 ? 'warning' : 'success');
   };

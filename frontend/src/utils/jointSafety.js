@@ -190,6 +190,32 @@ export function isKneeRuleForbidden(code, painLevel) {
   return false;
 }
 
+/** A leg extension under any of its codes: its swaps stay on the quadriceps. */
+export const LEG_EXTENSION_PATTERN = /LEG_EXTENSION/;
+
+const LEG_TARGET_WORDS = [
+  [/CALF|CALVES|TIBIALIS|قصبة|سمانة/i, 'CALVES'],
+  [/HAMSTRING|الخلفي/i, 'HAMSTRINGS'],
+  [/GLUTE|أرداف|جلوت|مؤخرة/i, 'GLUTES'],
+  [/ADDUCT|ضامة/i, 'ADDUCTORS'],
+  [/QUAD|(فخذ|أرجل) (ال)?أمامي|رباعية/i, 'QUADS'],
+];
+const LEG_TARGET_CODES = [
+  [/LEG_CURL|HAMSTRING|NORDIC|RDL|ROMANIAN|DEADLIFT/, 'HAMSTRINGS'],
+  [/THRUST|BRIDGE|KICKBACK|ABDUCT|GLUTE/, 'GLUTES'],
+  [/ADDUCT|COPENHAGEN/, 'ADDUCTORS'],
+  [/LEG_EXT|LEG_PRESS|SQUAT|LUNGE|STEP_UP/, 'QUADS'],
+];
+
+/** The leg muscle an exercise trains: its record's target first, then the words in its code. Null when unknown. */
+export function legTargetOf(record, code = record?.code || record?.id) {
+  for (const text of [record?.primary_muscle, [record?.target_muscle, record?.muscle_ar, record?.name_ar].filter(Boolean).join(' ')]) {
+    const hit = text && LEG_TARGET_WORDS.find(([pattern]) => pattern.test(text));
+    if (hit) return hit[1];
+  }
+  return LEG_TARGET_CODES.find(([pattern]) => pattern.test(upper(code)))?.[1] || null;
+}
+
 // Exercises that load each joint, for a reported pain of 7/10 or more. The set is wider than
 // what generation removes: the coach reviews each one, nothing is swapped automatically.
 const JOINT_PAIN_SETS = Object.freeze({

@@ -15,6 +15,18 @@ export const JOINT_STRESS_BY_NAME = Object.freeze({
   NECK: /BEHIND_NECK|SHRUG/,
 });
 
+// The owner's leg extension rule (knee pain known and 6 or less); the Spanish squat follows it.
+const kneeAllows = (code, painLevel) => /LEG_EXT|SPANISH_SQUAT/.test(code) && !isKneeRuleForbidden('LEG_EXTENSION', painLevel);
+
+/** The knee pain the plan records (0-10): the intake's own figure, or null when unknown. */
+export function kneePainOfPlan(program) {
+  const constraints = program?.nutrition_program?.stages?.intake_decision?.hard_constraints
+    || program?.intake_decision?.hard_constraints || [];
+  return program?.client_profile?.knee_pain_level
+    ?? constraints.find((c) => c?.value?.area === 'KNEE' && c.value.painLevel != null)?.value.painLevel
+    ?? null;
+}
+
 const JOINT_AR = { KNEE: 'الركبة', LOWER_BACK: 'أسفل الظهر', SHOULDER: 'الكتف', WRIST: 'الرسغ', ELBOW: 'الكوع', NECK: 'الرقبة' };
 const INJURY_TO_JOINTS = [
   [/knee|ركب/i, ['KNEE']],
@@ -60,7 +72,7 @@ export function swapUnsuitableReasons(exerciseCode, equipment, profile = {}, own
   const kneePain = profile.knee_pain_level ?? profile.injuries_map?.pain_level ?? null;
   for (const injury of realInjuries(profile.injuries || [])) {
     for (const joint of painJoints(injury)) {
-      if (joint === 'KNEE' && /LEG_EXT/.test(code) && !isKneeRuleForbidden(code, kneePain)) continue;
+      if (joint === 'KNEE' && kneeAllows(code, kneePain)) continue;
       const label = SHARED_JOINT_AR[joint];
       if (swapLoadsJoint(code, joint) && !reasons.some((reason) => reason.includes(label))) reasons.push(`بيحمّل ${label} والعميل عنده إصابة فيها`);
     }
@@ -81,7 +93,7 @@ export function exerciseConflicts(exerciseCode, profile = {}) {
   const kneePain = profile.knee_pain_level ?? profile.injuries_map?.pain_level ?? null;
   for (const joint of injured) {
     // A leg extension with a known knee pain of 6 or less is allowed; the leg press never is.
-    if (joint === 'KNEE' && /LEG_EXT/.test(code) && !isKneeRuleForbidden(code, kneePain)) continue;
+    if (joint === 'KNEE' && kneeAllows(code, kneePain)) continue;
     if (JOINT_STRESS_BY_NAME[joint]?.test(code)) reasons.push(`بيحمّل ${JOINT_AR[joint]} والعميل عنده إصابة فيها`);
   }
   if ((profile.injuries || []).some((injury) => isAbdominalWallArea(injury?.area || injury?.code || injury)) && isAbdominalWallForbidden(code)) {
