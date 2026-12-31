@@ -109,7 +109,9 @@ describe('wiring — the three views use the shared resolver', () => {
     const src = read('frontend/src/pages/CoachEditor/hooks/useCoachEditorData.js');
     expect(src).not.toContain('|| 8500');
     expect(src).toContain('resolvePlanStepsTarget');
-    expect(src).toContain('mirrorEditedStepsIntoProgram');
+    // The save builds program_data through savePayload, which mirrors the edited steps.
+    expect(src).toContain('programDataForSave(program, coachNotes)');
+    expect(read('frontend/src/pages/CoachEditor/utils/savePayload.js')).toContain('mirrorEditedStepsIntoProgram(program)');
   });
 
   it('board hook: no band string in the steps chain; uses resolvePlanStepsTarget', () => {

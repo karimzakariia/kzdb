@@ -5,11 +5,14 @@ import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 import { extractClientFastingProfile } from '../utils/seasonalFastingRadar';
 import { readPlanFastingWindow, planFastingWindowLabel } from '../utils/planFastingWindow.js';
 import { getExerciseDisplayNames } from '../utils/exerciseTranslator';
+import { arabizeExerciseCodes } from './CoachEditor/utils/arabicCodes.js';
+import { resolveGoalLabelAr } from '../utils/goalLabel.js';
 import { getItemPortionMeta } from '../utils/kitchenYieldEngine';
-import { sanitizeClientFacingPlan, filterEmptyDaysAndSections } from '../utils/pdfExportEngine';
+import { sanitizeClientFacingPlan, sanitizeCoachNotesForClient, filterEmptyDaysAndSections } from '../utils/pdfExportEngine';
 import { ALLERGY_FLAG_LABELS_AR } from '../utils/foodSwapEngine';
 import { deriveRestDays } from './ClientInteractiveApp/utils/sessionDayInfo.js';
 import { resolvePlanStepsTarget } from '../utils/planStepsTarget.js';
+import { buildPdfSwapRows } from '../utils/pdfSwapTable.js';
 
 const CSS_STYLES = `
   @page {
@@ -187,6 +190,49 @@ const CSS_STYLES = `
   .text-center {
     text-align: center !important;
   }
+
+  /* Phone: the A4 sheet reflows to the screen width. Print is not affected. */
+  @media screen and (max-width: 820px) {
+    .pdf-view-wrapper {
+      padding: 8px 0;
+    }
+
+    .pdf-page-container {
+      width: calc(100% - 12px) !important;
+      height: auto !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      margin: 0 auto 12px auto !important;
+      padding: 12px 10px !important;
+      overflow-x: auto !important;
+      overflow-y: visible !important;
+    }
+
+    .pdf-table {
+      min-width: 520px;
+    }
+
+    .pdf-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .running-header,
+    .running-footer,
+    .pdf-signoff {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pdf-action-bar {
+      flex-wrap: wrap;
+      padding: 12px !important;
+    }
+
+    .pdf-action-bar > button {
+      width: 100%;
+      justify-content: center;
+    }
+  }
 `;
 
 /**
@@ -212,10 +258,10 @@ function sanitizeGoalLabel(goal) {
   if (upper.includes('HYPERTROPHY') || str.includes('تضخيم') || str.includes('بناء عضلي')) return 'زيادة الكتلة العضلية والقوة البدنية';
   if (upper.includes('RECOMP') || str.includes('إعادة تشكيل')) return 'نزول دهون مع شد وبناء عضل';
   if (upper.includes('COACH_DECIDES')) return 'الهدف اللي حدده الكوتش ليك';
-  return str.replace(/\s*\(.*?\)\s*/g, ' ').trim() || 'خسارة دهون وتنشيف عضلي متقدم';
+  return resolveGoalLabelAr(str) || str.replace(/\s*\(.*?\)\s*/g, ' ').trim() || 'خسارة دهون وتنشيف عضلي متقدم';
 }
 
-import { resolveExerciseMuscleName, resolveExerciseAlternative, resolveExerciseVideoUrl, resolveSplitLabel, resolveWeekRir, mealMacroCells } from '../utils/pdfPlanResolvers';
+import { resolveExerciseMuscleName, resolveExerciseAlternative, resolveExerciseVideoUrl, resolveSplitLabel, resolveWeekRir, mealMacroCells, resolveExerciseDose, resolveExerciseNote } from '../utils/pdfPlanResolvers';
 
 export default function ProgramPdfView() {
   const [loading, setLoading] = useState(true);
@@ -224,6 +270,7 @@ export default function ProgramPdfView() {
   const [clientView, setClientView] = useState(null);
   const [approvalError, setApprovalError] = useState(null);
   const [isDraftPreview, setIsDraftPreview] = useState(false);
+  const [swapRows, setSwapRows] = useState(null);
 
   const searchParams = new URLSearchParams(window.location.search);
   const targetUserId = searchParams.get('user_id') || searchParams.get('code') || '1';
@@ -241,6 +288,7 @@ export default function ProgramPdfView() {
       setProgram(null);
       setUser(null);
       setClientView(null);
+      setSwapRows(null);
       // P0-A3: authenticate the fetch (same stored-token chain as the
       // check-in form) so an approved client actually receives their plan
       // instead of an unauthenticated denial.
@@ -249,7 +297,12 @@ export default function ProgramPdfView() {
         headers: pdfToken ? { Authorization: `Bearer ${pdfToken}` } : {}
       });
       if (!res.ok) {
-        setApprovalError('تعذر عرض الوثيقة. يرجى التأكد من تسجيل الدخول والمحاولة مجدداً.');
+        const failure = res.status === 403 ? await res.json().catch(() => null) : null;
+        const subscriptionMessage = {
+          SUBSCRIPTION_EXPIRED: 'انتهى اشتراكك، فوثيقة البرنامج غير متاحة الآن. جدّد الاشتراك لعرضها.',
+          SUBSCRIPTION_FROZEN: 'اشتراكك مجمّد حالياً، فوثيقة البرنامج غير متاحة. تواصل مع الكوتش لاستئنافه.',
+        }[failure?.code];
+        setApprovalError(subscriptionMessage || 'تعذر عرض الوثيقة. يرجى التأكد من تسجيل الدخول والمحاولة مجدداً.');
         return;
       }
       const data = await res.json();
@@ -279,6 +332,7 @@ export default function ProgramPdfView() {
         return;
       }
       if (data.user) setUser(sanitizeClientFacingPlan(data.user));
+      setSwapRows(buildPdfSwapRows(data));
       // P0-A13: client_view carries the served plate (annotated meals) and
       // the served cardio prescription; the PDF reads its meals from here
       // when no culinary meals exist, so it shows what the client gets.
@@ -532,7 +586,7 @@ export default function ProgramPdfView() {
       
       {/* Non-Printable Floating Action Bar */}
       <div 
-        className="no-print" 
+        className="no-print pdf-action-bar"
         style={{ 
           width: 'calc(100% - 32px)',
           maxWidth: '210mm', 
@@ -682,7 +736,7 @@ export default function ProgramPdfView() {
 
           {/* 2. Daily Energy & Macronutrient Breakdown (4 Clean KPI Boxes) */}
           <div className="section-title">2. مصفوفة الطاقة والماكروز اليومية</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '8px' }}>
+          <div className="pdf-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '8px' }}>
             
             {/* Calories */}
             <div className="pdf-card" style={{ textAlign: 'center', borderTop: '2.5pt solid #0F172A', padding: '8px 6px', margin: 0 }}>
@@ -813,12 +867,12 @@ export default function ProgramPdfView() {
           {/* Culinary Guidelines Box */}
           <div className="section-title">4. إرشادات التحضير وقواعد الطهي الصحي</div>
           <div className="pdf-card" style={{ fontSize: '7.5pt', lineHeight: '1.5', margin: 0, padding: '6px 10px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+            <div className="pdf-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
               <div>
                 <strong style={{ color: '#0F172A' }}>• وزن الأغذية بعد الطهي:</strong> كافة أوزان البروتينات (دجاج، لحم، سمك) والنشويات (أرز، بطاطس) في جدولك موزونة بعد الطهي وجاهزة للأكل ما لم يُذكر غير ذلك.
               </div>
               <div>
-                <strong style={{ color: '#0F172A' }}>• الزيوت والدهون:</strong> زيت الزيتون وزبدة المكسرات تقاس بالملعقة المعيارية بدقة دون سكب عشوائي لتفادي السعرات الخفية.
+                <strong style={{ color: '#0F172A' }}>• الزيوت والدهون:</strong> تقاس بالملعقة المعيارية بدقة دون سكب عشوائي لتفادي السعرات الخفية.
               </div>
               <div>
                 <strong style={{ color: '#0F172A' }}>• الورقيات والمشروبات:</strong> الورقيات الخضراء والخيار حرة، والقهوة والشاي تُشرب بدون سكر أو بمحلي ستيفيا، مع الالتزام بمعدل الماء اليومي.
@@ -888,8 +942,10 @@ export default function ProgramPdfView() {
                     </tr>
                   </thead>
                   <tbody>
-                    {session.exercises?.map((ex, eIdx) => {
-                      const exNames = getExerciseDisplayNames(ex);
+                    {/* Unfilled (held) slots are the coach's to-do, not part of the client's document. */}
+                    {session.exercises?.filter((ex) => isDraftPreview || !ex.held_for_review).map((ex, eIdx) => {
+                      const rawNames = getExerciseDisplayNames(ex);
+                      const exNames = { ...rawNames, nameEn: arabizeExerciseCodes(rawNames.nameEn || ''), nameAr: arabizeExerciseCodes(rawNames.nameAr || '') };
                       // B32-P10: the catalog video link ("" when the exercise
                       // has none — never invented). Computed once for both
                       // row variants below.
@@ -938,7 +994,9 @@ export default function ProgramPdfView() {
                         );
                       }
                       const targetMuscle = resolveExerciseMuscleName(ex);
-                      const altExercise = resolveExerciseAlternative(ex);
+                      const altExercise = resolveExerciseAlternative(ex, program?.client_profile || {});
+                      const dose = resolveExerciseDose(ex);
+                      const coachNote = sanitizeCoachNotesForClient(resolveExerciseNote(ex));
                       const rirLabel = ex.target_rir != null ? `RIR ${ex.target_rir}` : (ex.rir != null ? `RIR ${ex.rir}` : 'RIR 1-2');
                       return (
                         <tr key={eIdx}>
@@ -956,6 +1014,11 @@ export default function ProgramPdfView() {
                                 فيديو التكنيك
                               </a>
                             )}
+                            {coachNote && (
+                              <span style={{ fontSize: '6.6pt', color: '#334155', display: 'block', marginTop: '2px' }}>
+                                {coachNote}
+                              </span>
+                            )}
                             {altExercise && (
                               <div style={{ fontSize: '6.2pt', color: '#0369A1', marginTop: '2px', background: '#F0F9FF', border: '0.5pt solid #BAE6FD', borderRadius: '4px', padding: '1px 5px', display: 'inline-block' }}>
                                 <span style={{ fontWeight: '800' }}>بديل زحمة الجيم: </span>
@@ -967,16 +1030,16 @@ export default function ProgramPdfView() {
                             {targetMuscle}
                           </td>
                           <td style={{ textAlign: 'center', fontWeight: '700', fontSize: '8pt' }} className="nowrap">
-                            {ex.sets || 3}
+                            {dose.sets}
                           </td>
                           <td style={{ textAlign: 'center', fontWeight: '700', fontSize: '7.5pt', color: '#0F172A' }} className="nowrap">
-                            <div>{ex.reps || '8 - 10'}</div>
+                            <div>{dose.reps}</div>
                             <div style={{ fontSize: '6.3pt', color: '#0284C7', fontWeight: '800', marginTop: '1px' }}>
                               {rirLabel}
                             </div>
                           </td>
                           <td style={{ textAlign: 'center', color: '#64748B', fontSize: '7.2pt' }} className="nowrap">
-                            {ex.rest || '75 ثانية'}
+                            {dose.rest}
                           </td>
                         </tr>
                       );
@@ -1098,65 +1161,40 @@ export default function ProgramPdfView() {
             </tbody>
           </table>
 
-          {/* 6. Smart Food Swaps Table */}
-          <div className="section-title">6. جدول المبادلات الغذائية الفورية (أوزان متكافئة بعد الطهي)</div>
-          <table className="pdf-table" style={{ marginBottom: '8px' }}>
-            <thead>
-              <tr>
-                <th style={{ width: '28%', textAlign: 'center' }}>الصنف الأساسي (موزون بعد الطهي)</th>
-                <th style={{ width: '72%', textAlign: 'right' }}>الخيارات البديلة المكافئة لنفس السعرات والماكروز</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>100 جم صدور دجاج مشوية</td>
-                <td style={{ fontSize: '7pt', lineHeight: '1.6' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 6px', alignItems: 'center' }}>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>125 جم سمك فيليه مشوي</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>110 جم لحم بقري صافي (5% دهون)</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>130 جم جمبري مشوي</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>130 جم تونة مصفاة بالماء</span>
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>100 جم أرز بسمتي مطبوخ</td>
-                <td style={{ fontSize: '7pt', lineHeight: '1.6' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 6px', alignItems: 'center' }}>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>110 جم بطاطس مسلوقة/مشوية</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>100 جم بطاطا حلوة مشوية</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>35 جم شوفان كامل الحبة خام</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>2 شريحة خبز توست بني حبوب كاملة</span>
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>100 جم جبن قريش طبيعي</td>
-                <td style={{ fontSize: '7pt', lineHeight: '1.6' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 6px', alignItems: 'center' }}>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>120 جم زبادي يوناني 0% دسم</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>4 بياض بيض كبير</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>1 مكيال واي بروتين أيزوليت (25 جم)</span>
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>10 جم زيت زيتون بكر</td>
-                <td style={{ fontSize: '7pt', lineHeight: '1.6' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 6px', alignItems: 'center' }}>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>15 جم زبدة فول سوداني طبيعية 100%</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>40 جم أفوكادو طازج</span>
-                    <span style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>15 جم مكسرات نيئة (لوز أو جوز)</span>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          {/* 6. Smart Food Swaps Table: only foods this client may eat; left out when the
+              exclusions cannot be read. */}
+          {swapRows && swapRows.length > 0 && (
+            <>
+              <div className="section-title">6. جدول المبادلات الغذائية الفورية (أوزان متكافئة بعد الطهي)</div>
+              <table className="pdf-table" style={{ marginBottom: '8px' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '28%', textAlign: 'center' }}>الصنف الأساسي (موزون بعد الطهي)</th>
+                    <th style={{ width: '72%', textAlign: 'right' }}>الخيارات البديلة المكافئة لنفس السعرات والماكروز</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {swapRows.map((row) => (
+                    <tr key={row.label}>
+                      <td style={{ fontWeight: '700', color: '#0F172A', textAlign: 'center' }}>{row.label}</td>
+                      <td style={{ fontSize: '7pt', lineHeight: '1.6' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 6px', alignItems: 'center' }}>
+                          {row.options.map((option) => (
+                            <span key={option} style={{ background: '#F8FAFC', border: '0.5pt solid #E2E8F0', borderRadius: '4px', padding: '1px 5px' }}>{option}</span>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
 
           {/* 7. Zone 2 Cardio & NEAT Protocol */}
           <div className="section-title">7. بروتوكول كارديو حرق الدهون والنشاط الحركي اليومي (Zone 2 & NEAT)</div>
           <div className="pdf-card" style={{ background: '#F8FAFC', borderColor: '#BAE6FD', padding: '6px 10px', marginBottom: '8px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', textAlign: 'center' }}>
+            <div className="pdf-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', textAlign: 'center' }}>
               <div>
                 <span style={{ fontSize: '6.8pt', color: '#64748B', display: 'block' }}>النشاط الموصى به</span>
                 <strong style={{ fontSize: '7.2pt', color: '#0F172A' }}>{cardioModality ?? '—'}</strong>
@@ -1227,7 +1265,7 @@ export default function ProgramPdfView() {
           {/* 9. Practical Tips & Official Sign-off Box */}
           <div className="section-title">9. القواعد الذهبية للاستمرار واعتماد المدرب الرسمي</div>
           <div className="pdf-card" style={{ fontSize: '7.2pt', lineHeight: '1.5', margin: 0, padding: '6px 10px', background: '#F8FAFC', border: '1pt solid #CBD5E1' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '6px', paddingBottom: '6px', borderBottom: '0.5pt solid #E2E8F0' }}>
+            <div className="pdf-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '6px', paddingBottom: '6px', borderBottom: '0.5pt solid #E2E8F0' }}>
               <div>
                 <strong style={{ color: '#0F172A' }}>• الالتزام بالـ RIR والأوزان:</strong> إتقان المسار الحركي أولاً ثم التحميل التدريجي دون الوصول للفشل العشوائي لحماية الأعصاب والمفاصل.
               </div>
@@ -1242,7 +1280,7 @@ export default function ProgramPdfView() {
             {/* P0-A13: free-text coach notes are not rendered in the PDF.
                 An untagged clinical line passes any keyword filter, so the
                 only honest fix is to not print free text here at all. */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="pdf-signoff" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '8pt', fontWeight: '900', color: '#0F172A' }}>
                   اعتماد المشرف الرياضي والتغذوي المباشر: كابتن <strong>{coachName}</strong>

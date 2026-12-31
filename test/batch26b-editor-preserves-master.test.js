@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
+import { programDataForSave } from "../frontend/src/pages/CoachEditor/utils/savePayload.js";
 import { resolveSessionDayInfo } from "../frontend/src/pages/ClientInteractiveApp/utils/sessionDayInfo.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -55,15 +56,22 @@ test("B26-B: the editor mapper returns the master v2 objects, so a coach save ca
       `mapMasterToEditor must return ${key}: master.${key}`
     );
   }
-  // The save still sends the whole editor program object (the passthrough
-  // rides inside program_data to update-custom, which stores it wholesale).
-  // B31-P8: the payload spreads the program through
-  // mirrorEditedStepsIntoProgram, which returns the same object when there
-  // is nothing to mirror and otherwise a shallow copy — the master v2
-  // objects still ride through untouched, and a coach's edited flat steps
-  // land in prescription.daily_step_target (the plan's single steps truth)
-  // instead of living only in the editor.
-  assert.ok(src.includes("program_data: { ...mirrorEditedStepsIntoProgram(program), coach_notes: coachNotes }"), "save sends the editor program object as program_data");
+  // The save sends the whole editor program as program_data: the master objects ride through to
+  // update-custom (which stores it wholesale) with the coach note; only editor working marks go.
+  const master = enginePlan();
+  const program = {
+    training_program: master.training_program,
+    cardio_program: master.cardio_program,
+    nutrition_program: master.nutrition_program,
+    nutrition: { meals: [{ items: [{ code: "X", amount: 2, basis: { amount: 1 } }] }] },
+  };
+  const sent = programDataForSave(program, "ملاحظة");
+  assert.deepEqual(sent.training_program, master.training_program);
+  assert.deepEqual(sent.nutrition_program, master.nutrition_program);
+  assert.deepEqual(sent.cardio_program, master.cardio_program);
+  assert.equal(sent.coach_notes, "ملاحظة");
+  assert.deepEqual(sent.nutrition.meals[0].items, [{ code: "X", amount: 2 }]);
+  assert.ok(src.includes("program_data: programDataForSave(program, coachNotes)"), "the save uses that builder");
   // The sync handlers already preserve the passthrough when it is present.
   assert.ok(src.includes("if (prev.training_program)"), "training sync keeps prev.training_program");
 });

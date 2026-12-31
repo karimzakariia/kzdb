@@ -9,6 +9,7 @@ import { arabicSearchMatch } from '../utils/searchUtils';
 import CurvedSelect from '../components/common/CurvedSelect';
 import { TableSearch } from '@/shared/components/table-search';
 import { PageHeader } from '@/shared/components/page-header';
+import PublishBlockedModal from './CoachEditor/components/modals/PublishBlockedModal.jsx';
 
 export default function MacroCalculator() {
   // Navigation Tabs: 'CATALOG' (Food Library) or 'CALCULATOR' (Macro Engine)
@@ -60,6 +61,7 @@ export default function MacroCalculator() {
   });
   const [calcCopied, setCalcCopied] = useState(false);
   const [calcSaving, setCalcSaving] = useState(false);
+  const [saveBlock, setSaveBlock] = useState(null);
   // P1-B11: persistent warning after targets are applied without a meal
   // rebalance. The old flow showed only a one-time alert, so the coach
   // could approve a plan whose meals no longer match its new targets.
@@ -319,6 +321,45 @@ export default function MacroCalculator() {
     }
   };
 
+  // A success message only when the server saved; a refusal is shown with its reasons.
+  const saveAppliedPlan = async (body) => {
+    const updateRes = await fetch(`${API_BASE}/api/v1/programs/update-custom`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!updateRes.ok) {
+      const data = await updateRes.json().catch(() => ({}));
+      if (data.code === 'PLAN_NOT_SERVABLE' || data.code === 'HELD_SLOTS_UNFILLED') {
+        setSaveBlock({
+          code: data.code,
+          message: data.error,
+          issues: Array.isArray(data.issues) ? data.issues : [],
+          heldSlots: Array.isArray(data.held_slots) ? data.held_slots : [],
+          isPublish: false,
+          body
+        });
+        return;
+      }
+      throw new Error(data.error || 'فشل تحديث الخطة في السيرفر');
+    }
+    setTargetsAppliedWithoutRebalance(body.client_code);
+    alert(`تم تحديث وتطبيق أهداف السعرات والماكروز الجديدة على خطة المتدرب #${body.client_code} بنجاح! تنبيه: الوجبات لم تُعاد موازنتها بعد — راجعها في المحرر قبل الاعتماد.`);
+  };
+
+  const handleSaveWithoutHeldSlots = async () => {
+    const { body } = saveBlock;
+    setSaveBlock(null);
+    try {
+      setCalcSaving(true);
+      await saveAppliedPlan({ ...body, acknowledge_held_slots: true });
+    } catch (e) {
+      alert('خطأ: ' + e.message);
+    } finally {
+      setCalcSaving(false);
+    }
+  };
+
   const handleApplyToClient = async () => {
     if (!calcResult || !targetCalories) {
       alert('احسب الأهداف من الباك إند أولاً قبل تطبيقها على الخطة');
@@ -422,19 +463,7 @@ export default function MacroCalculator() {
         fat_g: targetFatGrams
       };
 
-      const updateRes = await fetch(`${API_BASE}/api/v1/programs/update-custom`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_code: selectedClient,
-          program_data: master,
-          master_program: master
-        })
-      });
-
-      if (!updateRes.ok) throw new Error('فشل تحديث الخطة في السيرفر');
-      setTargetsAppliedWithoutRebalance(selectedClient);
-      alert(`تم تحديث وتطبيق أهداف السعرات والماكروز الجديدة على خطة المتدرب #${selectedClient} بنجاح! تنبيه: الوجبات لم تُعاد موازنتها بعد — راجعها في المحرر قبل الاعتماد.`);
+      await saveAppliedPlan({ client_code: selectedClient, program_data: master, master_program: master });
     } catch (e) {
       alert('خطأ: ' + e.message);
     } finally {
@@ -583,7 +612,7 @@ export default function MacroCalculator() {
                   showShortcut={false}
                 />
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   {/* Food State Filter (Curved Segmented Control) */}
                   <div style={{ display: 'inline-flex', background: '#F2F4F7', padding: '3px', borderRadius: '9999px', border: '1px solid #EAECF0', gap: '2px' }}>
                     {[
@@ -1751,6 +1780,8 @@ export default function MacroCalculator() {
             </div>
           </div>
         )}
+
+        <PublishBlockedModal block={saveBlock} onClose={() => setSaveBlock(null)} onPublishWithout={handleSaveWithoutHeldSlots} />
 
       </div>
     </AdminLayout>

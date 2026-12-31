@@ -1,3 +1,4 @@
+import { realInjuries } from '../../../utils/jointSafety.js';
 import React from 'react';
 import { 
   Save, 
@@ -25,6 +26,7 @@ export function CoachHeaderBar({
   setIsPlanQualityOpen,
   handleApproveAndPublish,
   publishing,
+  isLivePlan = false,
   _clientsList = [],
   _handleSelectClient
 }) {
@@ -127,7 +129,7 @@ export function CoachHeaderBar({
           </div>
 
           {/* Row 3: Compact Badges (Health, Injuries, Allergies, Fasting) */}
-          {(clientMedicalConditions.length > 0 || (program?.client?.injuries && program.client.injuries.length > 0) || (program?.client?.allergies && program.client.allergies.length > 0)) && (
+          {(clientMedicalConditions.length > 0 || (realInjuries(program?.client?.injuries || []).length > 0) || (program?.client?.allergies && program.client.allergies.length > 0)) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
               {clientMedicalConditions.length > 0 && (
                 <span style={{ fontSize: '10.5px', padding: '2px 8px', borderRadius: '9999px', background: '#F2F4F7', border: '1px solid #EAECF0', color: '#475467', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
@@ -135,10 +137,10 @@ export function CoachHeaderBar({
                 </span>
               )}
 
-              {program?.client?.injuries && program?.client?.injuries.length > 0 && (
+              {realInjuries(program?.client?.injuries || []).length > 0 && (
                 <span style={{ fontSize: '10.5px', padding: '2px 8px', borderRadius: '9999px', background: '#FEF3F2', border: '1px solid #FECDCA', color: '#B42318', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
                   <ShieldAlert size={11} />
-                  <span>إصابة: {program?.client?.injuries.join('، ')}</span>
+                  <span>إصابة: {realInjuries(program?.client?.injuries || []).join('، ')}</span>
                 </span>
               )}
 
@@ -336,7 +338,7 @@ export function CoachHeaderBar({
         </div>
 
         {/* Cluster 3: Primary Save & Publishing Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
             onClick={() => handleSaveDraft(false)}
@@ -361,15 +363,17 @@ export function CoachHeaderBar({
             onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
           >
             {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} color="#475467" />}
-            <span>حفظ المسودة</span>
+            <span>{isLivePlan ? 'تحديث الخطة المنشورة' : 'حفظ المسودة'}</span>
           </button>
 
           <button
             type="button"
             onClick={async () => {
+              let saved;
               try {
-                await handleSaveDraft(false);
+                saved = await handleSaveDraft(false);
               } catch {}
+              if (saved === false) return;
               window.open(`/pdf?user_id=${program?.client?.client_code || clientCodeParam}&preview=draft`, '_blank');
             }}
             style={{

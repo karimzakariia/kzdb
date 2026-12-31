@@ -1,13 +1,12 @@
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
 import { mealTimeForPlan } from '../../../utils/mealTimes.js';
 import { resolveGoalLabelFromSources } from '../../../utils/goalLabel.js';
-import { resolvePlanStepsTarget, mirrorEditedStepsIntoProgram } from '../../../utils/planStepsTarget.js';
+import { resolvePlanStepsTarget } from '../../../utils/planStepsTarget.js';
 import { resolveCardioStrategyReasonAr, isCardioStepsReviewDue } from '../../../utils/cardioStepsDisplay.js';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { API_BASE } from '../../../config/api';
-import { FOOD_DATABASE } from '../../../utils/foodSwapEngine';
-import { dynamicRippleRebalanceDailyPlan, rebalanceMealsForTrainingDemand } from '../../../utils/mealPortionBalancer';
+import { dynamicRippleRebalanceDailyPlan, rebalanceMealsForTrainingDemand, isCountUnit, scaleItem } from '../../../utils/mealPortionBalancer';
 import {
   calculateSessionDemand,
   auditWeeklyMuscleVolume,
@@ -19,9 +18,14 @@ import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator';
 import { collectCoachAlerts } from '../../../utils/coachAlerts.js';
 import { cleanMealTitle } from '../../ClientInteractiveApp/utils/programAdapters.js';
 import { evaluateCardioModality } from '../../../utils/cardioModalitySafety.js';
-import { exerciseConflicts } from '../../../utils/exerciseSafety.js';
+import { swapUnsuitableReasons } from '../../../utils/exerciseSafety.js';
 import { getClientTier } from '../../../utils/tierBadgeHelper';
-import { doseForEditorExercise } from '../utils/exerciseDose.js';
+import { doseForEditorExercise, withProposedDose, fillEmptyWeeks, listMissingDoses } from '../utils/exerciseDose.js';
+import { programDataForSave } from '../utils/savePayload.js';
+import { newFoodItem } from '../utils/newFoodItem.js';
+import { commitAmountEdit } from '../utils/commitAmount.js';
+import { useUnsavedGuard, confirmLeaveUnsaved } from './useUnsavedGuard.js';
+import { replaceExerciseAcrossWeeks } from '../utils/replaceExercise.js';
 
 import {
   cloneExercise,
@@ -74,6 +78,12 @@ export function useCoachEditorData() {
   // B34-A: the id of a newer DRAFT the editor is currently showing instead
   // of the ACTIVE plan (null when the editor holds the active plan itself).
   const [editingDraftId, setEditingDraftId] = useState(null);
+  // Is the plan on screen the one the client is reading now? A save onto it goes live at once.
+  const [isLivePlan, setIsLivePlan] = useState(false);
+  // What the server holds; anything else on screen is unsaved.
+  const [savedSnapshot, setSavedSnapshot] = useState(null);
+  // Why the server refused to save or publish (PLAN_NOT_SERVABLE / HELD_SLOTS_UNFILLED).
+  const [publishBlock, setPublishBlock] = useState(null);
   // B26 (C39): whether the server returned a real plan for this client.
   // null until the first fetch resolves; false means the client genuinely
   // has no plan yet (honest empty state), never a demo plan.
@@ -232,8 +242,13 @@ export function useCoachEditorData() {
     }
   };
 
+  const hasUnsavedChanges = Boolean(savedSnapshot) && !loading
+    && (program !== savedSnapshot.program || coachNotes !== savedSnapshot.notes);
+  useUnsavedGuard(hasUnsavedChanges);
+
   // Switch Active Client
   const handleSelectClient = (code) => {
+    if (hasUnsavedChanges && !confirmLeaveUnsaved()) return;
     setSearchParams({ user_id: code });
     fetchClientProgram(code);
   };
@@ -250,6 +265,9 @@ export function useCoachEditorData() {
       setHasProgram(null);
       setPendingIntake(null);
       setEditingDraftId(null);
+      setIsLivePlan(false);
+      setSavedSnapshot(null);
+      setPublishBlock(null);
 
       // 1. Check if we have custom saved program in DB
       let data = null;
@@ -279,7 +297,10 @@ export function useCoachEditorData() {
           setProgram(mapped);
           setHasProgram(true);
           setLoadedMealCount(mapped?.nutrition?.meals?.length ?? null);
-          if (editorSource.coach_notes) setCoachNotes(editorSource.coach_notes);
+          // Always set, so the previous client's note never stays on screen.
+          setCoachNotes(editorSource.coach_notes || '');
+          setSavedSnapshot({ program: mapped, notes: editorSource.coach_notes || '' });
+          setIsLivePlan(data.has_program === true && !data.pending_draft_program);
           if (data.pending_draft_program) setEditingDraftId(data.pending_draft_id || null);
           return;
         }
@@ -293,7 +314,7 @@ export function useCoachEditorData() {
       const pkgLabel = noPlanUser.subscription_package
         ? (String(noPlanUser.subscription_package).includes('MAX') ? 'باقة MAX' : 'باقة ELITE')
         : '';
-      setProgram({
+      const emptyProgram = {
         ...EMPTY_PROGRAM,
         client: {
           ...EMPTY_PROGRAM.client,
@@ -303,9 +324,11 @@ export function useCoachEditorData() {
           phone_number: noPlanUser.phone_number || '',
           package_name: pkgLabel
         }
-      });
+      };
+      setProgram(emptyProgram);
       setHasProgram(false);
       setCoachNotes('');
+      setSavedSnapshot({ program: emptyProgram, notes: '' });
     } catch (e) {
       console.warn('fetchClientProgram error:', e);
       setProgram(EMPTY_PROGRAM);
@@ -360,8 +383,9 @@ export function useCoachEditorData() {
             // S1 (item 13): a held row keeps a null dose — the coach must fill
             // it — instead of the old invented 3 sets / '10 - 12'.
             const { sets, reps } = doseForEditorExercise(ex);
-            const rir = presc.target_rir !== undefined ? presc.target_rir : (ex.rir !== undefined ? ex.rir : (w.target_rir || 2));
-            const rest = presc.rest_seconds || ex.restSec || ex.rest_seconds || 75;
+            // No dose, no numbers: rir and rest stay empty too.
+            const rir = presc.target_rir ?? ex.rir ?? (sets && reps ? w.target_rir ?? null : null);
+            const rest = presc.rest_seconds || ex.restSec || ex.rest_seconds || null;
 
             const names = getExerciseDisplayNames(ex);
 
@@ -371,10 +395,10 @@ export function useCoachEditorData() {
               name: names.nameEn,
               name_ar: names.nameAr,
               name_en: names.nameEn,
-              sets: Number(sets),
-              reps: String(reps),
-              rir: Number(rir),
-              restSec: Number(rest),
+              sets: sets === null ? null : Number(sets),
+              reps: reps === null ? '' : String(reps),
+              rir: rir === null ? null : Number(rir),
+              restSec: rest === null ? null : Number(rest),
               equipment: ex.equipment || ex.equipment_ar || '',
               safetyNote: ex.safety_note || ex.safetyNote || ex.cue || ex.cues_ar || '',
               video_url: ex.video_url || (ex.video_id ? `https://www.youtube.com/watch?v=${ex.video_id}` : ''),
@@ -634,68 +658,32 @@ export function useCoachEditorData() {
     };
   };
 
+  // Typing updates only the edited item; the day is rebalanced once, when the edit is committed.
+  const amountEdit = useRef(null);
   const handleUpdateFoodAmount = (mealId, itemIdx, newAmount) => {
     const amt = Number(newAmount) || 0;
+    const open = amountEdit.current;
+    if (open?.mealId !== mealId || open.itemIdx !== itemIdx) {
+      const before = program?.nutrition?.meals?.find(m => m.id === mealId)?.items?.[itemIdx];
+      amountEdit.current = { mealId, itemIdx, original: Number(before?.amount) };
+    }
     setProgram(prev => {
       const updatedMeals = prev.nutrition.meals.map(meal => {
         if (meal.id !== mealId) return meal;
         const updatedItems = [...meal.items];
-        const curItem = updatedItems[itemIdx];
-        const baseItem = (FOOD_DATABASE && FOOD_DATABASE[curItem.code]) || FOOD_DATABASE_LIST.find(fd => fd.code === curItem.code) || curItem;
-        
-        let p = 0, c = 0, f = 0, cal = 0;
-        if (curItem.unit === 'حبة' || curItem.unit === 'بيضة') {
-          const ratio = amt / (baseItem.defaultAmount || 1);
-          p = (baseItem.p || 6) * ratio;
-          c = (baseItem.c || 0.5) * ratio;
-          f = (baseItem.f || 5) * ratio;
-          cal = (baseItem.cal || 70) * ratio;
-        } else {
-          const factor = amt / 100;
-          p = (baseItem.protein_per_100g || baseItem.p || 20) * factor;
-          c = (baseItem.carbs_per_100g || baseItem.c || 0) * factor;
-          f = (baseItem.fat_per_100g || baseItem.f || 2) * factor;
-          cal = (baseItem.calories_per_100g || baseItem.cal || 110) * factor;
-        }
-
-        updatedItems[itemIdx] = {
-          ...curItem,
-          amount: amt,
-          p: Number(p.toFixed(1)),
-          c: Number(c.toFixed(1)),
-          f: Number(f.toFixed(1)),
-          cal: Math.round(cal)
-        };
-
-        return {
-          ...meal,
-          items: updatedItems,
-          macros: recalculateMeal(updatedItems)
-        };
+        // Scaled from the item's own stored density, which stays on the item while it is empty or zero.
+        updatedItems[itemIdx] = scaleItem(updatedItems[itemIdx], amt);
+        return { ...meal, items: updatedItems, macros: recalculateMeal(updatedItems) };
       });
-
-      const rebalancedMeals = autoRippleEnabled ? dynamicRippleRebalanceDailyPlan({
-        meals: updatedMeals,
-        supplements: prev.cardio?.supplements || [],
-        targets: {
-          calories: prev.nutrition?.targets?.calories || 2000,
-          protein: prev.nutrition?.targets?.protein || 150,
-          carbs: prev.nutrition?.targets?.carbs || 200,
-          fats: prev.nutrition?.targets?.fats || 50
-        },
-        anchorMealId: mealId,
-        beverageSugarSpoons: prev.nutrition?.beverage_sugar_spoons || 0,
-        autoRippleEnabled: true
-      }) : updatedMeals;
-
-      return {
-        ...prev,
-        nutrition: {
-          ...prev.nutrition,
-          meals: rebalancedMeals
-        }
-      };
+      return { ...prev, nutrition: { ...prev.nutrition, meals: updatedMeals } };
     });
+  };
+
+  const commitFoodAmount = (mealId, itemIdx) => {
+    const edit = amountEdit.current;
+    if (edit?.mealId !== mealId || edit.itemIdx !== itemIdx) return;
+    amountEdit.current = null;
+    if (autoRippleEnabled) setProgram(prev => commitAmountEdit(prev, edit));
   };
 
   const handleDeleteFood = (mealId, itemIdx) => {
@@ -905,95 +893,7 @@ export function useCoachEditorData() {
 
   const handleAddFoodToMeal = (mealId, selectedFood) => {
     setProgram(prev => {
-      const targetP = Number(prev.nutrition?.target_protein || prev.nutrition?.protein || 150);
-      const targetC = Number(prev.nutrition?.target_carbs || prev.nutrition?.carbs || 200);
-      const targetF = Number(prev.nutrition?.target_fats || prev.nutrition?.fats || 50);
-
-      let curP = 0, curC = 0, curF = 0;
-      (prev.nutrition?.meals || []).forEach(m => {
-        (m.items || []).forEach(it => {
-          curP += Number(it.p) || 0;
-          curC += Number(it.c) || 0;
-          curF += Number(it.f) || 0;
-        });
-      });
-
-      const rawCat = String(selectedFood.macro_type || selectedFood.category || 'PROTEIN').toUpperCase();
-      const macroCat = (rawCat === 'FATS' || rawCat === 'FAT') ? 'FAT'
-        : (rawCat === 'CARBS' || rawCat === 'CARB') ? 'CARB'
-        : (rawCat === 'PROTEINS' || rawCat === 'PROTEIN') ? 'PROTEIN'
-        : rawCat;
-
-      const p100 = Number(selectedFood.protein_per_100g || selectedFood.p || 0);
-      const c100 = Number(selectedFood.carbs_per_100g || selectedFood.c || 0);
-      const f100 = Number(selectedFood.fat_per_100g || selectedFood.f || 0);
-      const cal100 = Number(selectedFood.calories_per_100g || selectedFood.cal || 100);
-
-      const targetMeal = (prev.nutrition?.meals || []).find(m => m.id === mealId);
-      const totalMeals = Math.max(1, (prev.nutrition?.meals || []).length);
-      const mealShareP = Math.max(25, Math.round(targetP / totalMeals));
-      const mealShareC = Math.max(30, Math.round(targetC / totalMeals));
-      const mealShareF = Math.max(8, Math.round(targetF / totalMeals));
-
-      // Calculate what this specific meal already contains
-      let mealCurP = 0, mealCurC = 0, mealCurF = 0;
-      (targetMeal?.items || []).forEach(it => {
-        mealCurP += Number(it.p) || 0;
-        mealCurC += Number(it.c) || 0;
-        mealCurF += Number(it.f) || 0;
-      });
-
-      let smartAmount = selectedFood.default_amount || selectedFood.default_portion || selectedFood.amount || 100;
-      const isEgg = String(selectedFood.code || selectedFood.name).toUpperCase().includes('EGG') || String(selectedFood.name || '').includes('بيض');
-
-      if (macroCat === 'PROTEIN' && p100 > 0) {
-        const remDailyP = targetP - curP;
-        const neededP = Math.max(20, Math.min(remDailyP > 0 ? remDailyP : mealShareP, mealShareP - mealCurP));
-        if (isEgg) {
-          smartAmount = Math.max(2, Math.min(4, Math.round(neededP / 6.5)));
-        } else {
-          smartAmount = Math.max(90, Math.min(220, Math.round((neededP / p100) * 20) * 5));
-        }
-      } else if (macroCat === 'CARB' && c100 > 0) {
-        const remDailyC = targetC - curC;
-        const neededC = Math.max(25, Math.min(remDailyC > 0 ? remDailyC : mealShareC, mealShareC - mealCurC));
-        const isOat = String(selectedFood.code || selectedFood.name).toUpperCase().includes('OAT') || String(selectedFood.name || '').includes('شوفان');
-        if (isOat) {
-          smartAmount = Math.max(35, Math.min(80, Math.round((neededC / c100) * 20) * 5));
-        } else {
-          smartAmount = Math.max(100, Math.min(220, Math.round((neededC / c100) * 20) * 5));
-        }
-      } else if (macroCat === 'FAT' && f100 > 0) {
-        const remDailyF = targetF - curF;
-        const neededF = Math.max(3, Math.min(remDailyF > 0 ? remDailyF : mealShareF, mealShareF - mealCurF));
-        const foodStr = String((selectedFood.code || '') + ' ' + (selectedFood.name_ar || '') + ' ' + (selectedFood.name || '')).toUpperCase();
-        const isOilOrGhee = /OIL|GHEE|BUTTER|زيت|سمن|زبدة/.test(foodStr) && !/PEANUT|فول/.test(foodStr);
-        const isSeeds = /CHIA|SEEDS|FLAX|شيا|بذور|كتان/.test(foodStr);
-        const isNutButter = /TAHINI|PEANUT|طحينة|فول سوداني/.test(foodStr);
-        if (isOilOrGhee) {
-          smartAmount = Math.max(5, Math.min(10, Math.round(neededF)));
-        } else if (isSeeds) {
-          smartAmount = Math.max(5, Math.min(10, Math.round((neededF / f100) * 100)));
-        } else if (isNutButter) {
-          smartAmount = Math.max(10, Math.min(15, Math.round((neededF / f100) * 100)));
-        } else {
-          smartAmount = Math.max(15, Math.min(25, Math.round((neededF / f100) * 20) * 5));
-        }
-      }
-
-      const factor = isEgg ? (smartAmount * 0.5) : (smartAmount / 100);
-      const newItem = {
-        id: `f${Date.now()}`,
-        code: selectedFood.code || `FOOD_${Date.now()}`,
-        name: selectedFood.name_ar || selectedFood.name,
-        amount: smartAmount,
-        unit: selectedFood.serving_unit || selectedFood.unit || (isEgg ? 'بيضة' : 'جم'),
-        p: Number((p100 * factor).toFixed(1)),
-        c: Number((c100 * factor).toFixed(1)),
-        f: Number((f100 * factor).toFixed(1)),
-        cal: Math.round(cal100 * factor),
-        category: macroCat
-      };
+      const newItem = { id: `f${Date.now()}`, ...newFoodItem(selectedFood, prev.nutrition, mealId) };
 
       const updatedMeals = prev.nutrition.meals.map(meal => {
         if (meal.id !== mealId) return meal;
@@ -1081,7 +981,7 @@ export function useCoachEditorData() {
         newP = Number(((targetFood.protein_per_100g || targetFood.p || 0) * factor).toFixed(1));
         newC = Number(((targetFood.carbs_per_100g || targetFood.c || 0) * factor).toFixed(1));
         newF = Number(((targetFood.fat_per_100g || targetFood.f || 0) * factor).toFixed(1));
-        newCal = Math.round((targetFood.calories_per_100g || targetFood.cal || 100) * factor);
+        newCal = Math.round((targetFood.calories_per_100g || targetFood.cal || 0) * factor);
 
         updatedItems[itemIdx] = {
           id: `f_${Date.now()}`,
@@ -1163,17 +1063,15 @@ export function useCoachEditorData() {
   };
 
   const handleExecuteExerciseSwap = (sessionIdx, exIdx, targetEx) => {
-    updateProgramTrainingSessions(sessionsList => {
-      const list = [...sessionsList];
-      const curSession = { ...list[sessionIdx] };
-      const curExercises = [...(curSession.exercises || [])];
-      const oldEx = curExercises[exIdx] || {};
-
-      const code = targetEx.code || targetEx.id;
-      const names = getExerciseDisplayNames(targetEx);
-      curExercises[exIdx] = {
-        ...oldEx,
-        id: targetEx.id || `e_${Date.now()}`,
+    const code = targetEx.code || targetEx.id;
+    const names = getExerciseDisplayNames(targetEx);
+    const newId = targetEx.id || `e_${Date.now()}`;
+    const patch = (oldEx, sessionRows) => {
+      // The row is filled now: the engine's held / review marks no longer describe it.
+      const { held_for_review: _h, held_note_ar: _n, coach_action_ar: _a, needs_coach_review: _r, coach_review_reason_ar: _c, ...rest } = oldEx;
+      return withProposedDose({
+        ...rest,
+        id: newId,
         code: code,
         name: names.nameEn,
         name_ar: names.nameAr,
@@ -1184,25 +1082,39 @@ export function useCoachEditorData() {
         video_url: targetEx.video_url || (targetEx.video_id ? `https://www.youtube.com/watch?v=${targetEx.video_id}` : oldEx.video_url),
         image_stretch: targetEx.image_stretch || `/exercises/${code}/0.jpg`,
         image_contraction: targetEx.image_contraction || `/exercises/${code}/1.jpg`,
-      };
+      }, sessionRows);
+    };
 
-      curSession.exercises = curExercises;
-      list[sessionIdx] = curSession;
-      return list;
+    setProgram(prev => {
+      if (!prev?.training) return prev;
+      const patchSession = (list) => list.map((session, sIdx) => (sIdx !== sessionIdx ? session
+        : { ...session, exercises: (session.exercises || []).map((row, i) => (i === exIdx ? patch(row, session.exercises) : row)) }));
+      if (!prev.training.weeks) {
+        return { ...prev, training: { ...prev.training, sessions: patchSession(prev.training.sessions || []) } };
+      }
+      const weeks = replaceExerciseAcrossWeeks(prev.training.weeks, selectedWeek, sessionIdx, exIdx, patch);
+      // `sessions` mirrors week 1.
+      const sessions = selectedWeek === 1 ? (weeks.find(w => w.week_number === 1)?.sessions || prev.training.sessions) : prev.training.sessions;
+      return { ...prev, training: { ...prev.training, sessions, weeks } };
     });
     setSwapExModal({ open: false, sessionIdx: null, exIdx: null, currentEx: null });
     // The coach decides, but is told when the pick loads an injured joint or needs missing equipment.
-    const conflicts = exerciseConflicts(targetEx.code || targetEx.id, program?.client_profile || {});
-    showToast(conflicts.length > 0 ? `تم الاستبدال، لكن انتبه: التمرين ${conflicts.join('، و')}.` : 'تم استبدال التمرين بنجاح', conflicts.length > 0 ? 'warning' : 'success');
+    const conflicts = swapUnsuitableReasons(targetEx.code || targetEx.id, null, program?.client_profile || {});
+    const scope = program?.training?.weeks?.length > 1 ? ' في هذا الأسبوع والأسابيع التالية' : '';
+    showToast(conflicts.length > 0 ? `تم الاستبدال${scope}، لكن انتبه: التمرين ${conflicts.join('، و')}.` : `تم استبدال التمرين${scope}`, conflicts.length > 0 ? 'warning' : 'success');
   };
 
   const handleUpdateExerciseParam = (sIdx, eIdx, field, value) => {
+    setProgram(prev => (prev?.training?.weeks
+      ? { ...prev, training: { ...prev.training, weeks: fillEmptyWeeks(prev.training.weeks, selectedWeek, sIdx, eIdx, field, value) } }
+      : prev));
     updateProgramTrainingSessions(sessionsList => {
       const list = [...sessionsList];
       const session = { ...list[sIdx] };
       const updatedExercises = [...(session.exercises || [])];
+      const { dose_proposed: _p, dose_copied: _c, ...row } = updatedExercises[eIdx];
       updatedExercises[eIdx] = {
-        ...updatedExercises[eIdx],
+        ...(['sets', 'reps', 'rir', 'restSec'].includes(field) ? row : updatedExercises[eIdx]),
         [field]: value
       };
       if (field === 'safetyNote') {
@@ -1829,10 +1741,26 @@ export function useCoachEditorData() {
     showToast('تم حذف الحركة من اليوم التدريبي');
   };
 
-  const handleSaveDraft = async (publishArg = false, medicalReviewConfirmed = false) => {
+  // Returns false when nothing was saved.
+  const handleSaveDraft = async (publishArg = false, medicalReviewConfirmed = false, acknowledgeHeldSlots = false, acknowledgeMissingDose = false) => {
     // Only an explicit true publishes (an onClick handler would otherwise pass the click event).
     const isPublish = publishArg === true;
+    const acknowledged = acknowledgeHeldSlots === true;
+    const doseOk = acknowledgeMissingDose === true;
     try {
+      if (!isPublish && isLivePlan && !window.confirm('الحفظ هيحدّث الخطة المنشورة للعميل فوراً. تكمل؟')) {
+        return false;
+      }
+      setPublishBlock(null);
+      setPublishedPlan(null);
+
+      // What goes to the client must not have an exercise without sets or reps unnoticed.
+      const missingDoses = (isPublish || isLivePlan) && !doseOk ? listMissingDoses(program?.training) : [];
+      if (missingDoses.length > 0) {
+        setPublishBlock({ code: 'DOSE_MISSING', rows: missingDoses, isPublish, medicalReviewConfirmed: medicalReviewConfirmed === true, heldAcknowledged: acknowledged });
+        return false;
+      }
+
       // Clinical Safety Verification: Tier CS-0 (Kidney, Hypertension, Asthma)
       const clinicalGuardrails = program?.clinical_guardrails || program?.nutrition?.clinical_guardrails || program?.nutrition?.targets?.clinical_guardrails;
       const clientConditions = [
@@ -1915,10 +1843,11 @@ export function useCoachEditorData() {
       }
 
       // Show confirmation dialog if any clinical alerts exist
-      if (clinicalAlerts.length > 0) {
+      // A resend after "publish without the empty slots" was already confirmed.
+      if (clinicalAlerts.length > 0 && !acknowledged) {
         const confirmMsg = `تنبيه سريري هام للمدرب (Tier CS-0 Guardrails):\nتم رصد الملاحظات الطبية التالية في الخطة المعدلة:\n\n${clinicalAlerts.join('\n')}\n\nهل ترغب باعتماد وحفظ هذه الخطة تحت مسؤوليتك المهنية وإشرافك؟\n(سيتم توثيق هذا الإجراء في سجل المتابعة السريرية للبرنامج)`;
         if (typeof window !== 'undefined' && window.confirm && !window.confirm(confirmMsg)) {
-          return;
+          return false;
         }
       }
 
@@ -1933,12 +1862,14 @@ export function useCoachEditorData() {
         // coach edit into the plan's single source of truth
         // (prescription.daily_step_target) so the edit shows in every view
         // instead of living only in the editor.
-        program_data: { ...mirrorEditedStepsIntoProgram(program), coach_notes: coachNotes },
+        program_data: programDataForSave(program, coachNotes),
         coach_notes: coachNotes,
         publish: isPublish,
         is_published: isPublish,
-        medical_review_confirmed: medicalReviewConfirmed === true
+        medical_review_confirmed: medicalReviewConfirmed === true,
+        ...(acknowledged ? { acknowledge_held_slots: true } : {})
       };
+      const sent = { program, notes: coachNotes };
       
       const res = await fetch(`${API_BASE}/api/v1/programs/update-custom`, {
         method: 'PUT',
@@ -1948,18 +1879,35 @@ export function useCoachEditorData() {
       const data = await res.json().catch(() => ({}));
 
       if (res.status === 409 && data.code === 'MEDICAL_REVIEW_CONFIRMATION_REQUIRED') {
-        setMedicalReviewPrompt({ message: data.error, reasons: Array.isArray(data.reasons) ? data.reasons : [] });
-        return;
+        setMedicalReviewPrompt({ message: data.error, reasons: Array.isArray(data.reasons) ? data.reasons : [], acknowledged, doseOk });
+        return false;
+      }
+      if (data.code === 'PLAN_NOT_SERVABLE' || data.code === 'HELD_SLOTS_UNFILLED') {
+        setPublishBlock({
+          code: data.code,
+          message: data.error,
+          issues: Array.isArray(data.issues) ? data.issues : [],
+          heldSlots: Array.isArray(data.held_slots) ? data.held_slots : [],
+          isPublish,
+          medicalReviewConfirmed: medicalReviewConfirmed === true,
+          doseAcknowledged: doseOk
+        });
+        return false;
       }
       if (!res.ok) {
         showToast(data.error || 'تعذر حفظ الخطة، لم يتم النشر', 'error');
-        return;
+        return false;
+      }
+      setSavedSnapshot(sent);
+      if (isPublish) {
+        setIsLivePlan(true);
+        setEditingDraftId(null);
       }
 
       if (data.clinical_warning) {
         showToast(data.clinical_warning, 'warning');
       } else if (!isPublish) {
-        showToast('تم حفظ تعديلات الخطة بنجاح');
+        showToast(isLivePlan ? 'تم تحديث الخطة المنشورة للعميل' : 'تم حفظ تعديلات الخطة بنجاح');
       }
       if (isPublish) {
         // The coach stays on the client until they choose where to go next.
@@ -1969,8 +1917,10 @@ export function useCoachEditorData() {
           phone: data.user?.phone_number || program?.client?.phone_number || ''
         });
       }
+      return true;
     } catch {
       showToast('تعذر الاتصال بالخادم، لم يتم حفظ أو نشر الخطة', 'error');
+      return false;
     } finally {
       setSaving(false);
       setPublishing(false);
@@ -1982,8 +1932,20 @@ export function useCoachEditorData() {
   };
 
   const confirmMedicalReviewAndPublish = async () => {
+    const acknowledged = medicalReviewPrompt?.acknowledged === true;
+    const doseOk = medicalReviewPrompt?.doseOk === true;
     setMedicalReviewPrompt(null);
-    await handleSaveDraft(true, true);
+    await handleSaveDraft(true, true, acknowledged, doseOk);
+  };
+
+  const publishWithoutHeldSlots = async () => {
+    if (!publishBlock) return;
+    const { isPublish, medicalReviewConfirmed, heldAcknowledged, doseAcknowledged } = publishBlock;
+    if (publishBlock.code === 'DOSE_MISSING') {
+      await handleSaveDraft(isPublish, medicalReviewConfirmed, heldAcknowledged, true);
+    } else {
+      await handleSaveDraft(isPublish, medicalReviewConfirmed, true, doseAcknowledged);
+    }
   };
 
   const handleGenerateDraftFromIntake = async (submissionId) => {
@@ -2001,6 +1963,8 @@ export function useCoachEditorData() {
           const userMeta = data.master_program.client || { client_code: clientCodeParam };
           const mapped = mapMasterToEditor(data.master_program, userMeta);
           setProgram(mapped);
+          setSavedSnapshot({ program: mapped, notes: coachNotes });
+          setIsLivePlan(false);
           setPendingIntake(null);
           showToast('تم بناء مسودة الخطة الذكية بنجاح وتجهيز كافة التمارين والوجبات للمراجعة');
         }
@@ -2142,6 +2106,7 @@ export function useCoachEditorData() {
     fetchClientProgram,
     showToast,
     handleUpdateFoodAmount,
+    commitFoodAmount,
     handleDeleteFood,
     handleAddNewMeal,
     handleDuplicateMeal,
@@ -2169,6 +2134,11 @@ export function useCoachEditorData() {
     handleRemoveMobilityFromSession,
     handleSaveDraft,
     handleApproveAndPublish,
+    isLivePlan,
+    hasUnsavedChanges,
+    publishBlock,
+    setPublishBlock,
+    publishWithoutHeldSlots,
     medicalReviewPrompt,
     setMedicalReviewPrompt,
     clientProgression,

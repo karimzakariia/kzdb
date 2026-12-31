@@ -65,7 +65,7 @@ describe("S1 item 13: the editor keeps a held row's dose empty", () => {
     });
   });
 
-  it("keeps the old behaviour for real exercises", () => {
+  it("reads a stored dose and invents none", () => {
     expect(
       doseForEditorExercise({ exercise_code: "GOBLET_SQUAT", prescription: { sets: 3, target_min: 10, target_max: 12 } }),
     ).toEqual({ sets: 3, reps: "10 - 12" });
@@ -73,7 +73,7 @@ describe("S1 item 13: the editor keeps a held row's dose empty", () => {
       sets: 4,
       reps: "8 - 10",
     });
-    expect(doseForEditorExercise({ exercise_code: "GOBLET_SQUAT" })).toEqual({ sets: 3, reps: "10 - 12" });
+    expect(doseForEditorExercise({ exercise_code: "GOBLET_SQUAT" })).toEqual({ sets: null, reps: null });
   });
 });
 

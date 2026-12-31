@@ -689,8 +689,8 @@ export function CoachCardioHabitsTab({
         </div>
 
         {/* Add Supplement Picker */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '12px', maxWidth: '520px' }}>
-          <div style={{ flex: 1 }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '12px', maxWidth: '520px' }}>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
             <CurvedSelect
               value={selectedCatalogSupp}
               onChange={(e) => setSelectedCatalogSupp(e.target.value)}
@@ -1102,15 +1102,15 @@ export function CoachCardioHabitsTab({
               <FileText size={17} />
             </div>
             <div>
-              <strong style={{ fontSize: '13.5px', color: '#101828', fontWeight: 800 }}>ملاحظات وتوجيهات الكوتش الخاصة للمشترك:</strong>
-              <div style={{ fontSize: '11px', color: '#64748B' }}>تظهر هذه التوجيهات بوضوح في بداية وثيقة الـ PDF وتطبيق المتدرب</div>
+              <strong style={{ fontSize: '13.5px', color: '#101828', fontWeight: 800 }}>ملاحظات الكوتش الخاصة عن المشترك:</strong>
+              <div style={{ fontSize: '11px', color: '#64748B' }}>تُحفظ للكوتش فقط، ولا تظهر للمشترك ولا في وثيقة الـ PDF</div>
             </div>
           </div>
         </div>
 
         <textarea
           rows={4}
-          placeholder="اكتب التوجيهات الختامية والنصائح المخصصة للمشترك قبل اعتماد الخطة..."
+          placeholder="ملاحظاتك الخاصة (للكوتش فقط، لا تظهر للمشترك ولا في الـ PDF)..."
           value={coachNotes}
           onChange={(e) => setCoachNotes(e.target.value)}
           style={{

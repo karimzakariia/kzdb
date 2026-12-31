@@ -12,6 +12,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { useCoachEditorData } from './CoachEditor/hooks';
 import PublishedPlanCard from './CoachEditor/components/modals/PublishedPlanCard';
+import PublishBlockedModal from './CoachEditor/components/modals/PublishBlockedModal';
 
 export default function CoachEditor() {
   const editor = useCoachEditorData();
@@ -40,6 +41,8 @@ export default function CoachEditor() {
   } = editor;
 
   const [isPlanQualityOpen, setIsPlanQualityOpen] = React.useState(false);
+  // Narrow screens only (CSS): the client list opens in place of the editor.
+  const [isClientListOpen, setIsClientListOpen] = React.useState(false);
 
   // B26 (C39): while a client's data loads, only a loading state shows —
   // no header, no tabs, no invented fallbacks flashing before real data.
@@ -69,6 +72,7 @@ export default function CoachEditor() {
     <AdminLayout fullWidth={true}>
       <div
         dir="rtl"
+        className={`z-editor-shell${isClientListOpen ? ' is-list-open' : ''}`}
         style={{
           display: 'flex',
           gap: '16px',
@@ -84,7 +88,15 @@ export default function CoachEditor() {
         {/* =========================================================================
             0. CLIENTS LIST - beside the editor, always open (one click per client)
             ========================================================================= */}
-        <aside style={{ flex: '0 0 315px', minWidth: '295px', maxWidth: '315px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+        <button
+          type="button"
+          className="z-editor-list-toggle"
+          aria-expanded={isClientListOpen}
+          onClick={() => setIsClientListOpen((open) => !open)}
+        >
+          {isClientListOpen ? 'الرجوع للمحرر' : 'قائمة المشتركين'}
+        </button>
+        <aside className="z-editor-clients" style={{ flex: '0 0 315px', minWidth: '295px', maxWidth: '315px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
           <CoachClientsQueue
             urgentCount={urgentCount}
             pendingPlanCount={pendingPlanCount}
@@ -100,11 +112,12 @@ export default function CoachEditor() {
             filteredQueue={filteredQueue}
             program={program}
             clientCodeParam={clientCodeParam}
-            handleSelectClient={handleSelectClient}
+            handleSelectClient={(code) => { setIsClientListOpen(false); handleSelectClient(code); }}
           />
         </aside>
 
         <div
+          className="z-editor-main"
           style={{
             flex: '1 1 640px',
             minWidth: 0,
@@ -141,6 +154,7 @@ export default function CoachEditor() {
           setIsPlanQualityOpen={setIsPlanQualityOpen}
           handleApproveAndPublish={handleApproveAndPublish}
           publishing={publishing}
+          isLivePlan={editor.isLivePlan}
           clientsList={clientsList}
           handleSelectClient={handleSelectClient}
         />
@@ -184,6 +198,7 @@ export default function CoachEditor() {
 
         {/* 2. Unified Clean Workspace Tabs - Hostinger Design System */}
         <div 
+          className="z-editor-tabs"
           style={{ 
             display: 'flex', 
             gap: '6px', 
@@ -375,6 +390,7 @@ export default function CoachEditor() {
           foodModalSearch={foodModalSearch}
           setFoodModalSearch={setFoodModalSearch}
           handleAddFoodToMeal={handleAddFoodToMeal}
+          nutrition={program?.nutrition}
         />
 
         {/* Pre-Flight Plan Quality & Clinical Audit Shield Modal */}
@@ -426,6 +442,12 @@ export default function CoachEditor() {
             </div>
           </div>
         )}
+
+        <PublishBlockedModal
+          block={editor.publishBlock}
+          onClose={() => editor.setPublishBlock(null)}
+          onPublishWithout={editor.publishWithoutHeldSlots}
+        />
 
         <PublishedPlanCard
           plan={editor.publishedPlan}

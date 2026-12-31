@@ -14,7 +14,10 @@ import {
 } from 'lucide-react';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator';
 import ProgressionTimeline from './ProgressionTimeline';
+import { arabizeExerciseCodes } from '../utils/arabicCodes.js';
 import { hasExerciseVideo } from '../../../utils/youtubeUrl.js';
+
+export { arabizeExerciseCodes };
 
 export function CoachTrainingTab({
   program,
@@ -95,7 +98,7 @@ export function CoachTrainingTab({
     ...(trainingBlock.weeks || []).flatMap((week) => week.sessions || []).flatMap((session) => session.exercises || [])
       .filter((ex) => ex?.needs_coach_review)
       .map((ex) => `${ex.name_ar || ex.name || ex.exercise_code || ex.code}: ${ex.coach_review_reason_ar || 'يحتاج مراجعة المدرب.'}`),
-  ].filter(Boolean))];
+  ].filter(Boolean))].map(arabizeExerciseCodes);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }} dir="rtl">
@@ -429,8 +432,14 @@ export function CoachTrainingTab({
                 transition: 'border-color 0.15s ease'
               }}
             >
+              {!String(ex.code || '').startsWith('HELD_SLOT') && (ex.dose_proposed || !ex.sets || !ex.reps) && (
+                <div role="note" style={{ fontSize: '11px', fontWeight: 700, color: '#B45309' }}>
+                  {ex.sets && ex.reps ? 'جرعة مقترحة من باقي تمارين الجلسة في نفس الأسبوع، راجعها وعدّلها.' : 'الجرعة لم تُحدد: اكتب الجولات والتكرارات.'}
+                </div>
+              )}
+
               {/* Exercise Identity & Consolidated Controls Bar */}
-              <div style={{
+              <div className="z-ex-row" style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -555,7 +564,7 @@ export function CoachTrainingTab({
                           display: 'inline-block',
                         }}
                       >
-                        {getExerciseDisplayNames(ex).nameEn}
+                        {String(ex.code || '').startsWith('HELD_SLOT') ? '' : getExerciseDisplayNames(ex).nameEn}
                       </strong>
 
                       {isContraindicated && (
@@ -575,14 +584,14 @@ export function CoachTrainingTab({
                           fontFamily: 'Cairo, sans-serif',
                         }}
                       >
-                        {getExerciseDisplayNames(ex).nameAr}
+                        {arabizeExerciseCodes(getExerciseDisplayNames(ex).nameAr)}
                       </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Consolidated Control Bar */}
-                <div style={{
+                <div className="z-ex-controls" style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
@@ -595,9 +604,9 @@ export function CoachTrainingTab({
                   {/* Sets Stepper */}
                   <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #D0D5DD', borderRadius: '9999px', background: '#FFFFFF', padding: '0 6px', height: '30px' }}>
                     <span style={{ fontSize: '10.5px', color: '#475467', marginLeft: '4px', fontWeight: 600 }}>جولات:</span>
-                    <button type="button" onClick={() => handleUpdateExerciseParam(activeSessionIdx, eIdx, 'sets', Math.max(1, (ex.sets || 3) - 1))} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700, padding: '0 3px', fontSize: '13px', color: '#344054' }}>-</button>
-                    <strong style={{ fontSize: '12px', minWidth: '16px', textAlign: 'center', margin: '0 1px', color: '#101828' }}>{ex.sets}</strong>
-                    <button type="button" onClick={() => handleUpdateExerciseParam(activeSessionIdx, eIdx, 'sets', (ex.sets || 3) + 1)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700, padding: '0 3px', fontSize: '13px', color: '#344054' }}>+</button>
+                    <button type="button" onClick={() => handleUpdateExerciseParam(activeSessionIdx, eIdx, 'sets', ex.sets > 1 ? ex.sets - 1 : null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700, padding: '0 3px', fontSize: '13px', color: '#344054' }}>-</button>
+                    <strong style={{ fontSize: '12px', minWidth: '16px', textAlign: 'center', margin: '0 1px', color: '#101828' }}>{ex.sets || '—'}</strong>
+                    <button type="button" onClick={() => handleUpdateExerciseParam(activeSessionIdx, eIdx, 'sets', (ex.sets || 0) + 1)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700, padding: '0 3px', fontSize: '13px', color: '#344054' }}>+</button>
                   </div>
 
                   {/* Reps */}
@@ -631,7 +640,7 @@ export function CoachTrainingTab({
                       -
                     </button>
                     <strong style={{ fontSize: '11px', minWidth: '34px', textAlign: 'center', margin: '0 1px', color: isLowRir ? '#B42318' : '#101828' }}>
-                      RIR {ex.rir ?? 1}
+                      RIR {ex.rir ?? '—'}
                     </strong>
                     <button 
                       type="button" 
@@ -658,7 +667,7 @@ export function CoachTrainingTab({
                       -
                     </button>
                     <strong style={{ fontSize: '11px', minWidth: '28px', textAlign: 'center', margin: '0 1px', color: '#101828' }}>
-                      {ex.restSec || 75}s
+                      {ex.restSec ? `${ex.restSec}s` : '—'}
                     </strong>
                     <button 
                       type="button" 

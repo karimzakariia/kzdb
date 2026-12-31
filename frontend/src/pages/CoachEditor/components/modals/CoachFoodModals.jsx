@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRightLeft, Search, X } from 'lucide-react';
 import { FOOD_DATABASE_LIST } from '../../constants/coachEditorConstants';
+import { newFoodItem } from '../../utils/newFoodItem.js';
 import { arabicSearchMatch } from '../../../../utils/searchUtils';
 import { convertPortionCookingYield, FOOD_YIELD_MAPPING, resolveFoodYieldRule } from '../../../../utils/kitchenYieldEngine';
 
@@ -206,7 +207,8 @@ export function CoachAddFoodModal({
   setAddFoodModal,
   foodModalSearch,
   setFoodModalSearch,
-  handleAddFoodToMeal
+  handleAddFoodToMeal,
+  nutrition
 }) {
   if (!addFoodModal.open) return null;
 
@@ -236,11 +238,7 @@ export function CoachAddFoodModal({
               (Array.isArray(fd.aliases) && fd.aliases.some(a => arabicSearchMatch(a, foodModalSearch))))
             .slice(0, 30)
             .map((fd) => {
-              const portionFactor = (fd.amount || 100) / 100;
-              const portionCal = Math.round((fd.cal || 0) * portionFactor);
-              const portionP = Number(((fd.p || 0) * portionFactor).toFixed(1));
-              const portionC = Number(((fd.c || 0) * portionFactor).toFixed(1));
-              const portionF = Number(((fd.f || 0) * portionFactor).toFixed(1));
+              const item = newFoodItem(fd, nutrition, addFoodModal.mealId);
 
               return (
                 <div
@@ -251,7 +249,7 @@ export function CoachAddFoodModal({
                   <div>
                     <strong style={{ fontSize: '11.5px', color: '#0F172A', display: 'block' }}>{fd.name}</strong>
                     <span style={{ fontSize: '10px', color: '#64748B' }}>
-                      حصة معتمدة: <strong style={{ color: '#0F172A' }}>{fd.amount} {fd.unit}</strong> ({portionCal} kcal) • P: {portionP}g • C: {portionC}g • F: {portionF}g
+                      حصة معتمدة: <strong style={{ color: '#0F172A' }}>{item.amount} {item.unit}</strong> ({item.cal} kcal) • P: {item.p}g • C: {item.c}g • F: {item.f}g
                     </span>
                   </div>
                   <button type="button" style={{ padding: '2px 7px', background: '#673DE6', color: '#FFFFFF', border: 'none', borderRadius: '9999px', fontSize: '10px', fontWeight: 700 }}>+ إضافة</button>

@@ -9,6 +9,7 @@
  */
 
 import { FOOD_DATABASE } from './foodSwapEngine.js';
+import { isEggText } from './eggText.js';
 
 export function hasAnyWord(text, words = []) {
   if (!text) return false;
@@ -26,9 +27,40 @@ export function checkIsEggItem(item) {
   const name = String(item.name || item.name_ar || '');
   const unit = String(item.unit || '');
   if (unit === 'بيضة' || unit === 'حبة') return true;
-  if (hasAnyWord(code, ['EGG', 'EGGS', 'OMELETTE', 'SHAKSHOUKA'])) return true;
-  const tokens = name.split(/[_\s,.-]+/);
-  return tokens.some(t => t === 'بيض' || t === 'بياض' || t === 'صفار' || t === 'أومليت' || t === 'اومليت' || t === 'شكشوكة');
+  return isEggText(code) || isEggText(name);
+}
+
+const COUNT_UNITS = ['بيضة', 'بيضات', 'بيض', 'حبة'];
+
+export const isCountUnit = (unit) => COUNT_UNITS.includes(String(unit || '').trim());
+
+/**
+ * Is `amount` a number of pieces rather than a weight? Only the unit decides: an egg weighed in
+ * grams stays in grams. A legacy egg item with no unit at all and a tiny amount is a count.
+ */
+export function isCountItem(item) {
+  if (!item) return false;
+  if (String(item.unit || '').trim()) return isCountUnit(item.unit);
+  return checkIsEggItem(item) && Number(item.amount) > 0 && Number(item.amount) <= 12;
+}
+
+// Largest real portion on one plate, the same numbers the meal engine uses
+// (PROTEIN_PORTION_CAPS_G in src/nutrition-meal-context-v2/build-culinary-meals.js),
+// and 250 g (five eggs) for whole eggs written in grams.
+function portionCapG(item) {
+  const code = String(item?.code || '').toUpperCase();
+  const name = String(item?.name || item?.name_ar || '');
+  if (code.includes('COTTAGE') || name.includes('قريش')) return 150;
+  if (code.includes('TUNA') || name.includes('تونة')) return 120;
+  if (code.includes('OMELETTE') || name.includes('أومليت')) return 165;
+  if (checkIsEggItem(item)) return 250;
+  return Infinity;
+}
+
+// Automatic scaling never pushes an item past its cap, and never drags an item the coach already
+// set outside the bounds back inside them in the opposite direction of the adjustment.
+function boundedGrams(value, current, min, max) {
+  return Math.max(Math.min(min, current), Math.min(Math.max(max, current), value));
 }
 
 export function detectFoodMacroRole(item) {
@@ -70,23 +102,49 @@ export function detectFoodMacroRole(item) {
   return 'CARB';
 }
 
+// The item's own portion and macros: every rescale starts from these, so clearing an amount or
+// retyping it never loses the food's real density. null when the item carries no macros of its own.
+export function itemBasis(item) {
+  if (!item) return null;
+  if (item.basis) return item.basis;
+  const amount = Number(item.amount ?? item.portion_g);
+  const known = ['cal', 'p', 'c', 'f'].some((k) => item[k] !== undefined && item[k] !== null && item[k] !== '');
+  if (!(amount > 0) || !known) return null;
+  return { amount, p: Number(item.p) || 0, c: Number(item.c) || 0, f: Number(item.f) || 0, cal: Number(item.cal) || 0 };
+}
+
+const gramsOf = (item, amount) => (isCountItem(item) ? amount * 50 : amount);
+
+// Own density first. The catalogue is read only for an item with no macros at all; nothing is invented.
 export function getItemPer100gMacros(item) {
+  const basis = itemBasis(item);
+  if (basis) {
+    const per = 100 / gramsOf(item, basis.amount);
+    return { p100: basis.p * per, c100: basis.c * per, f100: basis.f * per, cal100: basis.cal * per };
+  }
   const code = item.code || item.id;
-  const dbItem = FOOD_DATABASE[code] || (FOOD_DATABASE[String(code).toLowerCase()]);
-
-  const isEgg = checkIsEggItem(item);
-  const effectiveGrams = isEgg ? (Math.max(1, Number(item.amount) || 1) * 50) : Math.max(1, Number(item.amount) || 100);
-
-  const p100 = Number(dbItem?.protein_per_100g ?? ((Number(item.p) || (isEgg ? 6.5 : 20)) / effectiveGrams) * 100);
-  const c100 = Number(dbItem?.carbs_per_100g ?? ((Number(item.c) || 0) / effectiveGrams) * 100);
-  const f100 = Number(dbItem?.fat_per_100g ?? ((Number(item.f) || (isEgg ? 5.0 : 2)) / effectiveGrams) * 100);
-  const cal100 = Number(dbItem?.calories_per_100g ?? ((Number(item.cal) || (isEgg ? 72 : 110)) / effectiveGrams) * 100);
-
+  const dbItem = FOOD_DATABASE[code] || FOOD_DATABASE[String(code).toLowerCase()];
   return {
-    p100: Math.max(0, p100),
-    c100: Math.max(0, c100),
-    f100: Math.max(0, f100),
-    cal100: Math.max(1, cal100)
+    p100: Number(dbItem?.protein_per_100g) || 0,
+    c100: Number(dbItem?.carbs_per_100g) || 0,
+    f100: Number(dbItem?.fat_per_100g) || 0,
+    cal100: Number(dbItem?.calories_per_100g) || 0
+  };
+}
+
+/** The same item at another amount (grams, or pieces for a counted item). */
+export function scaleItem(item, amount) {
+  const basis = itemBasis(item);
+  const d = getItemPer100gMacros(item);
+  const factor = gramsOf(item, Number(amount) || 0) / 100;
+  return {
+    ...item,
+    ...(basis ? { basis } : {}),
+    amount,
+    p: Number((d.p100 * factor).toFixed(1)),
+    c: Number((d.c100 * factor).toFixed(1)),
+    f: Number((d.f100 * factor).toFixed(1)),
+    cal: Math.round(d.cal100 * factor)
   };
 }
 
@@ -159,20 +217,24 @@ export function balanceMealItems(items = [], mealTarget = { p: 40, c: 50, f: 15,
     const perItemP = remainingP / proteinItems.length;
     proteinItems.forEach(p => {
       const isEgg = checkIsEggItem(p.item);
+      const isCount = isCountItem(p.item);
       const isCottage = String(p.item.code || p.item.name).toUpperCase().includes('COTTAGE') || String(p.item.name || '').includes('قريش');
       
       let amount = (perItemP / Math.max(1, p.density.p100)) * 100;
-      if (isEgg) {
+      if (isCount) {
         amount = Math.max(2, Math.min(5, Math.round(amount / 50))); // 2 to 5 whole eggs
       } else if (isCottage) {
-        amount = Math.max(100, Math.min(250, Math.round(amount / 10) * 10)); // 100g - 250g
+        amount = Math.max(100, Math.min(portionCapG(p.item), Math.round(amount / 10) * 10)); // 100g - 150g
+      } else if (isEgg) {
+        amount = Math.max(50, Math.min(portionCapG(p.item), Math.round(amount))); // eggs weighed in grams
       } else {
-        // Poultry / Meat / Fish: round to nearest 5g, realistic bounds 100g - 240g
-        amount = Math.max(100, Math.min(240, Math.round(amount / 5) * 5));
+        // Poultry / Meat / Fish: round to nearest 5g, realistic bounds 100g - 240g (tuna 120g)
+        const cap = Math.min(240, portionCapG(p.item));
+        amount = Math.max(Math.min(100, cap), Math.min(cap, Math.round(amount / 5) * 5));
       }
       solvedAmounts[p.originalIndex] = amount;
-      const factor = isEgg ? amount : amount / 100;
-      proteinItemP += (isEgg ? p.density.p100 * 0.5 : p.density.p100) * factor;
+      const factor = isCount ? amount * 0.5 : amount / 100;
+      proteinItemP += p.density.p100 * factor;
       proteinItemC += p.density.c100 * factor;
       proteinItemF += p.density.f100 * factor;
       proteinItemCal += p.density.cal100 * factor;
@@ -202,19 +264,10 @@ export function balanceMealItems(items = [], mealTarget = { p: 40, c: 50, f: 15,
 
   // Re-build updated item objects with recalculations
   return items.map((orig, idx) => {
+    // Pieces of anything but eggs have no known weight here: leave them as the coach set them.
+    if (isCountItem(orig) && !checkIsEggItem(orig)) return orig;
     const amt = solvedAmounts[idx] || orig.amount || 100;
-    const d = getItemPer100gMacros(orig);
-    const isEgg = checkIsEggItem(orig);
-    const factor = isEgg ? (amt * 0.5) : (amt / 100);
-
-    return {
-      ...orig,
-      amount: amt,
-      p: Number((d.p100 * factor).toFixed(1)),
-      c: Number((d.c100 * factor).toFixed(1)),
-      f: Number((d.f100 * factor).toFixed(1)),
-      cal: Math.round(d.cal100 * factor)
-    };
+    return scaleItem(orig, amt);
   });
 }
 
@@ -350,7 +403,6 @@ export function dynamicRippleRebalanceDailyPlan({
   const classifiedRecipientMeals = recipientMeals.map(m => {
     const classifiedItems = (m.items || []).map(it => {
       const role = detectFoodMacroRole(it);
-      const density = getItemPer100gMacros(it);
       const isEgg = checkIsEggItem(it);
 
       if (role === 'PROTEIN') {
@@ -371,7 +423,7 @@ export function dynamicRippleRebalanceDailyPlan({
         bgRecipF += Number(it.f || 0);
       }
 
-      return { it, role, density, isEgg };
+      return { it, role, isEgg };
     });
 
     return { meal: m, classifiedItems };
@@ -388,20 +440,27 @@ export function dynamicRippleRebalanceDailyPlan({
 
   // 6. Scale recipient items with culinary bounds
   const updatedRecipientMeals = classifiedRecipientMeals.map(({ meal, classifiedItems }) => {
-    const newItems = classifiedItems.map(({ it, role, density, isEgg }) => {
+    const newItems = classifiedItems.map(({ it, role, isEgg }) => {
+      const isCount = isCountItem(it);
+      if (isCount && !isEgg) return it;
+      // An emptied or zero amount is the coach's: never refilled with a made-up portion.
+      if (it.amount !== undefined && !(Number(it.amount) > 0)) return it;
       let amount = Number(it.amount) || 100;
+      const current = amount;
 
       if (role === 'PROTEIN') {
         const scaledAmt = amount * scaleP;
-        if (isEgg) {
+        if (isCount) {
           amount = Math.max(1, Math.min(5, Math.round(scaledAmt)));
+        } else if (isEgg) {
+          amount = boundedGrams(Math.round(scaledAmt), current, 50, portionCapG(it));
         } else {
           const isCottage = String(it.code || it.name).toUpperCase().includes('COTTAGE') || String(it.name || '').includes('قريش');
           if (isCottage) {
-            amount = Math.max(70, Math.min(260, Math.round(scaledAmt / 10) * 10));
+            amount = boundedGrams(Math.round(scaledAmt / 10) * 10, current, 70, portionCapG(it));
           } else {
             // Meat / Poultry / Fish
-            amount = Math.max(70, Math.min(260, Math.round(scaledAmt / 5) * 5));
+            amount = boundedGrams(Math.round(scaledAmt / 5) * 5, current, 70, Math.min(260, portionCapG(it)));
           }
         }
       } else if (role === 'CARB') {
@@ -439,15 +498,8 @@ export function dynamicRippleRebalanceDailyPlan({
       }
       // VEGETABLE remains unchanged (fiber/digestion standard serving)
 
-      const factor = isEgg ? (amount * 0.5) : (amount / 100);
-      return {
-        ...it,
-        amount,
-        p: Number((density.p100 * factor).toFixed(1)),
-        c: Number((density.c100 * factor).toFixed(1)),
-        f: Number((density.f100 * factor).toFixed(1)),
-        cal: Math.round(density.cal100 * factor)
-      };
+      // Unchanged amount, unchanged numbers (a copy: the micro-tune below writes into it).
+      return amount === Number(it.amount) ? { ...it } : scaleItem(it, amount);
     });
 
     // Recalculate meal totals
@@ -496,7 +548,7 @@ export function dynamicRippleRebalanceDailyPlan({
     let bestProteinMeal = null;
     for (const m of updatedRecipientMeals) {
       for (const it of m.items) {
-        if (detectFoodMacroRole(it) === 'PROTEIN' && !checkIsEggItem(it)) {
+        if (detectFoodMacroRole(it) === 'PROTEIN' && !checkIsEggItem(it) && !isCountItem(it) && Number(it.amount) > 0) {
           if (!bestProteinItem || (it.amount || 0) > (bestProteinItem.amount || 0)) {
             bestProteinItem = it;
             bestProteinMeal = m;
@@ -508,13 +560,9 @@ export function dynamicRippleRebalanceDailyPlan({
       const d = getItemPer100gMacros(bestProteinItem);
       const shift = Math.round((deltaP / Math.max(10, d.p100)) * 20) * 5;
       if (shift !== 0) {
-        const newAmt = Math.max(70, Math.min(270, bestProteinItem.amount + shift));
-        bestProteinItem.amount = newAmt;
-        const factor = newAmt / 100;
-        bestProteinItem.p = Number((d.p100 * factor).toFixed(1));
-        bestProteinItem.c = Number((d.c100 * factor).toFixed(1));
-        bestProteinItem.f = Number((d.f100 * factor).toFixed(1));
-        bestProteinItem.cal = Math.round(d.cal100 * factor);
+        const current = Number(bestProteinItem.amount);
+        const newAmt = boundedGrams(current + shift, current, 70, Math.min(270, portionCapG(bestProteinItem)));
+        Object.assign(bestProteinItem, scaleItem(bestProteinItem, newAmt));
       }
     }
   }
@@ -525,7 +573,7 @@ export function dynamicRippleRebalanceDailyPlan({
     let bestCarbMeal = null;
     for (const m of updatedRecipientMeals) {
       for (const it of m.items) {
-        if (detectFoodMacroRole(it) === 'CARB' && (it.unit === 'جم' || it.unit === 'g')) {
+        if (detectFoodMacroRole(it) === 'CARB' && (it.unit === 'جم' || it.unit === 'g') && Number(it.amount) > 0) {
           if (!bestCarbItem || (it.amount || 0) > (bestCarbItem.amount || 0)) {
             bestCarbItem = it;
             bestCarbMeal = m;
@@ -538,12 +586,7 @@ export function dynamicRippleRebalanceDailyPlan({
       const shift = Math.round((deltaC / Math.max(10, d.c100)) * 20) * 5;
       if (shift !== 0) {
         const newAmt = Math.max(70, Math.min(280, bestCarbItem.amount + shift));
-        bestCarbItem.amount = newAmt;
-        const factor = newAmt / 100;
-        bestCarbItem.p = Number((d.p100 * factor).toFixed(1));
-        bestCarbItem.c = Number((d.c100 * factor).toFixed(1));
-        bestCarbItem.f = Number((d.f100 * factor).toFixed(1));
-        bestCarbItem.cal = Math.round(d.cal100 * factor);
+        Object.assign(bestCarbItem, scaleItem(bestCarbItem, newAmt));
       }
     }
   }
@@ -641,8 +684,8 @@ export function rebalanceMealsForTrainingDemand({
     const scale = currentPrimaryC > 0 ? (neededPrimaryC / currentPrimaryC) : 1;
 
     const newItems = items.map(it => {
-      if (detectFoodMacroRole(it) !== 'CARB') return it;
-      const density = getItemPer100gMacros(it);
+      if (detectFoodMacroRole(it) !== 'CARB' || isCountItem(it)) return it;
+      if (it.amount !== undefined && !(Number(it.amount) > 0)) return it;
       const isOat = String(it.code || it.name).toUpperCase().includes('OAT') || String(it.name || '').includes('شوفان');
       const isPotato = String(it.code || it.name).toUpperCase().includes('POTATO') || String(it.name || '').includes('بطاط');
       const isFruit = String(it.code || it.name).toUpperCase().includes('BANANA') || String(it.name || '').includes('تفاح') || String(it.name || '').includes('موز');
@@ -653,15 +696,7 @@ export function rebalanceMealsForTrainingDemand({
       else if (isFruit) newAmt = Math.max(50, Math.min(180, Math.round(newAmt / 10) * 10));
       else newAmt = Math.max(70, Math.min(280, Math.round(newAmt / 5) * 5));
 
-      const factor = newAmt / 100;
-      return {
-        ...it,
-        amount: newAmt,
-        p: Number((density.p100 * factor).toFixed(1)),
-        c: Number((density.c100 * factor).toFixed(1)),
-        f: Number((density.f100 * factor).toFixed(1)),
-        cal: Math.round(density.cal100 * factor),
-      };
+      return scaleItem(it, newAmt);
     });
 
     let mealCal = 0, mealP = 0, mealC = 0, mealF = 0;

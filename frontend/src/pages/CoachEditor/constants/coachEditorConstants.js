@@ -1,3 +1,4 @@
+import { isEggText } from '../../../utils/eggText.js';
 import { FOOD_DATABASE } from '../../../utils/foodSwapEngine.js';
 import { STRESS_TEST_CLIENTS, CLINICAL_MASTER_BLUEPRINTS } from '../../../data/stressTestClientsBlueprints.js';
 
@@ -30,7 +31,7 @@ function getRealisticDefaultPortion(fd) {
   const str = String((fd.code || '') + ' ' + (fd.name_ar || '') + ' ' + (fd.name || '')).toUpperCase();
 
   // Eggs
-  if (/EGG|بيض/.test(str)) {
+  if (isEggText(str)) {
     return { amount: 1, unit: 'بيضة' };
   }
   // Ghee & Butter (5g)
@@ -38,7 +39,8 @@ function getRealisticDefaultPortion(fd) {
     return { amount: 5, unit: 'جم' };
   }
   // Oils (10g / 10ml)
-  if (/OIL|زيت/.test(str)) {
+  // Oils only: "BOILED", "زيتون" and "بدون زيت" are not oils.
+  if (/(^|[\s_])OIL([\s_]|$)|^(بخاخ )?زيت /.test(str) || /^(بخاخ )?زيت /.test(fd.name_ar || '')) {
     return { amount: 10, unit: 'مل' };
   }
   // Chia Seeds & Flax Seeds (10g)
@@ -66,7 +68,7 @@ function getRealisticDefaultPortion(fd) {
     return { amount: 30, unit: 'جم' };
   }
   // Milk & Beverages (200ml)
-  if (/MILK|حليب|لبن/.test(str)) {
+  if (/MILK|(^|[\s_])LABAN([\s_]|$)/.test(str) || /^(حليب|لبن) /.test(fd.name_ar || '')) {
     return { amount: 200, unit: 'مل' };
   }
   // Fruits (120g)

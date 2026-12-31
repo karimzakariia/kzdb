@@ -2,29 +2,15 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowRightLeft, Dumbbell, Search, X, ShieldCheck, Zap } from 'lucide-react';
 import { ADD_EX_MUSCLE_CATEGORIES, ADD_EX_EQUIPMENT_OPTIONS } from '../../constants/coachEditorConstants';
 import { getExerciseDisplayNames } from '../../../../utils/exerciseTranslator';
+import { arabizeExerciseCodes } from '../../utils/arabicCodes.js';
 import { arabicSearchMatch } from '../../../../utils/searchUtils';
 import { getShortMuscleName, getShortEquipmentName } from '../../../ExerciseLibrary';
 import { getTorqueMatchedSwaps, RESISTANCE_PROFILES } from '../../../../utils/biomechanicalSwapEngine';
 import { getGymRushEquivalentSwap, JOINT_PAIN_SWAP_MATRIX } from '../../../../utils/biomechanicsFirewallEngine';
+import { swapUnsuitableReasons, ownedEquipmentForEnvironment } from '../../../../utils/exerciseSafety';
 import CurvedSelect from '../../../../components/common/CurvedSelect';
 
-/**
- * What a client owns, from their training_environment — the same sets the intake adapter
- * resolves (B23-27). `codes` are adapter EquipmentCodes (the Gym Rush gate); `labels` are the
- * frontend exercise-catalog equipment labels (the add-modal filter). Null when the client has
- * the full room (commercial gym): nothing to narrow.
- */
-export function ownedEquipmentForEnvironment(trainingEnvironment) {
-  const env = String(trainingEnvironment || '').toLowerCase();
-  const byEnv = {
-    home_bodyweight: { codes: ['BODYWEIGHT'], labels: ['BODYWEIGHT'], labelAr: 'وزن الجسم فقط' },
-    calisthenics_bands: { codes: ['BODYWEIGHT', 'RESISTANCE_BANDS'], labels: ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS'], labelAr: 'وزن الجسم + أحبال مقاومة' },
-    minimal_equipment: { codes: ['BODYWEIGHT', 'RESISTANCE_BANDS', 'DUMBBELLS'], labels: ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS', 'DUMBBELL'], labelAr: 'وزن الجسم + دمبلز + أحبال مقاومة' },
-    home_gym: { codes: ['BODYWEIGHT', 'RESISTANCE_BANDS', 'DUMBBELLS', 'ADJUSTABLE_BENCH'], labels: ['BODYWEIGHT', 'BAND', 'RESISTANCE_BAND', 'RESISTANCE_BANDS', 'DUMBBELL'], labelAr: 'وزن الجسم + دمبلز + أحبال مقاومة' },
-    machines_only: { codes: ['SELECTORIZED_MACHINES', 'BODYWEIGHT'], labels: ['BODYWEIGHT', 'MACHINE'], labelAr: 'وزن الجسم + أجهزة' },
-  };
-  return byEnv[env] || null;
-}
+export { ownedEquipmentForEnvironment };
 
 export function CoachSwapExerciseModal({
   swapExModal,
@@ -33,9 +19,13 @@ export function CoachSwapExerciseModal({
   setSwapExSearch,
   allExercisesList,
   handleExecuteExerciseSwap,
+  clientInjuries,
   clientTrainingEnvironment
 }) {
   const [activeTab, setActiveTab] = useState('ALL');
+  // The coach decides: unsuitable movements are one click away, each with its reason.
+  const [showUnsuitable, setShowUnsuitable] = useState(false);
+  useEffect(() => { setShowUnsuitable(false); }, [swapExModal.currentEx]);
   // B23-27: what the client owns — shown in the header and gates the Gym Rush equivalent.
   const owned = useMemo(() => ownedEquipmentForEnvironment(clientTrainingEnvironment), [clientTrainingEnvironment]);
 
@@ -45,15 +35,41 @@ export function CoachSwapExerciseModal({
   const curMatch = allExercisesList.find(e => e.id === curId || e.code === curId || e.name_ar === swapExModal.currentEx.name || e.name === swapExModal.currentEx.name);
   const twinAltIds = Array.isArray(curMatch?.alternatives) ? curMatch.alternatives : [];
 
+  const profile = { injuries: clientInjuries || [], training_environment: clientTrainingEnvironment };
+  const reasonsFor = (code, equipment) => swapUnsuitableReasons(code, equipment, profile, owned);
+  const toCode = (text) => String(text || '').toUpperCase().replace(/[^A-Z]+/g, '_').replace(/^_|_$/g, '').replace(/^DB_/, 'DUMBBELL_');
+  let hiddenCount = 0;
+  // Suitable first; the rest only when asked for.
+  const visible = (rows, reasonsOf) => {
+    const marked = rows.map((row) => ({ ...row, unsuitable: reasonsOf(row) }));
+    const bad = marked.filter((row) => row.unsuitable.length > 0);
+    hiddenCount += bad.length;
+    return [...marked.filter((row) => row.unsuitable.length === 0), ...(showUnsuitable ? bad : [])];
+  };
+  const byCatalog = (e) => reasonsFor(e.code || e.id, e.equipment);
+  const reasonLine = (row) => row.unsuitable?.length > 0 && (
+    <div style={{ fontSize: '10.5px', color: '#B91C1C', fontWeight: 700, marginTop: '2px' }}>غير مناسب: {row.unsuitable.join('، ')}</div>
+  );
+
   // 1. Direct Twin alternatives (from Bidirectional Smart Linker)
-  const twinExercises = allExercisesList.filter(e => twinAltIds.includes(e.id) || twinAltIds.includes(e.code));
+  const twinExercises = visible(allExercisesList.filter(e => twinAltIds.includes(e.id) || twinAltIds.includes(e.code)), byCatalog);
 
   // 2. Torque-Matched Biomechanical Swaps
   const torqueData = getTorqueMatchedSwaps(curId || curMatch?.name_en || swapExModal.currentEx.name);
-  const torqueSwaps = Array.isArray(torqueData?.matched_swaps) ? torqueData.matched_swaps : [];
+  // A variation is the same movement on other equipment: checked by its own name and the original's.
+  const torqueSwaps = visible(Array.isArray(torqueData?.matched_swaps) ? torqueData.matched_swaps : [], (swap) => [...new Set([
+    ...reasonsFor(toCode(swap.name), null),
+    ...(/Variation/.test(swap.name) ? reasonsFor(curId, null).filter((reason) => !reason.startsWith('محتاج')) : []),
+  ])]);
 
   // 3. Gym Rush Equivalence Swap (Machine Busy / Out of Order) — gated by what the client owns (B23-27).
-  const gymRushData = getGymRushEquivalentSwap(curId || curMatch?.name_en || swapExModal.currentEx.name, owned?.codes || null);
+  const rushKey = curId || curMatch?.name_en || swapExModal.currentEx.name;
+  const gatedRush = getGymRushEquivalentSwap(rushKey, owned?.codes || null, clientInjuries);
+  const anyRush = getGymRushEquivalentSwap(rushKey);
+  const rushRows = visible(anyRush.found ? [gatedRush.found ? gatedRush : anyRush] : [], () => (gatedRush.found
+    ? []
+    : [getGymRushEquivalentSwap(rushKey, null, clientInjuries).found ? 'محتاج أداة مش عند العميل' : 'بيحمّل مفصل مصاب عند العميل']));
+  const gymRushData = rushRows[0] || { found: false };
 
   // 4. Joint Pain Firewall Swaps
   let jointPainMatches = [];
@@ -63,13 +79,16 @@ export function CoachSwapExerciseModal({
     if (isForbidden) {
       jointPainMatches.push({
         joint: jointKey,
-        swaps: jointData.recommended_swaps
+        swaps: visible(jointData.recommended_swaps, (swap) => {
+          const code = toCode(swap.id);
+          return reasonsFor(code, allExercisesList.find(e => e.code === code || e.id === code)?.equipment);
+        })
       });
     }
   });
 
   // 5. Generic / Other Compatible Alternatives
-  const otherCandidates = allExercisesList.filter(e => {
+  const otherCandidates = visible(allExercisesList.filter(e => {
     if (e.id === curId || e.code === curId) return false;
     if (twinAltIds.includes(e.id) || twinAltIds.includes(e.code)) return false;
     if (!swapExSearch) {
@@ -84,7 +103,9 @@ export function CoachSwapExerciseModal({
       arabicSearchMatch(e.name, swapExSearch) ||
       arabicSearchMatch(e.id, swapExSearch) ||
       (Array.isArray(e.aliases) && e.aliases.some(a => arabicSearchMatch(a, swapExSearch)));
-  });
+  }), byCatalog);
+  const jointCount = jointPainMatches.reduce((acc, m) => acc + m.swaps.length, 0);
+  const emptyTab = { TWIN: twinExercises.length, TORQUE: torqueSwaps.length, GYM_RUSH: rushRows.length, JOINT_SAFE: jointCount }[activeTab] === 0;
 
   const handleSelectSwapCandidate = (candidate) => {
     if (candidate.id && candidate.muscle_group) {
@@ -137,7 +158,7 @@ export function CoachSwapExerciseModal({
           <div>
             <h4 style={{ margin: 0, fontSize: '13.5px', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ArrowRightLeft size={15} color="#0284C7" />
-              <span>بدائل التمرين الذكية لـ ({getExerciseDisplayNames(swapExModal.currentEx).nameEn})</span>
+              <span>بدائل التمرين الذكية لـ ({arabizeExerciseCodes(getExerciseDisplayNames(swapExModal.currentEx).nameEn)})</span>
             </h4>
             <span style={{ fontSize: '10.5px', color: '#64748B', marginTop: '2px', display: 'block' }}>
               منظومة متكاملة: تطابق عزم الدوران، بدائل زحمة الجيم، وجدار أمان المفاصل
@@ -161,7 +182,7 @@ export function CoachSwapExerciseModal({
             { id: 'TWIN', label: `التوأم المباشر (${twinExercises.length})` },
             { id: 'TORQUE', label: `عزم الدوران (${torqueSwaps.length})` },
             { id: 'GYM_RUSH', label: gymRushData.found ? 'بديل زحمة الجيم (متاح)' : 'بديل زحمة الجيم' },
-            { id: 'JOINT_SAFE', label: `أمان المفاصل (${jointPainMatches.reduce((acc, m) => acc + m.swaps.length, 0)})` },
+            { id: 'JOINT_SAFE', label: `أمان المفاصل (${jointCount})` },
           ].map(tab => (
             <button
               key={tab.id}
@@ -200,8 +221,21 @@ export function CoachSwapExerciseModal({
           <Search size={13} style={{ position: 'absolute', right: '11px', top: '11px', color: '#94A3B8' }} />
         </div>
 
+        {(hiddenCount > 0 || showUnsuitable) && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700, color: '#475569', cursor: 'pointer' }}>
+            <input type="checkbox" checked={showUnsuitable} onChange={(e) => setShowUnsuitable(e.target.checked)} />
+            <span>عرض غير المناسب للإصابة أو الأدوات</span>
+          </label>
+        )}
+
         {/* Exercises List Container */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto', maxHeight: '420px', paddingRight: '2px' }}>
+
+          {emptyTab && !swapExSearch && (
+            <div role="status" style={{ padding: '16px', textAlign: 'center', color: '#64748B', fontSize: '11.5px' }}>
+              لا يوجد بديل مناسب لهذا العميل في هذا القسم.
+            </div>
+          )}
           
           {/* Section 1: Direct Twin Swaps */}
           {(activeTab === 'ALL' || activeTab === 'TWIN') && twinExercises.length > 0 && !swapExSearch && (
@@ -245,6 +279,7 @@ export function CoachSwapExerciseModal({
                       <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
                       <span>{twinEx.muscle_ar || twinEx.muscle_group || 'عضلة رئيسية'}</span>
                     </div>
+                    {reasonLine(twinEx)}
                   </div>
 
                   <button
@@ -307,6 +342,7 @@ export function CoachSwapExerciseModal({
                     <div style={{ fontSize: '10.5px', color: '#64748B', marginTop: '2px' }}>
                       {tSwap.rationale_ar}
                     </div>
+                    {reasonLine(tSwap)}
                   </div>
 
                   <button
@@ -362,6 +398,7 @@ export function CoachSwapExerciseModal({
                   <div style={{ fontSize: '10.5px', color: '#78350F', marginTop: '2px' }}>
                     توجيه الأداء: {gymRushData.coaching_cue_ar}
                   </div>
+                  {reasonLine(gymRushData)}
                 </div>
 
                 <button
@@ -392,9 +429,9 @@ export function CoachSwapExerciseModal({
           )}
 
           {/* Section 4: Joint Pain Shield Swaps */}
-          {(activeTab === 'ALL' || activeTab === 'JOINT_SAFE') && jointPainMatches.length > 0 && !swapExSearch && (
+          {(activeTab === 'ALL' || activeTab === 'JOINT_SAFE') && jointCount > 0 && !swapExSearch && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {jointPainMatches.map((jpm, jIdx) => (
+              {jointPainMatches.filter((jpm) => jpm.swaps.length > 0).map((jpm, jIdx) => (
                 <div key={jIdx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: '#FEF2F2', border: '1px solid #FECACA', padding: '5px 10px', borderRadius: '9999px' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#B91C1C', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
@@ -425,6 +462,7 @@ export function CoachSwapExerciseModal({
                         <div style={{ fontSize: '10.5px', color: '#7F1D1D', marginTop: '2px' }}>
                           الميزة البيوميكانيكية: {jSwap.biomechanical_advantage_ar}
                         </div>
+                        {reasonLine(jSwap)}
                       </div>
 
                       <button
@@ -486,6 +524,7 @@ export function CoachSwapExerciseModal({
                       <span style={{ color: '#D0D5DD', margin: '0 3px' }}>|</span>
                       <span>{targetEx.muscle_ar || targetEx.muscle_group || 'عضلة رئيسية'}</span>
                     </div>
+                    {reasonLine(targetEx)}
                   </div>
 
                   <button

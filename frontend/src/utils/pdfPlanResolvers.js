@@ -11,6 +11,8 @@ import { isYouTubeUrl } from './youtubeUrl.js';
 
 import { resolveMuscleGroupKey } from './trainingCouplingUtils.js';
 import { mealTotalsFromItems } from './mealTotals.js';
+import { swapUnsuitableReasons, ownedEquipmentForEnvironment } from './exerciseSafety.js';
+import { realInjuries } from './jointSafety.js';
 
 /**
  * The PDF's muscle label for a group key resolved from the exercise code.
@@ -133,14 +135,51 @@ export function resolveExerciseMuscleName(ex) {
  * press, or a face pull. A substitute is also never the exercise itself:
  * a Bulgarian split squat gets a hack squat, not another Bulgarian.
  */
-export function resolveExerciseAlternative(ex) {
+// The movements each printed line names, so a restricted client is only shown the ones that suit them.
+const option = (text, code, equipment) => ({ text, code, equipment });
+const ALTERNATIVE_OPTIONS = {
+  'مرجحة بايسبس بالدمبل على بنش مائل أو مرجحة بالحبل على الكابل': [option('مرجحة بايسبس بالدمبل على بنش مائل', 'INCLINE_DUMBBELL_CURL', 'DUMBBELL'), option('مرجحة بالحبل على الكابل', 'CABLE_BICEPS_CURL', 'CABLE')],
+  'ترايسبس فرنساوي بالدمبل نائماً (Skull Crusher) أو حبل فوق الرأس': [option('ترايسبس فرنساوي بالدمبل نائماً (Skull Crusher)', 'DUMBBELL_SKULL_CRUSHERS', 'DUMBBELL'), option('ترايسبس بالحبل فوق الرأس على الكابل', 'CABLE_OVERHEAD_TRICEPS_EXTENSION', 'CABLE')],
+  'جهاز الهاك سكوات أو الليج برس بالقدمين أعلى المنصة': [option('جهاز الهاك سكوات', 'HACK_SQUAT_MACHINE', 'MACHINE'), option('الليج برس بالقدمين أعلى المنصة', 'LEG_PRESS_MACHINE', 'MACHINE')],
+  'السكوات البلغاري بالدمبلز (Bulgarian Split Squat) أو جهاز الهاك سكوات': [option('السكوات البلغاري بالدمبلز (Bulgarian Split Squat)', 'BULGARIAN_SPLIT_SQUAT', 'DUMBBELL'), option('جهاز الهاك سكوات', 'HACK_SQUAT_MACHINE', 'MACHINE')],
+  'طعنات متحركة بالدمبلز أو سبليت سكوات على بنش ثابت': [option('طعنات متحركة بالدمبلز', 'DUMBBELL_WALKING_LUNGES', 'DUMBBELL'), option('سبليت سكوات على بنش ثابت', 'SPLIT_SQUAT', 'BODYWEIGHT')],
+  'السكوات الإسباني بالمطاط (Spanish Squat) أو سيسي سكوات بالوزن': [option('السكوات الإسباني بالمطاط (Spanish Squat)', 'SPANISH_SQUAT', 'RESISTANCE_BAND'), option('سيسي سكوات بوزن الجسم', 'SISSY_SQUAT_BODYWEIGHT', 'BODYWEIGHT')],
+  'ثني أرجل نائماً بالدمبل بين القدمين أو ديدليفت روماني فردي': [option('ثني أرجل نائماً بالدمبل بين القدمين', 'DUMBBELL_LEG_CURL', 'DUMBBELL'), option('ديدليفت روماني فردي', 'SINGLE_LEG_ROMANIAN_DEADLIFT', 'BODYWEIGHT')],
+  'رفع السمانة فردي على حافة الدرج بالدمبل أو جهاز السمانة جالس': [option('رفع السمانة فردي على حافة الدرج بالدمبل', 'DUMBBELL_SINGLE_LEG_CALF_RAISE', 'DUMBBELL'), option('جهاز السمانة جالس', 'SEATED_CALF_RAISE_MACHINE', 'MACHINE')],
+  'سحب فردي بالكابل أو سحب عالي قبضة متوازية ضيقة': [option('سحب فردي بالكابل', 'SINGLE_ARM_CABLE_LAT_PULLDOWN', 'CABLE'), option('سحب عالي قبضة متوازية ضيقة', 'CLOSE_GRIP_V_BAR_LAT_PULLDOWN', 'CABLE')],
+  'تجديف دمبل مسنود الصدر على بنش مائل أو سحب كابل جالس': [option('تجديف دمبل مسنود الصدر على بنش مائل', 'CHEST_SUPPORTED_INCLINE_DB_ROW', 'DUMBBELL'), option('سحب كابل جالس', 'SEATED_CABLE_ROW', 'CABLE')],
+  'ديدليفت روماني بالدمبلز (DB RDL) أو هايبرايكستنشن 45°': [option('ديدليفت روماني بالدمبلز (DB RDL)', 'DUMBBELL_ROMANIAN_DEADLIFT', 'DUMBBELL'), option('هايبرايكستنشن 45°', 'BACK_EXTENSION_45', 'ROMAN_CHAIR')],
+  'ضغط دمبلز بنش مائل 30° أو جهاز سميث مائل': [option('ضغط دمبلز بنش مائل 30°', 'INCLINE_DUMBBELL_BENCH_PRESS', 'DUMBBELL'), option('جهاز سميث مائل', 'INCLINE_SMITH_MACHINE_PRESS', 'MACHINE')],
+  'ضغط دمبلز بنش مستوي': [option('ضغط دمبلز بنش مستوي', 'DUMBBELL_BENCH_PRESS', 'DUMBBELL')],
+  'ترايسبس دفع كابل لأسفل بالحبل أو بار مستوي': [option('ترايسبس دفع كابل لأسفل بالحبل أو بار مستوي', 'CABLE_TRICEPS_PUSHDOWN', 'CABLE')],
+  'تفتيح كابل وسطي متقاطع (Cable Crossover) أو تفتيح بالدمبل': [option('تفتيح كابل وسطي متقاطع (Cable Crossover)', 'CABLE_CROSSOVER', 'CABLE'), option('تفتيح بالدمبل', 'DUMBBELL_FLY', 'DUMBBELL')],
+  'ضغط كتف بالدمبلز جالساً أو جهاز ضغط الأكتاف': [option('ضغط كتف بالدمبلز جالساً', 'SEATED_DUMBBELL_SHOULDER_PRESS', 'DUMBBELL'), option('جهاز ضغط الأكتاف', 'MACHINE_SHOULDER_PRESS', 'MACHINE')],
+  'رفرفة كابل جانبي قطري (Cable Y-Raise) أو دمبل مائل': [option('رفرفة كابل جانبي قطري (Cable Y-Raise)', 'CABLE_LATERAL_RAISE', 'CABLE'), option('رفرفة جانبية بالدمبل المائل', 'DUMBBELL_LATERAL_RAISE', 'DUMBBELL')],
+  'فيس بول بالحبل على الكابل أو رفرفة خلفية بالدمبل على بنش مائل': [option('فيس بول بالحبل على الكابل', 'CABLE_FACE_PULL', 'CABLE'), option('رفرفة خلفية بالدمبل على بنش مائل', 'DUMBBELL_REAR_DELT_FLY', 'DUMBBELL')],
+  'تمرين البالوف برس بالكابل (Pallof Press) أو رفع الركبتين معلقاً': [option('تمرين البالوف برس بالكابل (Pallof Press)', 'CABLE_PALLOF_PRESS', 'CABLE'), option('رفع الركبتين معلقاً', 'HANGING_KNEE_RAISE', 'PULL_UP_BAR')],
+};
+
+/** The "gym busy" line, or null when nothing it names suits the client's injuries and equipment. */
+export function resolveExerciseAlternative(ex, profile = {}) {
   if (!ex) return null;
+  // The coach's own words stand.
   if (ex.substitute) return ex.substitute;
   if (ex.alternative) return ex.alternative;
   if (ex.swap_name) return ex.swap_name;
   if (ex.alternative_ar) return ex.alternative_ar;
   if (ex.safetyNote && ex.safetyNote.includes('بديل')) return ex.safetyNote.replace(/^بديل.*?:/i, '').trim();
 
+  const text = catalogueAlternative(ex);
+  const owned = ownedEquipmentForEnvironment(profile?.training_environment);
+  if (!owned && realInjuries(profile?.injuries || []).length === 0) return text;
+  // The unnamed dumbbell substitute is the same movement, so it is judged by the exercise's own code.
+  const options = ALTERNATIVE_OPTIONS[text] || [option(text, ex.code || ex.exercise_code, 'DUMBBELL')];
+  const suitable = options.filter((o) => swapUnsuitableReasons(o.code, o.equipment, profile, owned).length === 0);
+  if (suitable.length === options.length) return text;
+  return suitable.map((o) => o.text).join(' أو ') || null;
+}
+
+function catalogueAlternative(ex) {
   const raw = String(ex.name_en || ex.name || ex.code || '').toUpperCase();
   const rawAr = String(ex.name_ar || ex.name || '');
   const genericSubstitute = 'بديل حر مباشر بالدمبل بنفس زاوية الشد والمفصل';
@@ -287,4 +326,36 @@ export function resolveExerciseVideoUrl(ex) {
   if (!ex) return '';
   const url = ex.video_url || (ex.video_id ? `https://www.youtube.com/watch?v=${ex.video_id}` : '');
   return isYouTubeUrl(url) ? url : '';
+}
+
+/**
+ * The dose cells of one exercise, from whichever shape the plan was stored in (editor row, engine
+ * exercise or its prescription). A missing value prints as a dash, never an invented number.
+ */
+export function resolveExerciseDose(ex = {}) {
+  const prescription = ex.prescription || {};
+  const first = (...values) => values.find((v) => v !== undefined && v !== null && v !== '' && v !== 'null' && v !== 0);
+  const range = prescription.target_min
+    ? [prescription.target_min, prescription.target_max].filter((v, i, list) => v && list.indexOf(v) === i).join(' - ')
+    : undefined;
+  const rest = first(ex.restSec, prescription.rest_seconds, ex.rest_seconds, ex.restDurationSec, ex.rest_sec, ex.rest);
+  return {
+    sets: first(ex.sets, ex.target_sets, prescription.sets) ?? '—',
+    reps: first(ex.reps, ex.target_reps, range) ?? '—',
+    rest: rest === undefined ? '—' : (Number.isFinite(Number(rest)) ? `${Number(rest)} ثانية` : String(rest)),
+  };
+}
+
+/** The technique note of one exercise: the coach's text wins over older cue fields. */
+// Engine-written clinical reasons (injury, hold, cycle phase, blood pressure, raw codes) are for the
+// coach. The plan builders join them to the technique cue with " — ", so each part is judged alone.
+const CLINICAL_NOTE = /[A-Z]{2,}_[A-Z0-9_]+|held\s*:|coach to fill|توجيه سريري|ممنوع حبس النفس|ضغط الدم|الدورة الشهرية|حماية المفصل|[إا]صاب[ةه]|مصاب/i;
+
+export function resolveExerciseNote(ex = {}) {
+  const note = ex.cues_ar || ex.safetyNote || ex.safety_note || '';
+  return (Array.isArray(note) ? note.join('\n') : String(note))
+    .split(/\n| — /)
+    .filter((part) => !CLINICAL_NOTE.test(part))
+    .join(' ')
+    .trim();
 }
