@@ -1,3 +1,4 @@
+import { isEggText } from './eggText.js';
 /**
  * Culinary Recipe & Home Food Preparation Engine
  * Provides practical, delicious, chef-grade home preparation methods
@@ -325,14 +326,51 @@ export const CULINARY_PREP_CATALOG = {
   }
 };
 
-export function getPrepOptionsForFood(foodIdentifier = '') {
+// Ingredient words in the recipe texts, per excluded group.
+const EXCLUSION_GROUPS = [
+  { token: /DAIRY|MILK|LACTOSE|CASEIN|ألبان|البان|لبن|حليب|لاكتوز/, flag: 'is_lactose_intolerant',
+    words: /حليب(?! (?:ال)?(?:لوز|جوز الهند|صويا|شوفان))|زبادي|لبنة|(^|\s|و)لبن($|\s)|جبن|قشطة|(?<!ورق )زبدة(?! (?:ال)?(?:فول|لوز))|سمن|بارميزان|موتزاريلا|سكوب بروتين|واي/ },
+  { token: { test: isEggText }, words: /(^|[\s،(و]|ال)بيض(?!اء|ا)|[أا]ومليت|مايونيز/ },
+  { token: /FISH|SEAFOOD|سمك|أسماك|اسماك|بحري/, words: /سمك|تونة|أنشوج|سلمون|جمبري|روبيان/ },
+  { token: /SHELLFISH|SHRIMP|SEAFOOD|جمبري|قشريات|بحري/, words: /جمبري|روبيان|كابوريا|استاكوزا/ },
+  { token: /NUT|PEANUT|ALMOND|مكسرات|سوداني|لوز/, words: /مكسرات|فول سوداني|لوز|كاجو|فستق|بندق|عين الجمل|جوز(?! الهند| الطيب)/ },
+  { token: /SESAME|سمسم|طحين/, words: /سمسم|طحينة/ },
+  { token: /SOY|صويا/, words: /صويا/ },
+  { token: /GLUTEN|WHEAT|CELIAC|قمح|جلوتين/, flag: 'is_celiac', words: /خبز|توست|مكرونة|قمح|دقيق|بقسماط|فريك|شعير|صوص صويا/ },
+  { token: /G6PD|FAVISM|FAVA|فول(?! سوداني)/, flag: 'is_g6pd', words: /فول(?! سوداني)|طعمية|فلافل/ },
+];
+
+function excludedWords(exclusions) {
+  const tokens = [exclusions.allergies, exclusions.strict_allergies].flat().filter(Boolean)
+    .map((t) => String(t?.conditionCode || t?.name || t).toUpperCase());
+  return EXCLUSION_GROUPS
+    .filter((group) => (group.flag && exclusions[group.flag]) || tokens.some((t) => group.token.test(t)))
+    .map((group) => group.words);
+}
+
+/**
+ * Preparation ideas for a food. `exclusions` is the client's clinical profile (allergies and the
+ * lactose / celiac / G6PD flags): ideas naming an excluded ingredient are left out, and null is
+ * returned when none remain.
+ */
+export function getPrepOptionsForFood(foodIdentifier = '', exclusions = null) {
+  const recipe = findPrepRecipe(foodIdentifier);
+  const banned = recipe && exclusions ? excludedWords(exclusions) : [];
+  if (banned.length === 0) return recipe;
+  const allowed = (...texts) => !banned.some((words) => words.test(texts.join(' ')));
+  const prep_options = recipe.prep_options.filter((o) => allowed(o.name_ar, o.free_ingredients_ar, o.technique_ar));
+  if (prep_options.length === 0) return null;
+  return { ...recipe, cooking_tip: allowed(recipe.cooking_tip) ? recipe.cooking_tip : '', prep_options };
+}
+
+function findPrepRecipe(foodIdentifier) {
   if (!foodIdentifier) return null;
   const upper = String(foodIdentifier).toUpperCase();
 
   if (upper.includes('OAT') || upper.includes('شوفان')) return CULINARY_PREP_CATALOG.OATS;
   if (upper.includes('YOGURT') || upper.includes('زبادي') || upper.includes('SKYR') || upper.includes('سكاير') || upper.includes('LABNEH') || upper.includes('لبنة')) return CULINARY_PREP_CATALOG.GREEK_YOGURT;
   if (upper.includes('COTTAGE') || upper.includes('قريش') || upper.includes('FETA') || upper.includes('فيتا')) return CULINARY_PREP_CATALOG.COTTAGE_CHEESE;
-  if (upper.includes('EGG') || upper.includes('بيض') || upper.includes('SHAKSHOUKA') || upper.includes('شكشوكة') || upper.includes('OMELETTE')) return CULINARY_PREP_CATALOG.EGGS;
+  if (isEggText(upper)) return CULINARY_PREP_CATALOG.EGGS;
   if (upper.includes('TUNA') || upper.includes('تونة')) return CULINARY_PREP_CATALOG.TUNA;
   if (upper.includes('CHICKEN') || upper.includes('دجاج') || upper.includes('فراخ') || upper.includes('SHAWARMA') || upper.includes('MADHBI')) return CULINARY_PREP_CATALOG.CHICKEN_BREAST;
   if (upper.includes('FISH') || upper.includes('سمك') || upper.includes('TILAPIA') || upper.includes('بلطي') || upper.includes('HAMOUR') || upper.includes('هامور') || upper.includes('BOURI') || upper.includes('بوري') || upper.includes('KANAAD') || upper.includes('كنعد')) return CULINARY_PREP_CATALOG.FISH;

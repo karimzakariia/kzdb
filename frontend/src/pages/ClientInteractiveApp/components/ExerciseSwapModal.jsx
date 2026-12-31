@@ -4,6 +4,7 @@ import { API_BASE } from '../../../config/api';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator';
 import { getGymRushEquivalentSwap } from '../../../utils/biomechanicsFirewallEngine';
 import { getCachedGymRushCatalog } from '../../../utils/offlineWorkoutSync';
+import { realInjuries } from '../../../utils/jointSafety';
 
 /** The exercise after a swap: every name and media field belongs to the new movement. */
 function swappedExercise(oldEx, next) {
@@ -30,6 +31,8 @@ function swappedExercise(oldEx, next) {
     image_stretch: next.image_stretch || images[0] || `/exercises/${code}/0.jpg`,
     image_contraction: next.image_contraction || images[1] || `/exercises/${code}/1.jpg`,
     safetyNote: next.safetyNote,
+    // The coach's note was written for the replaced movement.
+    coachNote: '',
   };
 }
 
@@ -43,9 +46,10 @@ export default function ExerciseSwapModal({
   const [exerciseSwapsList, setExerciseSwapsList] = useState([]);
   const [loadingExerciseSwaps, setLoadingExerciseSwaps] = useState(false);
   const [swapsUnavailable, setSwapsUnavailable] = useState(false);
-  const injuries = (Array.isArray(clientInjuries) ? clientInjuries : [clientInjuries])
-    .map(i => typeof i === 'string' ? i : (i?.name || i?.code || i?.area || '')).filter(Boolean);
+  const injuries = realInjuries(clientInjuries || []);
   const injuryQuery = injuries.join(',');
+  // What the client owns, carried on the exercise. Unknown means body weight only.
+  const ownedEquipment = exerciseSwapTarget?.exercise?.ownedEquipment || ['BODYWEIGHT'];
 
   useEffect(() => {
     if (!exerciseSwapTarget?.exercise) {
@@ -74,21 +78,18 @@ export default function ExerciseSwapModal({
       .catch(err => {
         console.warn('Network offline or weak in gym, checking local cached gym rush catalog:', err);
         const cachedCatalog = getCachedGymRushCatalog();
-        // The cached list has no joint information: with a recorded injury it cannot be trusted.
-        if (cachedCatalog && Array.isArray(cachedCatalog) && !injuryQuery) {
-          const upperCode = String(exCode).toUpperCase();
-          const localSwaps = cachedCatalog.filter(item => {
-            return item.original_code === upperCode || item.primary_muscle === targetEx.target_muscle;
-          }).map(item => ({
-            exercise_id: item.swap_id,
-            name_ar: item.name_ar,
-            name_en: item.name_en,
-            match_score: item.match_score || 95,
-            equipment: item.equipment || 'DUMBBELL',
-            joint_stress: 'LOW',
-            equivalence_reason: item.equivalence_reason_ar || 'بديل مكافئ حركياً محفوظ محلياً لوضع عدم الاتصال'
-          }));
-          setExerciseSwapsList(localSwaps);
+        // The saved list (one entry per machine) has no joint information: with a recorded injury it
+        // cannot be trusted, and it is offered only when the client owns what it needs.
+        const entry = !injuryQuery && cachedCatalog?.[String(exCode).toUpperCase()];
+        if (entry && getGymRushEquivalentSwap(exCode, ownedEquipment, []).found) {
+          const [, nameAr, nameEn] = String(entry.swap_name_ar).match(/^(.*?)\s*\(([^)]*[A-Za-z][^)]*)\)\s*$/) || [null, entry.swap_name_ar, ''];
+          setExerciseSwapsList([{
+            exercise_id: entry.swap_id,
+            name_ar: nameAr,
+            name_en: nameEn,
+            cues_ar: entry.coaching_cue_ar,
+            rationale_ar: 'بديل محفوظ على جهازك',
+          }]);
         } else {
           setSwapsUnavailable(true);
         }
@@ -185,7 +186,7 @@ export default function ExerciseSwapModal({
         {(() => {
           const targetEx = exerciseSwapTarget?.exercise;
           const exCode = targetEx?.code || targetEx?.id || targetEx?.exercise_code || targetEx?.name || '';
-          const rushResult = getGymRushEquivalentSwap(exCode, null, injuries);
+          const rushResult = getGymRushEquivalentSwap(exCode, ownedEquipment, injuries);
 
           if (!rushResult || !rushResult.found) return null;
           if (exerciseSwapFilter !== 'ALL' && exerciseSwapFilter !== 'RUSH' && exerciseSwapFilter !== 'GYM') return null;

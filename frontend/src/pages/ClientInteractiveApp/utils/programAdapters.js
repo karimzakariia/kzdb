@@ -2,6 +2,21 @@ import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
 import { mealTimeForPlan, mealTimesForFastingWindow } from '../../../utils/mealTimes.js';
 import { getExerciseDisplayNames } from '../../../utils/exerciseTranslator.js';
 import { isCompoundExercise } from '../../../utils/trainingCouplingUtils.js';
+import { resolveExerciseNote } from '../../../utils/pdfPlanResolvers.js';
+
+// Food words a meal title may name, each with the spellings an item can carry.
+const TITLE_FOODS = [
+  /دجاج|فراخ|شاورما/, /أوراك|اوراك|ورك/, /لحم|كفتة|عجل|بقري/, /سمك|أسماك|بلطي|سلمون|بوري|فيليه/,
+  /تونة|تونا/, /(^|[\s(]|و|ال)بيض(?!اء|ا)|أومليت|اومليت|شكشوكة/, /جمبري/, /كبدة/, /رومي/, /زبادي/, /قريش/, /شوفان/,
+  /أرز|ارز|(^|[\s(]|ال)رز|كبسة/, /مكرونة|باستا|سباجيتي|سباغيتي/, /بطاطس|بطاطا/, /(^|[\s(]|ال)فول|فلافل|طعمية/,
+];
+
+/** False when the title still names a food that is no longer on the plate (removed by the coach). */
+function titleStillTrue(title, items) {
+  const names = (items || []).map((it) => `${it.name_ar || it.name || ''}`);
+  if (!title || names.length === 0 || names.some((n) => !/[\u0600-\u06FF]/.test(n))) return true;
+  return TITLE_FOODS.every((food) => !food.test(title) || names.some((n) => food.test(n)));
+}
 
 export function cleanMealTitle(rawTitle, mealNumber) {
   const num = Number(mealNumber) || 1;
@@ -69,7 +84,8 @@ export function adaptProgramToInteractiveMeals(masterProgram) {
     const culinaryMeals = masterProgram.nutrition_program.culinary_meals;
     return culinaryMeals.map((cm, cmIdx) => {
       const mealNum = cm.meal_number || cmIdx + 1;
-      const rawTitle = cm.recipe_title_ar || cm.meal_name_ar || cm.title || cm.name || `الوجبة ${mealNum}`;
+      const storedTitle = cm.recipe_title_ar || cm.meal_name_ar || cm.title || cm.name || '';
+      const rawTitle = titleStillTrue(storedTitle, cm.items) ? storedTitle : null;
       return {
         id: cm.id || `m${mealNum}`,
         title: cleanMealTitle(rawTitle, mealNum),
@@ -147,15 +163,19 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
     const names = getExerciseDisplayNames(ex);
     const exId = String(ex.id || ex.exercise_code || ex.code || `ex_${index}_${exIdx}`);
     const presc = ex.prescription || {};
-    const numSets = presc.sets || (Array.isArray(ex.sets) ? ex.sets.length : (Number(ex.sets || ex.prescribed_sets) || 3));
-    const targetReps = (presc.target_min && presc.target_max)
+    const storedSets = presc.sets || (Array.isArray(ex.sets) ? ex.sets.length : Number(ex.sets || ex.target_sets || ex.prescribed_sets)) || null;
+    const storedReps = (presc.target_min && presc.target_max)
       ? `${presc.target_min}-${presc.target_max}`
-      : (ex.reps || ex.target_reps || '10-12');
-    const restSec = Number(presc.rest_seconds || ex.rest_seconds || ex.restDurationSec || ex.rest_sec) || 75;
-    const targetRir = presc.target_rir !== undefined 
-      ? presc.target_rir 
-      : (ex.rir !== undefined ? ex.rir : (weekContext?.target_rir ?? 2));
-    const safety = ex.safety_note || ex.safetyNote || ex.cue || 'الحفاظ على المدى الحركي الكامل والتحكم في الوزن بالنزول';
+      : (ex.reps || ex.target_reps || (Array.isArray(ex.sets) && ex.sets[0]?.reps) || '');
+    // No sets or no reps: the dose is not set yet, and the client is shown no numbers at all.
+    const doseMissing = !storedSets || !storedReps;
+    const numSets = doseMissing ? null : storedSets;
+    const targetReps = doseMissing ? '' : storedReps;
+    const restSec = doseMissing ? null : Number(presc.rest_seconds || ex.rest_seconds || ex.restDurationSec || ex.rest_sec) || 75;
+    const targetRir = doseMissing ? null : (presc.target_rir ?? ex.rir ?? weekContext?.target_rir ?? 2);
+    // The coach's own note wins; engine-written clinical reasons never reach the client.
+    const coachNote = resolveExerciseNote(ex);
+    const safety = coachNote || resolveExerciseNote({ cues_ar: ex.cue }) || 'الحفاظ على المدى الحركي الكامل والتحكم في الوزن بالنزول';
     const targetWeight = ex.working_weight_kg || ex.weight || '0';
 
     let sets = [];
@@ -180,7 +200,7 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
     }
 
     const videoUrl = ex.video_url || (ex.video_id ? `https://www.youtube.com/watch?v=${ex.video_id}` : '');
-    const cues = ex.cues_ar || ex.cues || safety;
+    const cues = coachNote || resolveExerciseNote({ cues_ar: ex.cues }) || safety;
     const mistakes = ex.mistakes_ar || ex.mistakes || '';
     const imgStretch = ex.image_stretch || (ex.images && ex.images[0]) || `/exercises/${exId}/0.jpg`;
     const imgContraction = ex.image_contraction || (ex.images && ex.images[1]) || `/exercises/${exId}/1.jpg`;
@@ -201,10 +221,12 @@ export function adaptSessionToInteractiveWorkout(session, index = 0, weekContext
       // bench presses. The shared classifier reads the exercise code
       // (compound lists + pattern fallback) and spells it correctly.
       isCompound: Boolean(ex.isCompound ?? isCompoundExercise(ex)),
+      doseMissing,
       restDurationSec: restSec,
       targetRir: targetRir,
       prescription: presc,
       safetyNote: safety,
+      coachNote,
       cues_ar: cues,
       mistakes_ar: mistakes,
       video_url: videoUrl,

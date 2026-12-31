@@ -4,6 +4,10 @@ import { extractClientFastingProfile } from '../../../utils/seasonalFastingRadar
 import { getGulfHeatAdvisory } from '../../../utils/cardioZonesEngine.js';
 import { getQueueSyncStatus, ACTION_TYPES } from '../../../utils/offlineSyncEngine.js';
 import { loadQueue, enqueueLog, flushQueue, removeAction } from '../utils/clientOfflineQueue.js';
+import { clearApiCache, clearClientStorage } from '../utils/clientSession.js';
+import { applyDayState, dayStateKey, dropOtherPlanDays, readDayState, recordDayChanges, writeDayState } from '../utils/dayState.js';
+import { realInjuries } from '../../../utils/jointSafety.js';
+import { ownedEquipmentForSetup } from '../../../utils/biomechanicsFirewallEngine.js';
 import { isCoachPreview } from '../utils/clientIdentity.js';
 import { useClientSubscription } from './useClientSubscription.js';
 import { mealTotalsFromItems } from '../../../utils/mealTotals.js';
@@ -47,11 +51,32 @@ export function computeProgramVersionKey(data) {
   return programId ? `${serverVersion}:${programId}` : serverVersion;
 }
 
+/** The device's own date: meals and their ticks belong to a date, not to a weekday. */
+const localDate = (now = new Date()) => `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+
+/** The meals ticked today in a cached day. */
+function eatenMealIds(key, today) {
+  try {
+    return new Set(ticksOfToday(JSON.parse(localStorage.getItem(key)) || [], today).filter((m) => m.completed).map((m) => m.id));
+  } catch {
+    return new Set();
+  }
+}
+
+/** A tick made on another date is not today's. */
+const ticksOfToday = (meals, today) => meals.map((m) => ({ ...m, completed: Boolean(m.completed) && m.completed_on === today }));
+
 export function useClientInteractiveData() {
   // 1. Day & Week Selection
   // B28 (P11 / C14): the day strip opens on TODAY, not always Saturday.
   const [selectedDay, setSelectedDay] = useState(() => todayClientDayNumber()); // 1 to 7
   const [currentTrainingWeek, setCurrentTrainingWeek] = useState(1); // 1 to 5
+  // The meals tab always shows today, whatever day the workout strip is on.
+  const [mealDate, setMealDate] = useState(() => localDate());
+  const mealDay = todayClientDayNumber();
+  // The plan version on screen: the day's swaps and marks are kept under it.
+  const [planKey, setPlanKey] = useState(null);
+  const [dayRevision, setDayRevision] = useState(0);
 
   // 2. Client Profile State
   const [clientData, setClientData] = useState(() => {
@@ -318,7 +343,10 @@ export function useClientInteractiveData() {
         name: sanitizeClientDisplayName(data.user.full_name || prev.name),
         package: data.user.subscription_package || prev.package,
         tier: data.user.subscription_package || prev.tier,
-        plan_approval_status: data.user.plan_approval_status || prev.plan_approval_status,
+        // A plan the server withholds for review shows the review notice, not an empty plan.
+        plan_approval_status: data.has_program === false && data.is_pending_review
+          ? 'PENDING_COACH_REVIEW'
+          : (data.user.plan_approval_status || prev.plan_approval_status),
         // B32-P12 (C24): the served user object carries the resolved
         // measurements (approved check-in, else program profile, else the
         // intake circumferences) — the profile tab reads them from here,
@@ -346,8 +374,11 @@ export function useClientInteractiveData() {
           medications: rawMedications,
           takes_thyroid_med: takesThyroidMed,
           medical_conditions: prehabConditions,
-          injuries: rawInjuries
-        }
+          injuries: realInjuries([...rawInjuries, ...(data.master_program?.client_profile?.injuries || [])])
+        },
+        owned_equipment: data.master_program?.client_profile?.training_environment
+          ? ownedEquipmentForSetup(data.master_program.client_profile.training_environment)
+          : (prev.owned_equipment || null)
       }));
     }
     if (data.progression) setProgression(data.progression);
@@ -398,17 +429,25 @@ export function useClientInteractiveData() {
 
       const serverVersion = computeProgramVersionKey(data);
       const cachedVersion = localStorage.getItem(`kz_prog_ver_${rawCode}`);
+      const programMeals = adaptProgramToInteractiveMeals(data.master_program);
       if (cachedVersion && cachedVersion !== serverVersion) {
+        // A coach's save mid-day keeps what was already eaten today; food swaps go with the old plan.
+        const eaten = eatenMealIds(`kz_meals_${rawCode}_day_${mealDay}`, localDate());
         for (let d = 1; d <= 7; d++) {
           localStorage.removeItem(`kz_meals_${rawCode}_day_${d}`);
-          localStorage.removeItem(`kz_workout_${rawCode}_day_${d}`);
+        }
+        if (programMeals.some((m) => eaten.has(m.id))) {
+          const kept = programMeals.map((m) => (eaten.has(m.id) ? { ...m, completed: true, completed_on: localDate() } : m));
+          localStorage.setItem(`kz_meals_${rawCode}_day_${mealDay}`, JSON.stringify(kept));
+          setMeals(kept);
         }
       }
       localStorage.setItem(`kz_prog_ver_${rawCode}`, serverVersion);
+      dropOtherPlanDays(rawCode, serverVersion);
+      setPlanKey(serverVersion);
 
-      const programMeals = adaptProgramToInteractiveMeals(data.master_program);
       if (programMeals.length > 0) {
-        const currentCachedMeals = localStorage.getItem(`kz_meals_${rawCode}_day_${selectedDay}`);
+        const currentCachedMeals = localStorage.getItem(`kz_meals_${rawCode}_day_${mealDay}`);
         if (!currentCachedMeals) {
           setMeals(programMeals);
         }
@@ -433,15 +472,16 @@ export function useClientInteractiveData() {
       } else if (sessions.length > 0 && dayInfo.sessionIndex !== null && dayInfo.sessionIndex !== undefined) {
         const currentIdx = dayInfo.sessionIndex;
         const adapted = adaptSessionToInteractiveWorkout(sessions[currentIdx], currentIdx, wData);
-        if (adapted && adapted.exercises && adapted.exercises.length > 0) {
+        if (adapted) {
           setWorkoutSession(prev => ({
             ...prev,
-            ...adapted
+            ...adapted,
+            exercises: adapted.exercises || []
           }));
         }
       }
     }
-  }, [currentTrainingWeek, selectedDay]);
+  }, [currentTrainingWeek, selectedDay, mealDay]);
 
   // B26-A (P4): the live program fetch, shared by mount, tab-focus,
   // visibility return, the 60s poll and the sync button — a plan the
@@ -462,6 +502,18 @@ export function useClientInteractiveData() {
       const res = await fetch(`${API_BASE}/api/v1/programs/active/${rawCode}`, { cache: 'no-store' });
       if (!res.ok) {
         if (res.status === 403) reportRefusal(await res.json().catch(() => null));
+        // The session was ended (password changed, signed out elsewhere): nothing of this account
+        // stays on screen. Unsent logs stay queued for the same client.
+        if (res.status === 401 && !isCoachPreview()) {
+          setClientProgram(null);
+          setMeals([]);
+          setWorkoutSession(null);
+          setCardioPrescription(null);
+          setClientStepsTarget(null);
+          clearClientStorage();
+          await clearApiCache();
+          window.location.assign('/login');
+        }
         return false;
       }
       const data = await res.json().catch(() => null);
@@ -619,25 +671,26 @@ export function useClientInteractiveData() {
     } else if (sessions.length > 0 && dayInfo.sessionIndex !== null && dayInfo.sessionIndex !== undefined) {
       const currentIdx = dayInfo.sessionIndex;
       const adapted = adaptSessionToInteractiveWorkout(sessions[currentIdx], currentIdx, wData);
-      if (adapted && adapted.exercises && adapted.exercises.length > 0) {
+      if (adapted) {
         setWorkoutSession(prev => ({
           ...prev,
-          ...adapted
+          ...adapted,
+          exercises: adapted.exercises || []
         }));
       }
     }
   }, [selectedDay, currentTrainingWeek, clientProgram]);
 
-  // 9. Restore cached meals for selectedDay
+  // 9. Restore today's cached meals
   useEffect(() => {
     const cleanCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     if (!cleanCode) return;
     try {
-      const cached = localStorage.getItem(`kz_meals_${cleanCode}_day_${selectedDay}`);
+      const cached = localStorage.getItem(`kz_meals_${cleanCode}_day_${mealDay}`);
       if (cached) {
         const parsed = JSON.parse(cached);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMeals(parsed);
+          setMeals(ticksOfToday(parsed, mealDate));
           return;
         }
       }
@@ -648,46 +701,54 @@ export function useClientInteractiveData() {
         }
       }
     } catch {}
-  }, [selectedDay, clientData?.code, clientProgram]);
+  }, [mealDay, mealDate, clientData?.code, clientProgram]);
 
-  // 10. Exercise Completion Toggle
+  // A new day starts while the app stays open.
+  useEffect(() => {
+    const check = () => setMealDate(localDate());
+    window.addEventListener('focus', check);
+    const timer = setInterval(check, 60000);
+    return () => { window.removeEventListener('focus', check); clearInterval(timer); };
+  }, []);
+
+  // 10. The day's swaps and "done" marks sit on top of the plan's session, which every refresh rebuilds.
+  const dayKey = dayStateKey(queueClientId, planKey, currentTrainingWeek, selectedDay);
+  const dayState = useMemo(() => readDayState(dayKey), [dayKey, dayRevision]);
+  const injuryList = clientData?.clinicalProfile?.injuries;
+  const sessionView = useMemo(() => {
+    const view = applyDayState(workoutSession, dayState, injuryList);
+    if (!view?.exercises) return view;
+    // The swap list needs to know what the client owns.
+    return { ...view, exercises: view.exercises.map((ex) => ({ ...ex, ownedEquipment: clientData.owned_equipment })) };
+  }, [workoutSession, dayState, injuryList, clientData.owned_equipment]);
+
+  const changeSession = useCallback((updater) => {
+    if (!sessionView) return;
+    const next = typeof updater === 'function' ? updater(sessionView) : updater;
+    if (!dayKey) {
+      setWorkoutSession(next);
+      return;
+    }
+    writeDayState(dayKey, recordDayChanges(readDayState(dayKey), sessionView, next));
+    setDayRevision((n) => n + 1);
+  }, [sessionView, dayKey]);
+
   const handleToggleExerciseCompleted = (exerciseId) => {
-    const cleanCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
-    setWorkoutSession(prev => {
-      if (!prev || !prev.exercises) return prev;
-      const updatedExercises = prev.exercises.map(ex => {
-        if (ex.id !== exerciseId) return ex;
-        const newlyCompleted = !ex.completed;
-        return {
-          ...ex,
-          completed: newlyCompleted
-        };
-      });
-
-      const nextSession = {
-        ...prev,
-        exercises: updatedExercises
-      };
-
-      if (cleanCode) {
-        try {
-          localStorage.setItem(`kz_workout_${cleanCode}_day_${selectedDay}`, JSON.stringify(nextSession));
-        } catch {}
-      }
-
-      return nextSession;
-    });
+    changeSession((prev) => (prev?.exercises ? {
+      ...prev,
+      exercises: prev.exercises.map((ex) => (ex.id === exerciseId ? { ...ex, completed: !ex.completed } : ex)),
+    } : prev));
   };
 
   // 11. Meal Completion Toggle with Offline Enqueue
   const handleToggleMealCompleted = (mealId) => {
     const cleanCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     setMeals(prev => {
-      const updated = prev.map(m => (m.id === mealId ? { ...m, completed: !m.completed } : m));
+      const updated = prev.map(m => (m.id === mealId ? { ...m, completed: !m.completed, completed_on: mealDate } : m));
 
       if (cleanCode) {
         try {
-          localStorage.setItem(`kz_meals_${cleanCode}_day_${selectedDay}`, JSON.stringify(updated));
+          localStorage.setItem(`kz_meals_${cleanCode}_day_${mealDay}`, JSON.stringify(updated));
         } catch {}
 
       }
@@ -702,7 +763,7 @@ export function useClientInteractiveData() {
     enqueueLog({
       actionType: ACTION_TYPES.CHECK_MEAL,
       clientId: cleanCode,
-      payload: { day: selectedDay, mealId, mealTitle: meal.title, completed: !meal.completed }
+      payload: { day: mealDay, mealId, mealTitle: meal.title, completed: !meal.completed }
     });
     setOfflineQueue(loadQueue());
     sendQueue();
@@ -743,7 +804,7 @@ export function useClientInteractiveData() {
 
       if (cleanCode) {
         try {
-          localStorage.setItem(`kz_meals_${cleanCode}_day_${selectedDay}`, JSON.stringify(updated));
+          localStorage.setItem(`kz_meals_${cleanCode}_day_${mealDay}`, JSON.stringify(updated));
         } catch {}
       }
 
@@ -860,7 +921,7 @@ export function useClientInteractiveData() {
       return rawSupps.map((s, idx) => ({
         id: s.id || `supp_${idx}`,
         name: s.name || 'مكمل غذائي',
-        dose: s.dose || '',
+        dose: s.dose || s.dosage || '',
         timing: s.timing || '',
         notes: s.notes || '',
         cal: Number(s.cal ?? s.calories) || 0,
@@ -918,24 +979,25 @@ export function useClientInteractiveData() {
   // Approved deload: show the lighter version of the session (about 40% fewer sets, RIR 4).
   const isDeloadActive = progression?.deload?.status === 'ACTIVE';
   const displayedWorkoutSession = useMemo(() => {
-    if (!isDeloadActive || !workoutSession?.exercises) return workoutSession;
+    if (!isDeloadActive || !sessionView?.exercises) return sessionView;
     // P1-B9: the internal deload guard requires the active window itself.
     const deloaded = applyDeloadToSession({
-      ...workoutSession,
-      exercises: workoutSession.exercises.map((ex) => ({ ...ex, sets: Number(ex.targetSets) || 3, target_rir: Number(ex.targetRir) || 2 })),
+      ...sessionView,
+      exercises: sessionView.exercises.map((ex) => ({ ...ex, sets: Number(ex.targetSets) || 3, target_rir: Number(ex.targetRir) || 2 })),
     }, { deload: progression?.deload });
     return {
       ...deloaded,
-      exercises: deloaded.exercises.map((ex) => ({ ...ex, targetSets: ex.sets, targetRir: ex.target_rir, safetyNote: ex.cue })),
+      // No dose set yet: the lighter week does not invent one either.
+      exercises: deloaded.exercises.map((ex) => ({ ...ex, targetSets: ex.doseMissing ? null : ex.sets, targetRir: ex.doseMissing ? null : ex.target_rir, safetyNote: [ex.cue, ex.coachNote].filter(Boolean).join(' ') })),
     };
-  }, [isDeloadActive, workoutSession]);
+  }, [isDeloadActive, sessionView]);
 
   // B26-A (P3): the log draft starts EMPTY — weight, last-set reps and
   // effort are the client's own answers, never the engine target, the top
   // of the rep range, or a pre-selected 'OK'. The target stays visible
   // as a hint in the card header. A draft the client already typed is kept.
   useEffect(() => {
-    const exercises = workoutSession?.exercises || [];
+    const exercises = sessionView?.exercises || [];
     setSessionLogDraft((prev) => {
       const next = {};
       for (const ex of exercises) {
@@ -948,8 +1010,12 @@ export function useClientInteractiveData() {
       }
       return next;
     });
+  }, [sessionView]);
+
+  // The save message stays until the client moves to another day or week.
+  useEffect(() => {
     setSessionLogStatus(null);
-  }, [workoutSession, progression]);
+  }, [selectedDay, currentTrainingWeek]);
 
   const updateLogDraft = useCallback((code, field, value) => {
     setSessionLogDraft((prev) => ({ ...prev, [code]: { ...(prev[code] || {}), [field]: value } }));
@@ -963,7 +1029,7 @@ export function useClientInteractiveData() {
     const rawCode = String(clientData?.code || '').replace(/^#+/, '').replace(/^client[-_]?/i, '').trim();
     // B26-A (P3): a weighted exercise with reps but no weight is
     // incomplete, not a 0 kg lift; bodyweight work (increment 0) logs 0.
-    for (const ex of workoutSession?.exercises || []) {
+    for (const ex of sessionView?.exercises || []) {
       const code = ex.code || ex.id;
       const d = sessionLogDraft[code] || {};
       const reps = Number(d.last_set_reps);
@@ -972,7 +1038,7 @@ export function useClientInteractiveData() {
         return;
       }
     }
-    const logged = (workoutSession?.exercises || []).map((ex) => {
+    const logged = (sessionView?.exercises || []).map((ex) => {
       const code = ex.code || ex.id;
       const d = sessionLogDraft[code] || {};
       const [repMin, repMax] = resolveRepRange(ex);
@@ -1005,7 +1071,7 @@ export function useClientInteractiveData() {
         program_id: programId,
         week_number: currentTrainingWeek,
         day_number: selectedDay,
-        session_title: workoutSession?.title,
+        session_title: sessionView?.title,
         logged_exercises: logged,
       },
     });
@@ -1024,7 +1090,7 @@ export function useClientInteractiveData() {
     } else {
       setSessionLogStatus({ type: 'success', message: 'تم حفظ التسجيل على جهازك، وسيُرسل تلقائياً عند عودة الإنترنت.' });
     }
-  }, [clientData?.code, workoutSession, sessionLogDraft, programId, currentTrainingWeek, selectedDay, sendQueue, refreshCompletedSessions]);
+  }, [clientData?.code, sessionView, sessionLogDraft, programId, currentTrainingWeek, selectedDay, sendQueue, refreshCompletedSessions]);
 
   return {
     // Client & Program
@@ -1070,7 +1136,7 @@ export function useClientInteractiveData() {
     sessionDayInfo,
     // B31-P7 (C45): completed of planned sessions this week.
     sessionProgress,
-    setWorkoutSession,
+    setWorkoutSession: changeSession,
     progression,
     isDeloadActive,
     sessionLogDraft,

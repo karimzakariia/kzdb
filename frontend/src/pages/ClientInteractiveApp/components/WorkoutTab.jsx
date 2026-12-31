@@ -16,6 +16,7 @@ import { resolvePrehabSessionType } from '../utils/prehabSessionType';
 import { READINESS_GUIDANCE_AR } from '../../../utils/progressionEngine';
 import { findProgressionEntry } from '../../../utils/jointSafety.js';
 import ExerciseLogCard from './ExerciseLogCard';
+import RejectedLogsNotice from './RejectedLogsNotice';
 import { hasExerciseVideo } from '../../../utils/youtubeUrl.js';
 
 export default function WorkoutTab({
@@ -65,6 +66,8 @@ export default function WorkoutTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       
+      <RejectedLogsNotice />
+
       {/* Days Selector Strip - Native to Workout Schedule */}
       <div style={{
         background: '#FFFFFF',
@@ -483,10 +486,18 @@ export default function WorkoutTab({
         </div>
       )}
 
+      {/* A session with nothing in it yet (the coach has not filled its slots). */}
+      {!isRestDay && workoutSession.title && workoutSession.exercises?.length === 0 && (
+        <div role="status" style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '12px', padding: '14px', textAlign: 'center', fontSize: '0.76rem', color: '#475569' }}>
+          لا توجد تمارين في هذه الجلسة حالياً. كلم الكوتش.
+        </div>
+      )}
+
       {workoutSession.exercises && workoutSession.exercises.map((ex, exIdx) => {
         const isCompleted = Boolean(ex.completed || (ex.sets && ex.sets.length > 0 && ex.sets.every(s => s.completed)));
         const isTechniqueExpanded = Boolean(expandedTechnique[ex.id]);
         const restSec = ex.restDurationSec || (ex.isCompound ? 90 : 60);
+        const doseMissing = ex.doseMissing || !(ex.targetSets || ex.sets?.length) || !ex.targetReps;
 
         return (
           <div 
@@ -554,8 +565,11 @@ export default function WorkoutTab({
 
             {/* Prescription Target Summary Bar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', background: '#F8FAFC', padding: '8px 10px', borderRadius: '8px', border: '1px solid #E2E8F0', fontSize: '0.78rem' }}>
+              {doseMissing ? (
+              <span style={{ fontWeight: 800, color: '#B45309' }}>الجرعة لم تُحدد بعد، اسأل الكوتش</span>
+              ) : (<>
               <span style={{ fontWeight: 800, color: '#0F172A' }}>
-                {ex.targetSets || (ex.sets && ex.sets.length) || 3} جولات × {ex.targetReps || '10-12'} تكرار
+                {ex.targetSets || ex.sets.length} جولات × {ex.targetReps} تكرار
               </span>
               <span style={{ color: '#94A3B8' }}>•</span>
               <span style={{ fontWeight: 700, color: '#475569' }}>
@@ -569,6 +583,7 @@ export default function WorkoutTab({
                   </span>
                 </>
               )}
+              </>)}
             </div>
 
             {/* Single smart log card: weight, last-set reps, effort (no per-set rows, no timers) */}

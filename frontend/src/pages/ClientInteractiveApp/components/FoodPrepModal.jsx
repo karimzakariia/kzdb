@@ -2,10 +2,10 @@ import React from 'react';
 import { Utensils, X } from 'lucide-react';
 import { getPrepOptionsForFood } from '../../../utils/culinaryRecipes';
 
-export default function FoodPrepModal({ activePrepItem, onClose }) {
+export default function FoodPrepModal({ activePrepItem, onClose, clinicalProfile }) {
   if (!activePrepItem) return null;
 
-  const recipeData = getPrepOptionsForFood(activePrepItem.code || activePrepItem.name);
+  const recipeData = getPrepOptionsForFood(activePrepItem.code || activePrepItem.name, clinicalProfile);
   if (!recipeData) return null;
 
   return (

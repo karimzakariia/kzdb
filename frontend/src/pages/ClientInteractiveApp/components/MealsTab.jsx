@@ -7,6 +7,10 @@ import {
   ALLERGY_FLAG_LABELS_AR
 } from '../../../utils/foodSwapEngine';
 import { getPrepOptionsForFood } from '../../../utils/culinaryRecipes';
+import RejectedLogsNotice from './RejectedLogsNotice';
+
+// Summed grams arrive as 52.300000000000004.
+const round1 = (n) => Math.round((Number(n) || 0) * 10) / 10;
 
 export default function MealsTab({
   consumedMacros = { p: 0, c: 0, f: 0, cal: 0 },
@@ -16,6 +20,7 @@ export default function MealsTab({
   eatingWindow = null,
   handleToggleMealCompleted,
   setActivePrepItem,
+  clinicalProfile,
   setActiveSwapItem,
   setSwapMealId,
   dailyStepsTarget = null,
@@ -30,7 +35,8 @@ export default function MealsTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-      
+      <RejectedLogsNotice />
+
       {/* Daily Macros Target Card - Executive Prescription Reference */}
       <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '14px 16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '10px' }}>
@@ -209,8 +215,8 @@ export default function MealsTab({
       <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '12px 16px', border: '1px solid #E2E8F0', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)' }}>
         {targetMacros.cal > 0 ? (
           <div style={{ fontSize: '0.78rem', color: '#334155', lineHeight: 1.7 }}>
-            <div><strong>المتناول اليوم:</strong> {consumedMacros.cal} من {targetMacros.cal} سعرة</div>
-            <div>بروتين {consumedMacros.p} من {targetMacros.p} جم • كارب {consumedMacros.c} من {targetMacros.c} جم • دهون {consumedMacros.f} من {targetMacros.f} جم</div>
+            <div><strong>المتناول اليوم:</strong> {round1(consumedMacros.cal)} من {targetMacros.cal} سعرة</div>
+            <div>بروتين {round1(consumedMacros.p)} من {targetMacros.p} جم • كارب {round1(consumedMacros.c)} من {targetMacros.c} جم • دهون {round1(consumedMacros.f)} من {targetMacros.f} جم</div>
           </div>
         ) : (
           <div style={{ fontSize: '0.78rem', color: '#B45309', fontWeight: 700 }}>الأهداف غير متاحة — لا توجد خطة معتمدة بعد لمقارنة المتناول بها.</div>
@@ -288,8 +294,9 @@ export default function MealsTab({
           {/* Meal Items */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {meal.items.map(item => {
-              const prepOptions = getPrepOptionsForFood(item.code || item.name);
-              const isVeggie = item.category === 'VEGGIES' || /خضار|سلطة|جرجير|خيار|طماطم|كوسة|بروكلي/i.test(item.name || item.code);
+              const prepOptions = getPrepOptionsForFood(item.code || item.name, clinicalProfile);
+              const isEgg = /(^|_)EGGS?($|_)|SHAKSHOUKA/.test(String(item.code).toUpperCase());
+              const isVeggie = !isEgg && (item.category === 'VEGGIES' || /خضار|سلطة|جرجير|خيار|طماطم|كوسة|بروكلي/i.test(item.name || item.code));
               const calculatedMacroType = isVeggie ? 'VEGGIES' : (item.p > item.c ? 'PROTEIN' : (item.c > 5 ? 'CARBS' : 'FATS'));
               const formatted = formatItemPortionDisplay({
                 food_code: item.code || item.name, 

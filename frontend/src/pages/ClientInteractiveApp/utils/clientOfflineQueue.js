@@ -37,9 +37,12 @@ export function loadQueue() {
   }
 }
 
+export const QUEUE_EVENT = 'kz-queue-changed';
+
 export function saveQueue(queue) {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(QUEUE_EVENT));
   } catch {
     // Storage full or blocked: nothing else to do.
   }

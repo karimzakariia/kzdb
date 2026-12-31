@@ -183,6 +183,8 @@ export function buildSyncHandler({ apiBase = '', fetchImpl = globalThis.fetch } 
           week_number: payload.week_number ?? 1,
           day_number: payload.day_number ?? payload.day ?? 1,
           session_title: payload.session_title ?? null,
+          // When the client trained, not when the log reached the server.
+          completed_at: action.timestamp,
           is_quick_completed: payload.is_quick_completed === true,
           logged_exercises: payload.logged_exercises ?? [],
           duration_minutes: payload.duration_minutes ?? 60,

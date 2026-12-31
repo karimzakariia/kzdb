@@ -32,6 +32,8 @@ export const securityHeaders = (req, res, next) => {
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
     "connect-src 'self' ws: wss: http: https:",
+    // Technique videos are embedded from YouTube's no-cookie player only.
+    "frame-src 'self' https://www.youtube-nocookie.com",
     "frame-ancestors 'self'",
     "base-uri 'self'",
     "form-action 'self'"

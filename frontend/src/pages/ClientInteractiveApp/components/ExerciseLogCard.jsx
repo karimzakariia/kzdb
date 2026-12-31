@@ -1,5 +1,6 @@
 import React from 'react';
 import { EFFORT_LEVELS, EFFORT_LABELS_AR, resolveIncrementKg } from '../../../utils/progressionEngine';
+import { cleanDecimal, cleanInteger } from '../utils/numberInput.js';
 
 /**
  * One summary per exercise per session (never per set): working weight, reps of the LAST set, effort.
@@ -49,7 +50,7 @@ export default function ExerciseLogCard({ exercise, progressionEntry, draft, onC
                 type="text"
                 inputMode="decimal"
                 value={weight}
-                onChange={(e) => onChange(code, 'weight_kg', e.target.value.replace(/[^\d.]/g, ''))}
+                onChange={(e) => onChange(code, 'weight_kg', cleanDecimal(e.target.value))}
                 style={valueInput}
                 aria-label="الوزن"
               />
@@ -65,7 +66,7 @@ export default function ExerciseLogCard({ exercise, progressionEntry, draft, onC
               type="text"
               inputMode="numeric"
               value={reps}
-              onChange={(e) => onChange(code, 'last_set_reps', e.target.value.replace(/[^\d]/g, ''))}
+              onChange={(e) => onChange(code, 'last_set_reps', cleanInteger(e.target.value))}
               style={valueInput}
               aria-label="عدات آخر مجموعة"
             />

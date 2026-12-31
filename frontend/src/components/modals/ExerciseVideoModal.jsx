@@ -9,10 +9,6 @@ function getYouTubeEmbedUrl(exercise) {
   // Only a YouTube link or a bare video id is ever embedded.
   if (!isYouTubeUrl(urlOrId) && !/^[\w-]{11}$/.test(String(urlOrId).trim())) return '';
 
-  if (urlOrId.includes('embed/')) {
-    return urlOrId.includes('?') ? `${urlOrId}&autoplay=1` : `${urlOrId}?autoplay=1`;
-  }
-
   const match = urlOrId.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=|shorts\/))([\w-]{11})/);
   if (match && match[1]) {
     return `https://www.youtube-nocookie.com/embed/${match[1]}?autoplay=1&rel=0`;
@@ -160,6 +156,8 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
             padding: '10px 18px',
             background: '#F8FAFC',
             borderTop: '1px solid #E2E8F0',
@@ -167,7 +165,7 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
             color: '#64748B'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
             {muscle && (
               <span style={{ background: '#F1F5F9', border: '1px solid #CBD5E1', color: '#0F172A', fontWeight: 700, padding: '2px 8px', borderRadius: '9999px', fontSize: '10.5px' }}>
                 عضلة: {muscle}
@@ -178,7 +176,6 @@ export default function ExerciseVideoModal({ exercise, onClose }) {
                 أداة: {equipment}
               </span>
             )}
-            <span style={{ color: '#94A3B8' }}>اضغط ESC للإغلاق</span>
           </div>
 
           <button
