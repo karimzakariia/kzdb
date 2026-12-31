@@ -203,7 +203,8 @@ export default function ClientLogin({ onLoginSuccess }) {
     setError('');
     setPassword('');
     setConfirmPassword('');
-    setClientStep(returnTo ? 'create' : 'password');
+    // The intake form sends an account that already has a password straight to it.
+    setClientStep(returnTo && !location.state?.hasPassword ? 'create' : 'password');
   };
 
   const handleSetPassword = async (e) => {
@@ -395,6 +396,7 @@ export default function ClientLogin({ onLoginSuccess }) {
                 placeholder="010XXXXXXXX"
                 dir="ltr"
                 required
+                className="has-input-icon"
                 style={{
                   width: '100%',
                   height: '46px',
@@ -433,6 +435,7 @@ export default function ClientLogin({ onLoginSuccess }) {
                 placeholder="مثال: 1 أو 84902"
                 dir="ltr"
                 required
+                className="has-input-icon"
                 style={{
                   width: '100%',
                   height: '46px',
@@ -474,13 +477,14 @@ export default function ClientLogin({ onLoginSuccess }) {
                   autoComplete="current-password"
                   dir="ltr"
                   required
+                  className="has-input-icon"
                   style={{
                     width: '100%',
                     height: '46px',
                     borderRadius: '12px',
                     border: '1px solid #E5E5EA',
                     background: '#F9F9FB',
-                    padding: '0 14px 0 40px',
+                    padding: '0 40px',
                     fontSize: '14.5px',
                     fontWeight: 700,
                     fontFamily: "'Inter', 'IBM Plex Sans Arabic', sans-serif",
@@ -522,13 +526,14 @@ export default function ClientLogin({ onLoginSuccess }) {
                     autoComplete="new-password"
                     dir="ltr"
                     required
+                    className="has-input-icon"
                     style={{
                       width: '100%',
                       height: '46px',
                       borderRadius: '12px',
                       border: '1px solid #E5E5EA',
                       background: '#F9F9FB',
-                      padding: '0 14px 0 40px',
+                      padding: '0 40px',
                       fontSize: '14.5px',
                       fontWeight: 700,
                       fontFamily: "'Inter', 'IBM Plex Sans Arabic', sans-serif",
@@ -558,13 +563,14 @@ export default function ClientLogin({ onLoginSuccess }) {
                     autoComplete="new-password"
                     dir="ltr"
                     required
+                    className="has-input-icon"
                     style={{
                       width: '100%',
                       height: '46px',
                       borderRadius: '12px',
                       border: '1px solid #E5E5EA',
                       background: '#F9F9FB',
-                      padding: '0 14px 0 40px',
+                      padding: '0 40px',
                       fontSize: '14.5px',
                       fontWeight: 700,
                       fontFamily: "'Inter', 'IBM Plex Sans Arabic', sans-serif",
@@ -696,7 +702,7 @@ export default function ClientLogin({ onLoginSuccess }) {
                 autoComplete="current-password"
                 dir="ltr"
                 required
-                style={{ width: '100%', height: '44px', borderRadius: '12px', border: '1px solid #E5E5EA', background: '#F9F9FB', padding: '0 40px 0 14px', fontSize: '14px', color: '#1C1C1E', outline: 'none', boxSizing: 'border-box' }}
+                className="has-input-icon" style={{ width: '100%', height: '44px', borderRadius: '12px', border: '1px solid #E5E5EA', background: '#F9F9FB', padding: '0 40px 0 14px', fontSize: '14px', color: '#1C1C1E', outline: 'none', boxSizing: 'border-box' }}
               />
             </div>
             {coachError && (

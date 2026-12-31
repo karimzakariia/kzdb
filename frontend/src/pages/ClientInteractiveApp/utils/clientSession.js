@@ -28,6 +28,11 @@ export function clearCachedPlan() {
   removeKeys((key) => PLAN_KEY_PREFIXES.some((p) => key.startsWith(p)));
 }
 
+/** Intake drafts hold health answers and photos: none stays after a submit or a sign-out. */
+export function clearIntakeDrafts() {
+  removeKeys((key) => key.startsWith('z_intake_'));
+}
+
 /** The service worker's saved API answers. */
 export async function clearApiCache() {
   try {
@@ -41,6 +46,7 @@ export async function clearApiCache() {
 
 export function clearClientStorage() {
   clearCachedPlan();
+  clearIntakeDrafts();
   removeKeys((key) => IDENTITY_KEYS.includes(key) || key.startsWith('kz_supps_taken_') || key === 'kz_subscription_lock');
   try {
     sessionStorage.removeItem('z_client_code');

@@ -374,6 +374,12 @@ select,
   border-radius: 10px !important;
 }
 
+/* Inputs with an icon inside keep their room for it: the shared "padding: 0 12px !important" rules
+   beat inline padding. The attribute selectors are the coach's search boxes. */
+input.has-input-icon:not(#_) { padding-right: 40px !important; padding-left: 40px !important; }
+input[style*="padding: 0px 32px"]:not(#_) { padding-right: 32px !important; }
+input[style*="padding: 0px 32px 0px 28px"]:not(#_) { padding-left: 28px !important; }
+
 /* Global suppression of nested "box-on-box" (double border) inputs */
 .table-search-input,
 input.table-search-input,

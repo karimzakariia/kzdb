@@ -110,7 +110,9 @@ describe('B34-E editor water, match labels, dates, and app refresh', () => {
   it('the confirmation screen shows the server submission time, localized', () => {
     const src = fs.readFileSync(path.join(repoRoot, 'frontend/src/pages/FullIntakeForm.jsx'), 'utf8');
     expect(src).not.toContain("new Date().toLocaleDateString('en-US')");
-    expect(src).toContain('submittedSuccess.createdAt');
+    // T1-09: createdAt is when the draft was started; the submit writes updatedAt.
+    expect(src).toContain('submittedSuccess.updatedAt');
+    expect(src).not.toContain('submittedSuccess.createdAt');
   });
 
   it('the coach modal renders the consent stamp localized, not raw UTC text', () => {

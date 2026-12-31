@@ -25,7 +25,7 @@ function NewClientForm({ onClose, onClientCreated }) {
   const [bonusMonths, setBonusMonths] = useState(0); // 0, 1, 2 شهور إضافية
   // B28 (P13 / K4): creating the code means the client paid, so the channel
   // the money arrived on is recorded here, under package + duration.
-  const [paymentChannel, setPaymentChannel] = useState('INSTAPAY');
+  const [paymentChannel, setPaymentChannel] = useState(null);
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [loading, setLoading] = useState(false);
@@ -54,7 +54,7 @@ function NewClientForm({ onClose, onClientCreated }) {
     setTypedPrice(null);
     setBonusWeeks(0);
     setBonusMonths(0);
-    setPaymentChannel('INSTAPAY');
+    setPaymentChannel(null);
     setNewClient(null);
     setError('');
     setCopied(false);
@@ -74,6 +74,10 @@ function NewClientForm({ onClose, onClientCreated }) {
     }
     if (!(Number(price) > 0)) {
       setError('أدخل سعر الاشتراك');
+      return;
+    }
+    if (!paymentChannel) {
+      setError('اختر قناة الدفع التي وصل بها المبلغ');
       return;
     }
 
@@ -97,6 +101,9 @@ function NewClientForm({ onClose, onClientCreated }) {
       if (res.ok && data.client) {
         setNewClient(data.client);
         if (onClientCreated) onClientCreated(data.client);
+      } else if (data.code === 'PHONE_ALREADY_REGISTERED' && data.existing) {
+        const { client_code: code, full_name: name } = data.existing;
+        setError(`الرقم ده مسجل بالفعل بكود #${code}${name ? ` (${name})` : ''}. لم يتم إنشاء حساب جديد أو تغيير أي بيانات.`);
       } else {
         setError(data.error || 'فشل تسجيل المشترك في قاعدة البيانات. يرجى التحقق من الاتصال والمحاولة مرة أخرى.');
       }
@@ -109,15 +116,16 @@ function NewClientForm({ onClose, onClientCreated }) {
   };
 
   const intakeLink = newClient 
-    ? `${window.location.origin}/intake/form?code=${newClient.client_code}&phone=${newClient.phone_number}`
+    ? `${window.location.origin}/intake/form?code=${newClient.client_code}&phone=${encodeURIComponent(newClient.phone_number)}`
     : '';
 
   const portalLink = `${window.location.origin}/intake`;
   const clientNameDisplay = newClient?.full_name ? `أستاذ ${newClient.full_name}` : 'عزيزي المشترك';
   const tierNameLabel = tier === 'MAX' ? 'باقة MAX' : 'باقة ELITE';
+  const coachName = settings?.coachName || 'كريم زكريا';
 
   const whatsappMessage = newClient
-    ? `أهلاً بحضرتك يا ${clientNameDisplay} مع كابتن كريم زكريا،\n\nتم تفعيل اشتراكك في: *${tierNameLabel}*\nإجمالي مدة المتابعة: *${durationText}*\n\nبيانات الدخول الخاصة بحسابك:\n*كود المشترك:* ${newClient.client_code}\n*رقم الهاتف المسجل:* ${newClient.phone_number}\n\n*رابط الاستمارة المباشر:*\n${intakeLink}\n\n*رابط البوابة الإلكترونية:*\n${portalLink}\n\nيرجى فتح الرابط المباشر وتعبئة البيانات بدقة لنبدأ في تجهيز خطتك التدريبية والغذائية.\nبالتوفيق دائماً، كابتن كريم زكريا.`
+    ? `أهلاً بحضرتك يا ${clientNameDisplay} مع كابتن ${coachName}،\n\nتم تفعيل اشتراكك في: *${tierNameLabel}*\nإجمالي مدة المتابعة: *${durationText}*\n\nبيانات الدخول الخاصة بحسابك:\n*كود المشترك:* ${newClient.client_code}\n*رقم الهاتف المسجل:* ${newClient.phone_number}\n\n*رابط الاستمارة المباشر:*\n${intakeLink}\n\n*رابط البوابة الإلكترونية:*\n${portalLink}\n\nيرجى فتح الرابط المباشر وتعبئة البيانات بدقة لنبدأ في تجهيز خطتك التدريبية والغذائية.\nبالتوفيق دائماً، كابتن ${coachName}.`
     : '';
 
   const handleCopyMessage = async () => {
@@ -749,7 +757,7 @@ function NewClientForm({ onClose, onClientCreated }) {
                 }}
                 onClick={() => {
                   handleClose();
-                  navigate(`/intake/form?code=${newClient.client_code}&phone=${newClient.phone_number}`);
+                  navigate(`/intake/form?code=${newClient.client_code}&phone=${encodeURIComponent(newClient.phone_number)}`);
                 }}
               >
                 <Edit3 size={14} />

@@ -20,20 +20,8 @@ import { SubscriptionBanner, SubscriptionLockScreen } from './ClientInteractiveA
 import { useCatalogExercise } from './ClientInteractiveApp/hooks/useCatalogExercise';
 import { latestApprovedWeight } from './ClientInteractiveApp/utils/latestWeight';
 import { buildIntakeFormPath } from '../utils/clientLinks';
-function PendingPlanNotice({ badge, badgeBg, badgeColor, title, desc, onNavigate }) {
-  return (
-    <div style={{ background: '#FFFFFF', borderRadius: '16px', padding: '32px 20px', textAlign: 'center', border: '1px solid #E2E8F0', boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)', margin: '12px 0' }}>
-      <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '6px 14px', borderRadius: '9999px', background: badgeBg, color: badgeColor, fontSize: '12px', fontWeight: 700, marginBottom: '14px' }}>
-        {badge}
-      </div>
-      <h3 style={{ fontSize: '16px', fontWeight: 800, color: '#0F172A', marginBottom: '10px' }}>{title}</h3>
-      <p style={{ fontSize: '13px', color: '#64748B', lineHeight: 1.6, marginBottom: '20px' }}>{desc}</p>
-      <button type="button" onClick={onNavigate} style={{ padding: '10px 22px', borderRadius: '8px', background: '#0F172A', color: '#FFFFFF', fontWeight: 700, fontSize: '13px', border: 'none', cursor: 'pointer' }}>
-        استعراض وتعديل استمارة التقييم
-      </button>
-    </div>
-  );
-}
+import AccountActions from './ClientInteractiveApp/components/AccountActions';
+import { useIntakeStatus, PendingPlanNotice, IntakeReopenedBanner } from './ClientInteractiveApp/components/IntakeNotices';
 
 export default function ClientInteractiveApp() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -56,6 +44,7 @@ export default function ClientInteractiveApp() {
   const [exerciseSwapTarget, setExerciseSwapTarget] = useState(null);
   const [activeVideoExercise, setActiveVideoExercise] = useState(null);
   const videoExercise = useCatalogExercise(activeVideoExercise);
+  const intakeStatus = useIntakeStatus();
 
   // Consolidated Client & Program Interactive Data
   const {
@@ -129,6 +118,8 @@ export default function ClientInteractiveApp() {
   // An expired or frozen subscription replaces the whole app.
   if (isLocked) return <SubscriptionLockScreen subscription={subscription} />;
 
+  const planApproved = clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED';
+
   return (
     <div className="min-h-screen bg-slate-100 flex justify-center font-sans" dir="rtl" style={{ fontFamily: "'Segoe UI', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Tahoma', sans-serif", width: '100%', overflowX: 'hidden' }}>
       
@@ -167,22 +158,26 @@ export default function ClientInteractiveApp() {
 
         {/* MAIN BODY CONTENT */}
         <main style={{ padding: '16px', flex: 1 }}>
+
+          {/* The plan stays visible while the coach waits for the updated form. */}
+          {planApproved && intakeStatus === 'REOPENED' && <IntakeReopenedBanner onNavigate={() => _navigate(buildIntakeFormPath(clientData))} />}
           
           {/* TAB 1: MEALS & SMART SWAPS */}
           {activeTab === 'meals' && (
-            (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
+            planApproved ? (
               <MealsTab
                 consumedMacros={consumedMacros}
                 targetMacros={targetMacros}
                 meals={meals}
                 fastingContext={fastingContext} eatingWindow={eatingWindow}
                 handleToggleMealCompleted={handleToggleMealCompleted}
-                setActivePrepItem={setActivePrepItem}
+                setActivePrepItem={setActivePrepItem} clinicalProfile={clientData?.clinicalProfile}
                 setActiveSwapItem={setActiveSwapItem}
                 setSwapMealId={setSwapMealId} dailyStepsTarget={clientStepsTarget}
               />
             ) : (
               <PendingPlanNotice
+                intakeStatus={intakeStatus}
                 badge="خطة التغذية قيد المراجعة"
                 badgeBg="#F0F9FF"
                 badgeColor="#0284C7"
@@ -195,7 +190,7 @@ export default function ClientInteractiveApp() {
 
           {/* TAB 2: WORKOUT PLAN REFERENCE */}
           {activeTab === 'workout' && (
-            (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
+            planApproved ? (
               <WorkoutTab
                 trainingWeeks={trainingWeeks}
                 currentTrainingWeek={currentTrainingWeek}
@@ -225,6 +220,7 @@ export default function ClientInteractiveApp() {
               />
             ) : (
               <PendingPlanNotice
+                intakeStatus={intakeStatus}
                 badge="جدول التمارين قيد الإعداد"
                 badgeBg="#F0FDF4"
                 badgeColor="#16A34A"
@@ -237,7 +233,7 @@ export default function ClientInteractiveApp() {
 
           {/* TAB 3: SUPPLEMENTS & GUIDES */}
           {activeTab === 'supplements' && (
-            (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
+            planApproved ? (
               <SupplementsGuidesTab
                 supplementsList={supplementsList}
                 supplementsTaken={supplementsTaken}
@@ -247,6 +243,7 @@ export default function ClientInteractiveApp() {
               />
             ) : (
               <PendingPlanNotice
+                intakeStatus={intakeStatus}
                 badge="المكملات قيد المراجعة"
                 badgeBg="#FEF3C7"
                 badgeColor="#D97706"
@@ -259,7 +256,7 @@ export default function ClientInteractiveApp() {
 
           {/* TAB 4: PLAN PROFILE & CHECK-IN */}
           {activeTab === 'plan' && (
-            (clientData.plan_approval_status === 'APPROVED' || clientData.plan_approval_status === 'PUBLISHED') ? (
+            planApproved ? (
               <PlanProfileTab
                 clientData={clientData} program={clientProgram} subscription={subscription}
                 setPdfModalOpen={setPdfModalOpen}
@@ -270,6 +267,7 @@ export default function ClientInteractiveApp() {
               />
             ) : (
               <PendingPlanNotice
+                intakeStatus={intakeStatus}
                 badge="ملف الخطة قيد المراجعة"
                 badgeBg="#F5F3FF"
                 badgeColor="#7C3AED"
@@ -279,6 +277,9 @@ export default function ClientInteractiveApp() {
               />
             )
           )}
+
+          {/* Sign-out, password and contact must be reachable before the plan is approved too. */}
+          {!planApproved && <AccountActions />}
 
         </main>
 
@@ -308,7 +309,7 @@ export default function ClientInteractiveApp() {
 
         {/* ACCESSIBLE HOME PREP OPTIONS MODAL */}
         <FoodPrepModal
-          activePrepItem={activePrepItem}
+          activePrepItem={activePrepItem} clinicalProfile={clientData?.clinicalProfile}
           onClose={() => setActivePrepItem(null)}
         />
 

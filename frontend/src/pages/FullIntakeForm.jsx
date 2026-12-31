@@ -1,16 +1,18 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Check, ChevronLeft, ChevronRight, Ruler, Lock, Camera, CheckCircle2, HeartPulse, Utensils, Dumbbell, RotateCw, Scale, ShieldAlert, MessageCircle, Upload, Trash2 } from 'lucide-react';
 import { API_BASE } from '../config/api';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
-import { optimizeImageFile, optimizeMultipleFiles } from '../utils/imageOptimizer';
+import { prepareAttachment, dataUrlBytes, ATTACHMENTS_TOTAL_MAX_BYTES } from '../utils/imageOptimizer';
+import { clearIntakeDrafts } from './ClientInteractiveApp/utils/clientSession.js';
 import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
 import CurvedSelect from '../components/common/CurvedSelect';
 import { HEALTH_DATA_CONSENT_TEXT_AR, hasHealthDataConsent, buildHealthDataConsent } from '../config/healthDataConsent';
-import { MEDICAL_CONDITION_OPTIONS, LEGACY_CONDITION_LABELS, DIETARY_PREFERENCE_OPTIONS } from './FullIntakeForm.constants.js';
+import { MEDICAL_CONDITION_OPTIONS, LEGACY_CONDITION_LABELS, DIETARY_PREFERENCE_OPTIONS, bodyRangeError } from './FullIntakeForm.constants.js';
 import { INTAKE_FORM_VERSION, isPreNoPreselectDraft, unwrapIntakeAnswers, intakeScopeWarnings } from '../utils/intakeDraft.js';
 import { EMPTY_MASTER_INTAKE, stripLegacyTemplateDefaults } from './FullIntakeForm.template.js';
 import { resolveIntakeIdentity } from '../utils/intakeIdentity.js';
+import { cleanDecimal as cleanArabicNumStr } from './ClientInteractiveApp/utils/numberInput.js';
 
 // B26-A (P3): the form opens on EMPTY_MASTER_INTAKE — see FullIntakeForm.template.js.
 // The old template pre-filled answers the client never chose; it is gone, not moved.
@@ -34,15 +36,6 @@ function deepMerge(target, source) {
     }
   }
   return result;
-}
-
-function cleanArabicNumStr(val) {
-  if (val === null || val === undefined) return '';
-  return String(val)
-    .replace(/[٠١٢٣٤٥٦٧٨٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/[۰۱۲۳۴۵۶۷۸۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
-    .replace(/,/g, '.')
-    .replace(/[^\d.]/g, '');
 }
 
 // Old drafts from the pre-filled form get their template values cleared, level by level.
@@ -76,6 +69,22 @@ function keepDraftProof(code, phone, saved) {
   }
 }
 
+// The device copy, and when it last changed without reaching the server ({ editedAt }). Both keys
+// start with z_intake_, so a submit and a sign-out wipe them.
+const localDraftKey = (code, phone) => `z_intake_${code}_${phone}`;
+const unsavedKey = (code, phone) => `z_intake_sync_${code}_${phone}`;
+
+/** The device copy when its unsaved edits are newer than the server's draft, else null. */
+function newerLocalDraft(code, phone, serverSavedAt) {
+  try {
+    const { editedAt } = JSON.parse(localStorage.getItem(unsavedKey(code, phone))) || {};
+    if (!editedAt || editedAt <= (Date.parse(serverSavedAt) || 0)) return null;
+    return JSON.parse(localStorage.getItem(localDraftKey(code, phone)));
+  } catch {
+    return null;
+  }
+}
+
 // The lock screen's wording for each server status.
 const SUBMITTED_STATUS_AR = {
   PENDING_COACH_REVIEW: 'قيد مراجعة الكوتش',
@@ -93,6 +102,23 @@ function FieldError({ name, error }) {
     </div>
   );
 }
+
+/** Every attached file of the form, as data URLs. */
+const attachedUrls = (media) => Object.values(media || {}).flat().filter(Boolean);
+
+function attachmentLabel(url, index) {
+  const kind = String(url).startsWith('data:application/pdf') ? 'PDF' : String(url).startsWith('data:image/') ? 'صورة' : 'ملف';
+  const bytes = dataUrlBytes(url);
+  const size = !bytes ? '' : bytes >= 1024 * 1024 ? ` - ${(bytes / 1024 / 1024).toFixed(1)} MB` : ` - ${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${index + 1}. ${kind}${size}`;
+}
+
+function AttachError({ message }) {
+  if (!message) return null;
+  return <div role="alert" style={{ marginTop: '6px', fontSize: '11.5px', fontWeight: 800, color: '#DC2626', lineHeight: 1.6 }}>{message}</div>;
+}
+
+const loginButtonStyle = { background: '#0F172A', color: '#FFFFFF', border: 'none', borderRadius: '8px', padding: '6px 14px', fontSize: '12px', fontWeight: 800, cursor: 'pointer' };
 
 function ScopeWarnings({ warnings }) {
   if (warnings.length === 0) return null;
@@ -134,7 +160,7 @@ function readStaffIdentity() {
 }
 
 export default function FullIntakeForm() {
-  const _navigate = useNavigate();
+  const navigate = useNavigate();
   const location = useLocation();
   const coachConfig = useMemo(() => getStoredCoachConfig() || {}, []);
 
@@ -145,6 +171,17 @@ export default function FullIntakeForm() {
   // restored (first-time client, blank form); otherwise { source, savedAt }.
   const [draftRestored, setDraftRestored] = useState(null);
   const [saveStatus, setSaveStatus] = useState('');
+  // Why the last save failed: the server's reason, or empty for a network failure.
+  const [saveError, setSaveError] = useState({ message: '', login: false });
+  // The server asks for this account's session before showing or changing its form.
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [submitNeedsLogin, setSubmitNeedsLogin] = useState(false);
+  const [attachError, setAttachError] = useState({ where: '', message: '' });
+  const maxStepRef = useRef(1);
+  const submittedRef = useRef(false);
+  // The draft text the server is known to hold, and the server clock minus the device clock.
+  const syncedDraftRef = useRef('');
+  const clockOffsetRef = useRef(0);
   const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(null);
   const [_renderError, _setRenderError] = useState(null);
@@ -199,8 +236,15 @@ export default function FullIntakeForm() {
       );
       const data = await res.json();
 
+      if (data?.login_required) {
+        setLoginRequired(true);
+        return;
+      }
+
       if (data && data.submission) {
         if (data.isSubmitted) {
+          submittedRef.current = true;
+          clearIntakeDrafts();
           setSubmittedSuccess(data.submission);
           return;
         }
@@ -209,15 +253,27 @@ export default function FullIntakeForm() {
           // shows only when the restored answers actually contain something
           // the client typed — an empty (auto-saved blank) draft restores a
           // blank form and needs no label.
-          const merged = restoreDraft(data.submission.answers);
+          const serverDraft = restoreDraft(data.submission.answers);
+          const savedAt = data.submission.updatedAt || data.submission.updated_at || null;
+          syncedDraftRef.current = JSON.stringify({ ...serverDraft, form_version: INTAKE_FORM_VERSION });
+          // Edits made after the last successful save (a lost session, no network) are not overwritten.
+          const unsaved = newerLocalDraft(code, phone, savedAt);
+          const merged = unsaved ? restoreDraft(unsaved) : serverDraft;
           setFormData(_prev => merged);
+          // A saved draft opens on the furthest step it reached.
+          if (data.submission.status === 'IN_PROGRESS' && hasHealthDataConsent(merged)) {
+            const reached = Math.min(4, Math.max(1, Math.round(Number(data.submission.progress_percent || 0) / 25)));
+            maxStepRef.current = reached;
+            setCurrentStep(reached);
+          }
           if (JSON.stringify(merged) !== JSON.stringify(EMPTY_MASTER_INTAKE)) {
-            setDraftRestored({ source: 'server', reopened: Boolean(data.reopened), savedAt: data.submission.updatedAt || data.submission.updated_at || null });
+            if (unsaved) setDraftRestored({ source: 'local', savedAt: null });
+            else setDraftRestored({ source: 'server', reopened: Boolean(data.reopened), savedAt });
           }
         }
       } else {
         // Try local storage draft fallback
-        const localDraft = localStorage.getItem(`z_intake_${code}_${phone}`);
+        const localDraft = localStorage.getItem(localDraftKey(code, phone));
         if (localDraft) {
           try {
             const parsed = JSON.parse(localDraft);
@@ -240,7 +296,22 @@ export default function FullIntakeForm() {
 
   // Auto-Save Effect (the server draft starts only after the health-data consent)
   useEffect(() => {
-    if (loadingDraft || submittedSuccess) return;
+    if (loadingDraft || submittedSuccess || loginRequired) return;
+
+    // The device copy is written at once, so leaving the page right after an edit does not lose it.
+    const draftText = JSON.stringify({ ...formData, form_version: INTAKE_FORM_VERSION });
+    if (consentGiven && identity.code && identity.phone) {
+      try {
+        const key = localDraftKey(identity.code, identity.phone);
+        const changed = localStorage.getItem(key) !== draftText;
+        localStorage.setItem(key, draftText);
+        if (draftText === syncedDraftRef.current) localStorage.removeItem(unsavedKey(identity.code, identity.phone));
+        else if (changed) localStorage.setItem(unsavedKey(identity.code, identity.phone), JSON.stringify({ editedAt: Date.now() + clockOffsetRef.current }));
+      } catch {
+        // Full storage (large photos) must not stop the server save; an older copy is not preferred.
+        localStorage.removeItem(unsavedKey(identity.code, identity.phone));
+      }
+    }
 
     setSaveStatus('saving');
     const timer = setTimeout(async () => {
@@ -252,14 +323,9 @@ export default function FullIntakeForm() {
       if (!code || !phone) { setSaveStatus(''); return; }
 
       const draft = { ...formData, form_version: INTAKE_FORM_VERSION };
-      let localSaved = false;
-      try {
-        localStorage.setItem(`z_intake_${code}_${phone}`, JSON.stringify(draft));
-        localSaved = true;
-      } catch {
-        // Full storage (large photos) must not stop the server save.
-      }
+      // Nothing is stored, on the device or the server, before the consent.
       if (consentGiven) {
+        maxStepRef.current = Math.max(maxStepRef.current, currentStep);
         try {
           const res = await fetch(`${API_BASE}/api/v1/intake/save-draft`, {
             method: 'POST',
@@ -269,21 +335,33 @@ export default function FullIntakeForm() {
               ...readDraftProof(code, phone),
               phone_number: phone,
               answers: draft,
-              progress_percent: Math.round((currentStep / 4) * 100)
+              progress_percent: Math.round((maxStepRef.current / 4) * 100)
             })
           });
-          if (res.ok) keepDraftProof(code, phone, await res.json().catch(() => null));
+          const body = await res.json().catch(() => null);
+          if (submittedRef.current) return;
+          const serverNow = Date.parse(res.headers?.get?.('date') || '');
+          if (serverNow) clockOffsetRef.current = serverNow - Date.now();
+          if (res.ok) {
+            keepDraftProof(code, phone, body);
+            syncedDraftRef.current = draftText;
+            if (localStorage.getItem(localDraftKey(code, phone)) === draftText) localStorage.removeItem(unsavedKey(code, phone));
+          }
+          else setSaveError({ message: body?.error || 'الخادم لم يقبل الحفظ.', login: body?.code === 'LOGIN_REQUIRED' });
           setSaveStatus(res.ok ? 'saved' : 'error');
         } catch {
+          setSaveError({ message: '', login: false });
           setSaveStatus('error');
         }
       } else {
-        setSaveStatus(localSaved ? 'saved' : 'error');
+        localStorage.removeItem(localDraftKey(code, phone));
+        localStorage.removeItem(unsavedKey(code, phone));
+        setSaveStatus('');
       }
     }, 1200);
 
     return () => clearTimeout(timer);
-  }, [formData, currentStep, loadingDraft, submittedSuccess, consentGiven, identity]);
+  }, [formData, currentStep, loadingDraft, submittedSuccess, loginRequired, consentGiven, identity]);
 
   // Any edit clears the message; the next submit checks again.
   useEffect(() => { setFieldError(null); setSubmitError(''); }, [formData]);
@@ -316,11 +394,19 @@ export default function FullIntakeForm() {
 
   const goToStep = (step) => {
     if (step > 1 && !consentGiven) {
-      setCurrentStep(1);
+      failField(1, 'health_data_consent', 'وافق على معالجة البيانات الصحية الأول علشان تنتقل للخطوة التالية.');
+      return;
+    }
+    const outOfRange = step > 1 ? bodyRangeError(formData) : null;
+    if (outOfRange) {
+      failField(1, outOfRange.field, outOfRange.message);
       return;
     }
     setCurrentStep(step);
   };
+
+  // Signing in brings the client back to this same link.
+  const goToLogin = () => navigate('/intake', { state: { from: location, hasPassword: true } });
 
   const updateNested = (parent, field, val) => {
     setFormData(prev => ({
@@ -343,48 +429,72 @@ export default function FullIntakeForm() {
     });
   };
 
+  /** Reads the chosen files and keeps the ones that pass; the reason for the others is shown in place. */
+  const acceptFiles = async (where, files, options, keptBytes) => {
+    const urls = [];
+    let message = '';
+    let total = keptBytes;
+    for (const file of files) {
+      try {
+        const { url, error } = await prepareAttachment(file, options);
+        if (error) message = error;
+        else if (total + dataUrlBytes(url) > ATTACHMENTS_TOTAL_MAX_BYTES) message = 'مجموع المرفقات أكبر من 30 ميجابايت. احذف ملف أو اختر ملفات أصغر.';
+        else if (url) { urls.push(url); total += dataUrlBytes(url); }
+      } catch (err) {
+        console.warn('Error reading attachment:', err);
+        message = `تعذر قراءة الملف "${file.name}".`;
+      }
+    }
+    setAttachError({ where, message });
+    return urls;
+  };
+
+  const bytesOf = (urls) => urls.reduce((sum, url) => sum + dataUrlBytes(url), 0);
+
   const handleLabReportsUpload = async (e) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (files.length === 0) return;
-    try {
-      const optimizedUrls = await optimizeMultipleFiles(files, { maxWidth: 1800, maxHeight: 1800, quality: 0.84 });
-      if (optimizedUrls.length > 0) {
-        setFormData(prev => ({
-          ...prev,
-          media_uploads: {
-            ...(prev.media_uploads || {}),
-            medical_reports_urls: [
-              ...(prev.media_uploads?.medical_reports_urls || []),
-              ...optimizedUrls
-            ]
-          }
-        }));
+    const urls = await acceptFiles('medical_reports_urls', files, { maxWidth: 1800, maxHeight: 1800, quality: 0.84 }, bytesOf(attachedUrls(formData.media_uploads)));
+    if (urls.length === 0) return;
+    setFormData(prev => ({
+      ...prev,
+      media_uploads: {
+        ...(prev.media_uploads || {}),
+        medical_reports_urls: [...(prev.media_uploads?.medical_reports_urls || []), ...urls]
       }
-    } catch (err) {
-      console.warn('Error optimizing lab report files:', err);
-    }
+    }));
+  };
+
+  const handleRemoveReport = (index) => {
+    setAttachError({ where: '', message: '' });
+    setFormData(prev => ({
+      ...prev,
+      media_uploads: {
+        ...(prev.media_uploads || {}),
+        medical_reports_urls: (prev.media_uploads?.medical_reports_urls || []).filter((_, i) => i !== index)
+      }
+    }));
   };
 
   const handleSingleMediaUpload = async (field, e) => {
     const file = e.target?.files?.[0];
     if (!file) return;
-    try {
-      const optimizedUrl = await optimizeImageFile(file, { maxWidth: 1600, maxHeight: 1600, quality: 0.85 });
-      if (optimizedUrl) {
-        setFormData(prev => ({
-          ...prev,
-          media_uploads: {
-            ...(prev.media_uploads || {}),
-            [field]: optimizedUrl
-          }
-        }));
+    e.target.value = '';
+    const others = { ...(formData.media_uploads || {}), [field]: '' };
+    const [url] = await acceptFiles(field, [file], { allowPdf: field === 'inbody_report_url', maxWidth: 1600, maxHeight: 1600, quality: 0.85 }, bytesOf(attachedUrls(others)));
+    if (!url) return;
+    setFormData(prev => ({
+      ...prev,
+      media_uploads: {
+        ...(prev.media_uploads || {}),
+        [field]: url
       }
-    } catch (err) {
-      console.warn(`Error optimizing media upload for ${field}:`, err);
-    }
+    }));
   };
 
   const handleRemoveMedia = (field) => {
+    setAttachError({ where: '', message: '' });
     setFormData(prev => ({
       ...prev,
       media_uploads: {
@@ -450,6 +560,11 @@ export default function FullIntakeForm() {
     const missingBody = ['age', 'height_cm', 'weight_kg'].find((key) => !formData[key]);
     if (missingBody) {
       failField(1, missingBody, 'يرجى التأكد من ملء الطول، الوزن، والسن في الخطوة الأولى.');
+      return;
+    }
+    const outOfRange = bodyRangeError(formData);
+    if (outOfRange) {
+      failField(1, outOfRange.field, outOfRange.message);
       return;
     }
     if (formData.gender === 'female' && formData.medical_conditions?.female_cases?.answered !== true) {
@@ -533,6 +648,7 @@ export default function FullIntakeForm() {
     try {
       setSubmitting(true);
       setSubmitError('');
+      setSubmitNeedsLogin(false);
       // Pre-launch item 5: submit binds only to the resolved client
       // identity. A blank public form sends no code/phone (the server
       // creates the new client); it never invents code '1' and never
@@ -555,19 +671,25 @@ export default function FullIntakeForm() {
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         // A rejected body measurement is shown on its own field.
         if (['age', 'height_cm', 'weight_kg', 'waist_cm'].includes(data.field)) {
           failField(1, data.field, data.error);
           return;
         }
-        throw new Error(data.error || 'حدث خطأ أثناء إرسال الاستمارة.');
+        if (data.code === 'LOGIN_REQUIRED') setSubmitNeedsLogin(true);
+        setSubmitError(data.error || 'حدث خطأ أثناء إرسال الاستمارة.');
+        return;
       }
+
+      submittedRef.current = true;
+      clearIntakeDrafts();
 
       setSubmittedSuccess(data.submission || { status: 'PENDING_COACH_REVIEW' });
     } catch (e) {
-      setSubmitError(e.message);
+      console.error('Intake submit failed:', e);
+      setSubmitError('تعذر الاتصال بالخادم. راجع اتصالك بالإنترنت وحاول مرة أخرى.');
     } finally {
       setSubmitting(false);
     }
@@ -584,8 +706,24 @@ export default function FullIntakeForm() {
     );
   }
 
+  if (loginRequired) {
+    return (
+      <div dir="rtl" style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px', fontFamily: 'Cairo, Tajawal, sans-serif' }}>
+        <div style={{ maxWidth: '440px', width: '100%', borderRadius: '16px', border: '1px solid #E2E8F0', background: '#FFFFFF', padding: '28px 22px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 900, color: '#0F172A' }}>سجّل الدخول لفتح استمارتك</h3>
+          <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.7, color: '#64748B' }}>الاستمارة فيها بيانات صحية، ومش بتظهر إلا بعد دخولك بحسابك.</p>
+          <button type="button" onClick={goToLogin} style={{ ...loginButtonStyle, padding: '12px', fontSize: '13px' }}>تسجيل الدخول</button>
+        </div>
+      </div>
+    );
+  }
+
   // Submitted Success / Locked View
   if (submittedSuccess) {
+    // Right after sending there is no row yet: the time is now. A row still waiting for review was last
+    // written by that submit; later statuses changed it again, so the line is labelled as an update.
+    const sentAt = submittedSuccess.updatedAt || Date.now();
+    const timeLabel = !submittedSuccess.updatedAt || submittedSuccess.status === 'PENDING_COACH_REVIEW' ? 'توقيت الإرسال:' : 'آخر تحديث للملف:';
     return (
       <div dir="rtl" style={{ minHeight: '100vh', background: '#F8FAFC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px', fontFamily: 'Cairo, Tajawal, sans-serif' }}>
         <div style={{ maxWidth: '560px', width: '100%', borderRadius: '16px', border: '1px solid #E2E8F0', background: '#FFFFFF', padding: '32px 24px', boxShadow: '0 8px 30px rgba(15, 23, 42, 0.06)', textAlign: 'center' }}>
@@ -611,13 +749,16 @@ export default function FullIntakeForm() {
               <strong style={{ color: '#16A34A', fontWeight: 800 }}>{SUBMITTED_STATUS_AR[submittedSuccess.status] || 'قيد المراجعة والاعتماد'}</strong>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: '#64748B' }}>توقيت الإرسال:</span>
-              {/* B34-E: show the server's submission instant, localized —
-                  the old line rendered the viewer's render-time date in
-                  US format, which read as the previous day. */}
-              <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, Cairo' }}>{new Date(submittedSuccess.createdAt || Date.now()).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong>
+              <span style={{ color: '#64748B' }}>{timeLabel}</span>
+              <strong style={{ color: '#0F172A', fontFamily: 'JetBrains Mono, Cairo' }}>{new Date(sentAt).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong>
             </div>
           </div>
+
+          {!readStaffIdentity() && (
+            <button type="button" onClick={() => navigate('/client/today')} style={{ ...loginButtonStyle, width: '100%', height: '46px', fontSize: '13.5px', marginBottom: '10px' }}>
+              الدخول إلى تطبيقي
+            </button>
+          )}
 
           <a 
             href={`https://wa.me/${formatWhatsAppPhone(coachConfig?.whatsappNumber || coachConfig?.supportWhatsapp || '201001060503')}`} 
@@ -698,7 +839,12 @@ export default function FullIntakeForm() {
                 <RotateCw size={13} className="animate-spin" /> جاري الحفظ التلقائي...
               </span>
             ) : saveStatus === 'error' ? (
-              <span role="alert" style={{ color: '#DC2626' }}>تعذر حفظ المسودة — راجع اتصالك بالإنترنت</span>
+              <>
+                <span role="alert" style={{ color: '#DC2626' }}>
+                  {saveError.message ? `تعذر حفظ المسودة: ${saveError.message}` : 'تعذر حفظ المسودة — راجع اتصالك بالإنترنت'}
+                </span>
+                {saveError.login && <button type="button" onClick={goToLogin} style={loginButtonStyle}>تسجيل الدخول</button>}
+              </>
             ) : saveStatus === 'saved' ? (
               <span style={{ color: '#16A34A', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                 <Check size={14} strokeWidth={3} /> مسودتك محفوظة
@@ -1918,7 +2064,7 @@ export default function FullIntakeForm() {
                     <span>اختيار ملف أو صورة من جهازك (JPG / PNG / PDF)</span>
                     <input 
                       type="file" 
-                      accept="image/*,application/pdf" 
+                      accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
                       multiple
                       style={{ display: 'none' }}
                       onChange={handleLabReportsUpload}
@@ -1928,10 +2074,21 @@ export default function FullIntakeForm() {
                   {(formData.media_uploads?.medical_reports_urls?.length > 0) && (
                     <span style={{ fontSize: '11.5px', color: '#16A34A', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <CheckCircle2 size={14} />
-                      تم إرفاق {formData.media_uploads.medical_reports_urls.length} ملف بنجاح
+                      تم إرفاق {formData.media_uploads.medical_reports_urls.length} ملف
                     </span>
                   )}
                 </div>
+                {(formData.media_uploads?.medical_reports_urls?.length > 0) && (
+                  <ul data-testid="attached-reports" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {formData.media_uploads.medical_reports_urls.map((url, index) => (
+                      <li key={`${index}-${url.length}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: '8px', padding: '6px 10px', fontSize: '12px', fontWeight: 700, color: '#0F172A' }}>
+                        <span>{attachmentLabel(url, index)}</span>
+                        <button type="button" onClick={() => handleRemoveReport(index)} style={{ padding: '4px 8px', background: '#FEE2E2', border: '1px solid #FCA5A5', borderRadius: '6px', color: '#DC2626', cursor: 'pointer', fontSize: '11px', fontWeight: 700 }}>حذف</button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <AttachError message={attachError.where === 'medical_reports_urls' ? attachError.message : ''} />
               </div>
 
             </div>
@@ -2447,7 +2604,8 @@ export default function FullIntakeForm() {
                     { id: 'machines_only', title: 'جيم أجهزة فقط', desc: 'أجهزة انتقائية فقط، بدون أوزان حرة (دمبل وبار)' },
                     { id: 'home_gym', title: 'جيم منزلي متطور', desc: 'دمبلز قابلة للتعديل + بنش + عقلة' },
                     { id: 'minimal_equipment', title: 'أدوات منزلية خفيفة', desc: 'دمبلز وزن ثابت أو أشرطة مقاومة' },
-                    { id: 'calisthenics_bands', title: 'وزن الجسم فقط (Calisthenics)', desc: 'تمارين بوزن الجسم بدون أوزان خارجية' }
+                    { id: 'calisthenics_bands', title: 'وزن الجسم + أحبال مقاومة', desc: 'تمارين بوزن الجسم مع أحبال مقاومة' },
+                    { id: 'home_bodyweight', title: 'وزن الجسم فقط', desc: 'بدون أي أدوات أو أوزان' }
                   ].map((env) => {
                     const isSelected = trainingEnv === env.id;
                     return (
@@ -2739,6 +2897,8 @@ export default function FullIntakeForm() {
                   })}
                 </div>
 
+                <AttachError message={['front_url', 'side_url', 'back_url', 'inbody_report_url'].includes(attachError.where) ? attachError.message : ''} />
+
                 {/* InBody Report Section */}
                 <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: '10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
@@ -2782,7 +2942,7 @@ export default function FullIntakeForm() {
                         <span>إرفاق تقرير InBody</span>
                         <input 
                           type="file" 
-                          accept="image/*,application/pdf" 
+                          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
                           style={{ display: 'none' }} 
                           onChange={(e) => handleSingleMediaUpload('inbody_report_url', e)} 
                         />
@@ -2795,6 +2955,7 @@ export default function FullIntakeForm() {
               {submitError && (
                 <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FCA5A5', borderRadius: '8px', padding: '10px 12px', fontSize: '12px', fontWeight: 800, color: '#991B1B' }}>
                   {submitError}
+                  {submitNeedsLogin && <div style={{ marginTop: '8px' }}><button type="button" onClick={goToLogin} style={loginButtonStyle}>تسجيل الدخول</button></div>}
                 </div>
               )}
 

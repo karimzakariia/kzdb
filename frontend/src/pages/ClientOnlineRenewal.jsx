@@ -32,6 +32,7 @@ export default function ClientOnlineRenewal() {
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
 
   const settings = usePublicSettings();
+  const coachName = settings?.coachName || 'كريم زكريا';
   const packages = settings?.packages || [];
   const tiers = ['MAX', 'ELITE'].filter((tier) => packages.some((p) => p.tier === tier));
   const tier = tiers.includes(selectedTier) ? selectedTier : tiers[0];
@@ -144,7 +145,7 @@ export default function ClientOnlineRenewal() {
             تجديد وتفعيل الباقة التدريبية
           </h1>
           <p style={{ margin: 0, fontSize: '12px', color: '#94A3B8' }}>
-            كابتن كريم زكريا • منظومة التدريب والمتابعة الخاصة
+            كابتن {coachName} • منظومة التدريب والمتابعة الخاصة
           </p>
         </div>
 
@@ -203,7 +204,7 @@ export default function ClientOnlineRenewal() {
                 <span>بيانات المشترك:</span>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '10px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '10.5px', color: '#64748B', fontWeight: 700, marginBottom: '4px' }}>
                     كود المشترك الخاص بك:
@@ -293,15 +294,15 @@ export default function ClientOnlineRenewal() {
                         onClick={() => setSelectedPackageId(p.id)}
                         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', textAlign: 'right', padding: '12px', borderRadius: '10px', border: isActive ? '2px solid #0F172A' : '1px solid #E2E8F0', background: isActive ? '#F8FAFC' : '#FFFFFF', cursor: 'pointer' }}
                       >
-                        <span>
+                        <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
                           <span style={{ display: 'block', fontSize: '12.5px', fontWeight: 800, color: '#0F172A' }}>{p.name_ar || p.name_en}</span>
                           <span style={{ display: 'block', fontSize: '10.5px', color: '#64748B' }}>
                             {[p.total_days ? `${p.total_days} يوماً` : '', p.offer_label || ''].filter(Boolean).join(' - ')}
                           </span>
                         </span>
-                        <span style={{ whiteSpace: 'nowrap' }}>
+                        <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0, whiteSpace: 'nowrap' }}>
                           {Number(p.original_price_egp) > price && (
-                            <del style={{ fontSize: '11px', color: '#94A3B8', marginInlineEnd: '6px' }}>{Number(p.original_price_egp).toLocaleString('en-US')}</del>
+                            <del style={{ fontSize: '11px', color: '#94A3B8', }}>{Number(p.original_price_egp).toLocaleString('en-US')}</del>
                           )}
                           <strong style={{ fontSize: '14px', color: '#166534' }}>{price.toLocaleString('en-US')} ج.م</strong>
                         </span>

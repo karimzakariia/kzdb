@@ -40,7 +40,9 @@ describe("B28 P13: the creation modal records the channel", () => {
     expect(src).toContain("paymentChannel");
     expect(src).toContain("قناة الدفع");
     expect(src).toContain("payment_method: paymentChannel");
-    expect(src).toContain("setPaymentChannel('INSTAPAY')");
+    // T1-15: no channel is preselected; the coach picks the one the money arrived on.
+    expect(src).not.toContain("setPaymentChannel('INSTAPAY')");
+    expect(src).toContain("if (!paymentChannel)");
     expect(src).toContain("قناة الدفع:");
   });
   it("sends the duration the package carries", () => {

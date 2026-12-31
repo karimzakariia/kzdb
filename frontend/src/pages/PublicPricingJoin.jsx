@@ -3,9 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { Crown, MessageCircle } from 'lucide-react';
 import { getStoredCoachConfig } from '../utils/themeAndCoachConfig';
 import { formatWhatsAppPhone } from '../utils/whatsappRemindersEngine';
+import { usePublicSettings } from './ClientInteractiveApp/utils/publicSettings';
 
 export default function PublicPricingJoin() {
   const navigate = useNavigate();
+  const settings = usePublicSettings();
+  const coachName = settings?.coachName || 'كريم زكريا';
 
   return (
     <div style={{ minHeight: '100vh', background: 'linear-gradient(175deg, #0F172A 0%, #1E293B 100%)', color: '#FFFFFF', direction: 'rtl', fontFamily: 'Alexandria, Cairo, sans-serif', padding: '60px 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -17,7 +20,7 @@ export default function PublicPricingJoin() {
 
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#FEF3C7', color: '#92400E', padding: '4px 12px', borderRadius: '50px', fontSize: '0.78rem', fontWeight: 800, marginBottom: '16px' }}>
           <Crown style={{ width: '14px', height: '14px' }} />
-          <span>منظومة التدريب الخاصة · كابتن كريم زكريا</span>
+          <span>منظومة التدريب الخاصة · كابتن {coachName}</span>
         </div>
 
         <h1 style={{ fontSize: '1.55rem', fontWeight: 900, margin: '0 0 12px 0', color: '#0F172A' }}>
@@ -31,10 +34,10 @@ export default function PublicPricingJoin() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {(() => {
             const coachConfig = getStoredCoachConfig();
-            const coachWhatsApp = formatWhatsAppPhone(coachConfig?.whatsappNumber || coachConfig?.supportWhatsapp || '201001060503');
+            const coachWhatsApp = formatWhatsAppPhone(settings?.whatsappNumber || coachConfig?.whatsappNumber || coachConfig?.supportWhatsapp || '201001060503');
             return (
               <a
-                href={`https://wa.me/${coachWhatsApp}?text=مرحباً%20كابتن%20كريم،%20أرغب%20في%20الاستفسار%20عن%20تفاصيل%20الاشتراك%20والباقات%20المتاحة`}
+                href={`https://wa.me/${coachWhatsApp}?text=${encodeURIComponent(`مرحباً كابتن ${coachName}، أرغب في الاستفسار عن تفاصيل الاشتراك والباقات المتاحة`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{

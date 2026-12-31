@@ -61,7 +61,12 @@ export function SubscriptionLockScreen({ subscription }) {
           <ul data-testid="lock-packages" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {settings.packages.map((p) => (
               <li key={p.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: '10px', padding: '10px 12px', fontSize: '13px' }}>
-                <span style={{ fontWeight: 700, color: '#0F172A', textAlign: 'right' }}>{p.name_ar || p.name_en}</span>
+                <span style={{ fontWeight: 700, color: '#0F172A', textAlign: 'right', minWidth: 0 }}>
+                  {p.name_ar || p.name_en}
+                  <span style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#64748B' }}>
+                    {[p.total_days ? `${p.total_days} يوماً` : '', p.offer_label || ''].filter(Boolean).join(' - ')}
+                  </span>
+                </span>
                 <strong style={{ color: '#166534', whiteSpace: 'nowrap' }}>{Number(p.renewal_price_egp ?? p.price_egp).toLocaleString('en-US')} ج.م</strong>
               </li>
             ))}
