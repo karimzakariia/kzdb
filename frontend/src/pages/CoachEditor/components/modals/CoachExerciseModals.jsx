@@ -8,6 +8,8 @@ import { getShortMuscleName, getShortEquipmentName } from '../../../ExerciseLibr
 import { getTorqueMatchedSwaps, RESISTANCE_PROFILES } from '../../../../utils/biomechanicalSwapEngine';
 import { getGymRushEquivalentSwap, JOINT_PAIN_SWAP_MATRIX } from '../../../../utils/biomechanicsFirewallEngine';
 import { swapUnsuitableReasons, ownedEquipmentForEnvironment } from '../../../../utils/exerciseSafety';
+import { findCatalogExercise, muscleGroupOf } from '../../../../utils/exerciseMuscleGroup';
+import { hidesNordicForKnee } from '../../../../utils/jointSafety';
 import CurvedSelect from '../../../../components/common/CurvedSelect';
 
 export { ownedEquipmentForEnvironment };
@@ -32,7 +34,10 @@ export function CoachSwapExerciseModal({
   if (!swapExModal.open || !swapExModal.currentEx) return null;
 
   const curId = swapExModal.currentEx.code || swapExModal.currentEx.id;
-  const curMatch = allExercisesList.find(e => e.id === curId || e.code === curId || e.name_ar === swapExModal.currentEx.name || e.name === swapExModal.currentEx.name);
+  const curMatch = findCatalogExercise(allExercisesList, curId)
+    || allExercisesList.find(e => swapExModal.currentEx.name && (e.name_ar === swapExModal.currentEx.name || e.name === swapExModal.currentEx.name));
+  // Every suggestion stays on this muscle group; the search box below still covers the whole library.
+  const curGroup = curMatch?.muscle_group || muscleGroupOf(allExercisesList, curId, swapExModal.currentEx.muscle_group);
   const twinAltIds = Array.isArray(curMatch?.alternatives) ? curMatch.alternatives : [];
 
   const profile = { injuries: clientInjuries || [], training_environment: clientTrainingEnvironment };
@@ -41,12 +46,17 @@ export function CoachSwapExerciseModal({
   let hiddenCount = 0;
   // Suitable first; the rest only when asked for.
   const visible = (rows, reasonsOf) => {
-    const marked = rows.map((row) => ({ ...row, unsuitable: reasonsOf(row) }));
+    // A Nordic curl is not even an option for an injured knee: not listed, not counted as hidden.
+    const marked = rows.filter((row) => !hidesNordicForKnee(row, clientInjuries)).map((row) => ({ ...row, unsuitable: reasonsOf(row) }));
     const bad = marked.filter((row) => row.unsuitable.length > 0);
     hiddenCount += bad.length;
     return [...marked.filter((row) => row.unsuitable.length === 0), ...(showUnsuitable ? bad : [])];
   };
   const byCatalog = (e) => reasonsFor(e.code || e.id, e.equipment);
+  const sameGroup = (code) => {
+    const group = muscleGroupOf(allExercisesList, code);
+    return !curGroup || !group || group === curGroup;
+  };
   const reasonLine = (row) => row.unsuitable?.length > 0 && (
     <div style={{ fontSize: '10.5px', color: '#B91C1C', fontWeight: 700, marginTop: '2px' }}>غير مناسب: {row.unsuitable.join('، ')}</div>
   );
@@ -66,7 +76,7 @@ export function CoachSwapExerciseModal({
   const rushKey = curId || curMatch?.name_en || swapExModal.currentEx.name;
   const gatedRush = getGymRushEquivalentSwap(rushKey, owned?.codes || null, clientInjuries);
   const anyRush = getGymRushEquivalentSwap(rushKey);
-  const rushRows = visible(anyRush.found ? [gatedRush.found ? gatedRush : anyRush] : [], () => (gatedRush.found
+  const rushRows = visible(anyRush.found && sameGroup(toCode(anyRush.swap_id)) ? [gatedRush.found ? gatedRush : anyRush] : [], () => (gatedRush.found
     ? []
     : [getGymRushEquivalentSwap(rushKey, null, clientInjuries).found ? 'محتاج أداة مش عند العميل' : 'بيحمّل مفصل مصاب عند العميل']));
   const gymRushData = rushRows[0] || { found: false };
@@ -79,7 +89,7 @@ export function CoachSwapExerciseModal({
     if (isForbidden) {
       jointPainMatches.push({
         joint: jointKey,
-        swaps: visible(jointData.recommended_swaps, (swap) => {
+        swaps: visible(jointData.recommended_swaps.filter((swap) => sameGroup(toCode(swap.id))), (swap) => {
           const code = toCode(swap.id);
           return reasonsFor(code, allExercisesList.find(e => e.code === code || e.id === code)?.equipment);
         })
@@ -89,15 +99,10 @@ export function CoachSwapExerciseModal({
 
   // 5. Generic / Other Compatible Alternatives
   const otherCandidates = visible(allExercisesList.filter(e => {
-    if (e.id === curId || e.code === curId) return false;
+    if (e.id === curId || e.code === curId || (!swapExSearch && e === curMatch)) return false;
     if (twinAltIds.includes(e.id) || twinAltIds.includes(e.code)) return false;
-    if (!swapExSearch) {
-      const curMuscle = swapExModal.currentEx?.muscle_group || curMatch?.muscle_group || '';
-      if (curMuscle && e.muscle_group) {
-        return e.muscle_group === curMuscle;
-      }
-      return true;
-    }
+    // An unknown exercise gets no suggestions rather than the whole library.
+    if (!swapExSearch) return Boolean(curGroup) && e.muscle_group === curGroup;
     return arabicSearchMatch(e.name_ar, swapExSearch) ||
       arabicSearchMatch(e.name_en, swapExSearch) ||
       arabicSearchMatch(e.name, swapExSearch) ||
@@ -499,6 +504,12 @@ export function CoachSwapExerciseModal({
                 </span>
               )}
 
+              {!swapExSearch && !curGroup && (
+                <div style={{ padding: '10px', textAlign: 'center', color: '#64748B', fontSize: '11.5px' }}>
+                  العضلة المستهدفة في التمرين ده مش معروفة: ابحث عن البديل بالاسم.
+                </div>
+              )}
+
               {otherCandidates.slice(0, 35).map((targetEx, teIdx) => (
                 <div
                   key={targetEx.id || teIdx}
@@ -574,7 +585,8 @@ export function CoachAddExerciseModal({
   exModalSearch,
   setExModalSearch,
   handleAddExerciseToSession,
-  clientTrainingEnvironment
+  clientTrainingEnvironment,
+  clientInjuries
 }) {
   // B23-27: what the client owns — the add-modal equipment filter defaults to it (the coach
   // can still widen it to ALL). Hooks go before the early return.
@@ -588,6 +600,7 @@ export function CoachAddExerciseModal({
   const sessionName = program?.training?.sessions?.[addExModal.sessionIdx]?.name || `الجلسة ${(addExModal.sessionIdx ?? 0) + 1}`;
 
   const filteredExercises = allExercisesList.filter(ex => {
+    if (hidesNordicForKnee(ex, clientInjuries)) return false;
     const matchMuscle = addExMuscleFilter === 'ALL' ||
       ex.muscle_group === addExMuscleFilter ||
       (addExMuscleFilter === 'LEGS' && (ex.muscle_group === 'LEGS' || ex.muscle_group === 'CALVES')) ||

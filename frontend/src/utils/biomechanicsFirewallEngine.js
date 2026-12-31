@@ -121,11 +121,6 @@ export const JOINT_PAIN_SWAP_MATRIX = {
         id: 'spanish_squat_banded',
         name_ar: 'السكوات الإسباني بالمطاط (Spanish Squat with Resistance Band)',
         biomechanical_advantage_ar: 'تحميل أيزومتري آمن يقلل الضغط الاحتكاكي على وتر الرضفة (Patellar Tendon) ويزيد تروية الغضروف.'
-      },
-      {
-        id: 'reverse_nordic_curl',
-        name_ar: 'التقويس العكسي للفخذ (Reverse Nordic Curl)',
-        biomechanical_advantage_ar: 'تقوية استطالة عضلات الفخذ الرباعية مع تحكم أوتار الركبة.'
       }
     ]
   }
@@ -333,7 +328,8 @@ export function getGymRushEquivalentSwap(equipmentKey, ownedEquipment = null, in
   const normalizedKey = String(equipmentKey).toUpperCase();
   let swap = GYM_RUSH_EQUIVALENCE_CATALOG[normalizedKey];
 
-  if (!swap) {
+  // A reverse pec deck trains the rear shoulder: its name contains the chest fly's, not its muscle.
+  if (!swap && !normalizedKey.startsWith('REVERSE_')) {
     const foundKey = Object.keys(GYM_RUSH_EQUIVALENCE_CATALOG).find(k => normalizedKey.includes(k) || k.includes(normalizedKey));
     if (foundKey) {
       swap = GYM_RUSH_EQUIVALENCE_CATALOG[foundKey];

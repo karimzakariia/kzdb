@@ -119,8 +119,8 @@ describe('the coach swap window', () => {
 
   it('hides unsuitable movements behind a toggle that shows the reason', async () => {
     const list = [
-      { id: 'BARBELL_BENCH_PRESS', code: 'BARBELL_BENCH_PRESS', name_en: 'Barbell Bench Press', equipment: 'BARBELL' },
-      { id: 'DEAD_BUG', code: 'DEAD_BUG', name_en: 'Dead Bug', equipment: 'BODYWEIGHT' },
+      { id: 'BARBELL_BENCH_PRESS', code: 'BARBELL_BENCH_PRESS', name_en: 'Barbell Bench Press', equipment: 'BARBELL', muscle_group: 'CORE' },
+      { id: 'DEAD_BUG', code: 'DEAD_BUG', name_en: 'Dead Bug', equipment: 'BODYWEIGHT', muscle_group: 'CORE' },
     ];
     await act(async () => root.render(React.createElement(CoachSwapExerciseModal, {
       swapExModal: { open: true, sessionIdx: 0, exIdx: 0, currentEx: { code: 'PLANK', name: 'Plank' } },

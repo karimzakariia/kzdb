@@ -131,6 +131,7 @@ import {
   isAbdominalWallForbidden,
   isAbdominalWallArea,
   isKneeRuleForbidden,
+  NORDIC_CURL_PATTERN,
 } from "../execution-engines/joint-safety.js";
 
 // The 4/5/6-day plans are picked from the V1 catalog, whose entries below have no video. Each is
@@ -896,6 +897,7 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
   if (hasLowerBackInjury) excludeClinical(AXIAL_SQUATS, LOADED_HINGES, STANDING_OVERHEAD_PRESSES, new Set(["BARBELL_BENT_OVER_ROW"]));
   if (hasKneeInjury) {
     excludeClinical(AXIAL_SQUATS, KNEE_DOMINANT_LOADED, LUNGE_PATTERNS, KNEE_OTHER_FORBIDDEN);
+    excludeClinical(EXERCISE_CATALOG_V2.exercises.map((e) => e.exercise_code).filter((code) => NORDIC_CURL_PATTERN.test(code)));
     if (isKneeRuleForbidden("LEG_EXTENSION_MACHINE", kneePainLevel)) excludeClinical(["LEG_EXTENSION_MACHINE"]);
   }
   if (hasAbdominalWallInjury) {
@@ -1310,6 +1312,15 @@ export function buildTrainingMesoCycle(intakeDecision, options = {}) {
         }
         if (hasKneeInjury) {
           const beforeKnee = finalCode;
+          // A Nordic curl is replaced by other hamstring work the client owns, not by the
+          // hip-extension rule below; with none left the slot is held for the coach.
+          if (NORDIC_CURL_PATTERN.test(finalCode)) {
+            const alternative = equipmentSafeAlternative(finalCode, ex.slot_code, regressionEquipment, new Set([...usedSessionCodes, finalCode]), homeSafeExcludedCodes);
+            if (!alternative) return heldEntryFor(ex, "EQUIPMENT_EXHAUSTED", finalCode, config.week_number, baseSession.session_code, heldCodeFor(ex.slot_code));
+            finalCode = alternative.exercise_code;
+            finalNameEn = alternative.name_en;
+            injuryCues.push(INJURY_CUES_AR.KNEE);
+          }
           // A knee-loaded substitute is not a safe substitute: axial squats, hack squats and
           // the knee-dominant loaded pair (goblet squat / leg press, including the lower-back
           // guard's substitutes above) all become hip-extension work, exactly like lunges.

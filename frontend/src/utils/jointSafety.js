@@ -172,13 +172,16 @@ export function isAbdominalWallArea(value) {
   return ABDOMINAL_AREAS.has(text.toUpperCase()) || /الجدار البطني|فتق|انفصال عضل/.test(text);
 }
 
+/** Every Nordic curl (hamstring or reverse, by code or Arabic name): never offered to an injured knee. */
+export const NORDIC_CURL_PATTERN = /NORDIC|نورديك|نوردك/i;
+
 /**
- * Knee rule (owner decision): the leg press is always forbidden; the leg extension is allowed
- * only when the knee pain level is known and 6 or less. Unknown pain forbids it.
+ * Knee rule (owner decision): the leg press and the Nordic curl are always forbidden; the leg
+ * extension is allowed only when the knee pain level is known and 6 or less. Unknown pain forbids it.
  */
 export function isKneeRuleForbidden(code, painLevel) {
   const c = upper(code);
-  if (/LEG_PRESS/.test(c)) return true;
+  if (/LEG_PRESS/.test(c) || NORDIC_CURL_PATTERN.test(c)) return true;
   if (/LEG_EXT/.test(c)) {
     if (painLevel === null || painLevel === undefined || painLevel === '') return true;
     const pain = Number(painLevel);
@@ -216,6 +219,7 @@ export function painJoints(area) {
 
 export function loadsPainfulJoint(code, joint) {
   if (joint === 'ABDOMINAL_WALL') return isAbdominalWallForbidden(code);
+  if (joint === 'KNEE' && NORDIC_CURL_PATTERN.test(upper(code))) return true;
   return (JOINT_PAIN_SETS[joint] || []).some((set) => set.has(upper(code)));
 }
 
@@ -253,6 +257,13 @@ export function realInjuries(list) {
   return [...new Set((Array.isArray(list) ? list : [list])
     .map((i) => String((typeof i === 'string' ? i : (i?.area || i?.code || i?.name)) || '').trim())
     .filter((text) => text && !NO_INJURY_TEXT.test(text)))];
+}
+
+/** True when a coach window must not list this exercise at all: any Nordic curl, for a recorded knee injury. */
+export function hidesNordicForKnee(exercise, injuries) {
+  if (!realInjuries(injuries).some((injury) => painJoints(injury).includes('KNEE'))) return false;
+  const e = exercise || {};
+  return NORDIC_CURL_PATTERN.test([e.code, e.id, e.swap_id, e.name, e.name_en, e.name_ar, e.biomechanical_swap_ar, ...(Array.isArray(e.aliases) ? e.aliases : [])].join(' '));
 }
 
 /**

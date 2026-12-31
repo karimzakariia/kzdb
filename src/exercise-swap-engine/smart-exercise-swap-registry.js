@@ -11,6 +11,7 @@ import {
   isAbdominalWallArea,
   isAbdominalWallForbidden,
   isKneeRuleForbidden,
+  NORDIC_CURL_PATTERN,
   swapLoadsJoint,
   HANGING_PATTERN,
 } from "../execution-engines/joint-safety.js";
@@ -1636,7 +1637,7 @@ export function getSmartExerciseSwaps(exerciseCode, options = {}) {
         }
         if (injury === "KNEE" || injury.includes("PATELLAR") || injury.includes("MENISCUS")) {
           // Stricter than the shared knee rule: no knee-loading swap at all is offered.
-          return stressList.includes("KNEE") || isKneeRuleForbidden(exCode);
+          return stressList.includes("KNEE") || isKneeRuleForbidden(exCode) || NORDIC_CURL_PATTERN.test(`${c.name_en} ${c.name_ar}`);
         }
         if (injury === "SHOULDER" || injury.includes("ROTATOR")) {
           return stressList.includes("SHOULDER");

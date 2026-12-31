@@ -380,6 +380,7 @@ export default function CoachEditor() {
           exModalSearch={exModalSearch}
           setExModalSearch={setExModalSearch}
           handleAddExerciseToSession={handleAddExerciseToSession}
+          clientInjuries={program?.client_profile?.injuries || []}
           clientTrainingEnvironment={program?.client_profile?.training_environment || 'commercial_gym'}
         />
 
