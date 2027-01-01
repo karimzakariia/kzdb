@@ -803,6 +803,7 @@ export default function CheckinReviewDashboard() {
                 goal_type: resolveGoalTypeAr(ch.user?.goal_code),
                 target_goal: resolveGoalLabelAr(ch.user?.goal_code),
                 start_weight: ch.user?.starting_weight ?? allUserCheckins[0]?.average_weight_kg ?? ch.average_weight_kg ?? null,
+                starting_weight: ch.user?.starting_weight ?? null,
                 target_weight: null,
                 injuries: ch.user?.injuries || []
               },

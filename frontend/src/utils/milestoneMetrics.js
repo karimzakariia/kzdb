@@ -23,7 +23,9 @@ export function resolveMilestoneMetrics({ client = {}, activeCheckin = {}, histo
   const metrics = activeCheckin?.metrics || {};
   const bio = activeCheckin?.biofeedback || {};
 
-  const startWeight = finiteNumber(
+  // The recorded starting weight wins: correcting a check-in must not move the start.
+  const recordedStart = finiteNumber(client.starting_weight);
+  const startWeight = recordedStart > 0 ? recordedStart : finiteNumber(
     first.weight_kg ?? first.weight ?? client.initial_weight ?? client.weight,
   );
   const currentWeight = finiteNumber(
