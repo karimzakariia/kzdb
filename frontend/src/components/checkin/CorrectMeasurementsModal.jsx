@@ -9,25 +9,16 @@ export function CorrectMeasurementsModal({
   client = {},
   onSaved
 }) {
-  const [weight, setWeight] = useState('');
-  const [waist, setWaist] = useState('');
-  const [hip, setHip] = useState('');
-  const [reason, setReason] = useState('');
+  // Only what the coach typed lives in state; an untouched field shows the check-in's stored value.
+  const [edits, setEdits] = useState({});
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const checkinKey = checkin?.raw_id ?? checkin?.id ?? checkin?.checkin_id;
 
   useEffect(() => {
-    if (checkin) {
-      setWeight(checkin.average_weight_kg ?? checkin.metrics?.current_weight ?? '');
-      setWaist(checkin.waist_circumference_cm ?? checkin.metrics?.waist_current ?? '');
-      const analysisObj = typeof checkin.analysis_output === 'string'
-        ? JSON.parse(checkin.analysis_output)
-        : (checkin.analysis_output || {});
-      setHip(analysisObj.hip_circumference_cm ?? '');
-      setReason('');
-      setErrorMsg('');
-    }
-  }, [checkin, isOpen]);
+    setEdits({});
+    setErrorMsg('');
+  }, [checkinKey, isOpen]);
 
   if (!isOpen || !checkin) return null;
 
@@ -40,6 +31,15 @@ export function CorrectMeasurementsModal({
   const corrections = Array.isArray(analysisObj.measurement_corrections)
     ? analysisObj.measurement_corrections
     : [];
+
+  const weight = edits.weight ?? checkin.average_weight_kg ?? checkin.metrics?.current_weight ?? '';
+  const waist = edits.waist ?? checkin.waist_circumference_cm ?? checkin.metrics?.waist_current ?? '';
+  const hip = edits.hip ?? analysisObj.hip_circumference_cm ?? '';
+  const reason = edits.reason ?? '';
+  const edit = (field) => (e) => {
+    const { value } = e.target;
+    setEdits((prev) => ({ ...prev, [field]: value }));
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -222,7 +222,7 @@ export function CorrectMeasurementsModal({
               min="20"
               max="300"
               value={weight}
-              onChange={(e) => setWeight(e.target.value)}
+              onChange={edit('weight')}
               placeholder="مثال: 81.8"
               required
               style={{
@@ -251,7 +251,7 @@ export function CorrectMeasurementsModal({
                 min="30"
                 max="250"
                 value={waist}
-                onChange={(e) => setWaist(e.target.value)}
+                onChange={edit('waist')}
                 placeholder="مثال: 88"
                 style={{
                   width: '100%',
@@ -277,7 +277,7 @@ export function CorrectMeasurementsModal({
                 min="30"
                 max="250"
                 value={hip}
-                onChange={(e) => setHip(e.target.value)}
+                onChange={edit('hip')}
                 placeholder="مثال: 104"
                 style={{
                   width: '100%',
@@ -302,7 +302,7 @@ export function CorrectMeasurementsModal({
             <input
               type="text"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={edit('reason')}
               placeholder="مثال: تم التأكد من وزن المتدرب بعد مراجعة قراءة الميزان"
               style={{
                 width: '100%',

@@ -35,17 +35,27 @@ test("a weekly check-in is corrected, approved, and leaves the starting weight a
   const queued = desk.getByText(client.name);
   const openReview = async () => {
     await desk.goto("/coach/checkin-review");
-    // APP BUG: the client's current targets load after the check-in is on screen, and their arrival
-    // resets an open "correct measurements" form to the saved values. Wait for them before typing.
-    const targets = desk.waitForResponse((r) => r.url().includes(`/api/v1/programs/active/${client.code}`));
     await queued.first().click();
-    await (await targets).finished();
-    await desk.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
+  // The calorie difference reads "unknown" until the client's current targets are on screen.
+  const targetsShown = () => expect(desk.getByText("فرق السعرات", { exact: true }).locator("..")).toContainText("0 سعرة");
+  // Hold the targets back so that they arrive after the coach has typed.
+  const targetsUrl = `**/api/v1/programs/active/${client.code}`;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await desk.route(targetsUrl, async (route) => {
+    await held;
+    await route.continue();
+  });
   await openReview();
 
   await desk.getByRole("button", { name: "تعديل القياسات" }).click();
-  await desk.getByPlaceholder("مثال: 81.8").fill(String(CORRECTED_KG));
+  const weight = desk.getByPlaceholder("مثال: 81.8");
+  await weight.fill(String(CORRECTED_KG));
+  release();
+  await targetsShown();
+  await expect(weight).toHaveValue(String(CORRECTED_KG));
+  await desk.unroute(targetsUrl);
   const [corrected] = await Promise.all([
     desk.waitForResponse((r) => r.url().includes("/measurements")),
     desk.getByRole("button", { name: "حفظ وتوثيق القياسات" }).click(),
@@ -53,6 +63,7 @@ test("a weekly check-in is corrected, approved, and leaves the starting weight a
   expect(corrected.status(), await corrected.text()).toBe(200);
 
   await openReview();
+  await targetsShown();
   await expect(desk.getByText("مصحح", { exact: true })).toBeVisible();
   await desk.getByRole("button", { name: "استوديو التحليل البياني والتاريخي" }).click();
   await expect(desk.getByText(`البداية: ${INTAKE_WEIGHT_KG} كجم`)).toBeVisible();
