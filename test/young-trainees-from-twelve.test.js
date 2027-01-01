@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
@@ -7,6 +7,10 @@ import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engi
 import { evaluateIntake } from "z-coaching-intake-decision-engine";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
 import { collectCoachAlerts } from "../frontend/src/utils/coachAlerts.js";
+
+// The plans below are pinned to this date. The intake adapter turns an age into a birth year with
+// the real clock, so the clock is frozen on the same date; otherwise every new year shifts the ages.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-25T08:00:00.000Z") });
 
 /**
  * Owner's decision (2026-09-25), updated by B23-23 (2026-11-08): we take trainees from 14 years

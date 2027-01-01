@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 
 import { reconcileDayCaloriesToTarget } from "../src/nutrition-meal-context-v2/culinary-portion-passes.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
+
+// The plans below are pinned to this date. The intake adapter turns an age into a birth year with
+// the real clock, so the clock is frozen on the same date; otherwise every new year shifts the ages.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-21T08:00:00.000Z") });
 
 /**
  * Batch 4, B4-3 — B2-4 HO-4 residual: per-meal outliers + snack sweet-potato

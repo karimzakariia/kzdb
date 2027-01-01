@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +10,10 @@ import { isFoodAllowedDuringFast, resolveFastingContext } from "../src/execution
 import { FOOD_DATABASE } from "../frontend/src/utils/foodSwapEngine.js";
 import { User, Program, IntakeSubmission } from "../src/api/models/index.js";
 import sequelize from "../src/api/config/database.js";
+
+// The plans below are pinned to this date. The intake adapter turns an age into a birth year with
+// the real clock, so the clock is frozen on the same date; otherwise every new year shifts the ages.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-21T08:00:00.000Z") });
 
 /**
  * Batch 6, B6-4 — gap #9: the display reader looks for targets and meals

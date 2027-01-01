@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +11,10 @@ import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engi
 import { adaptProgramToInteractiveMeals } from "../frontend/src/pages/ClientInteractiveApp/utils/programAdapters.js";
 import { User, Program } from "../src/api/models/index.js";
 import sequelize from "../src/api/config/database.js";
+
+// The plans below are pinned to this date. The intake adapter turns an age into a birth year with
+// the real clock, so the clock is frozen on the same date; otherwise every new year shifts the ages.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-01T08:00:00.000Z") });
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CATALOG = JSON.parse(fs.readFileSync(path.join(ROOT, "data/catalogs/core-global-food-batch-v1.json"), "utf8"));

@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +9,10 @@ import { User, Program, IntakeSubmission, CheckinSubmission, Notification } from
 import sequelize from "../src/api/config/database.js";
 import { buildMasterEngineV2 } from "../src/master-engine-v2/index.js";
 import { adaptIntakePayloadToCanonicalEngine } from "../src/intake-decision-engine/adapters/intake-adapter.js";
+
+// The plans below are pinned to this date. The intake adapter turns an age into a birth year with
+// the real clock, so the clock is frozen on the same date; otherwise every new year shifts the ages.
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-09-01T08:00:00.000Z") });
 
 /**
  * B34-A (retest-3 fix batch A): two linked defects.

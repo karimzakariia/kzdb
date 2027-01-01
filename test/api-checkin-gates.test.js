@@ -85,7 +85,7 @@ test("H6 B-API-1: a check-in dated in the future is rejected, never accepted as 
         user_id: CODE, weight_kg: 84.0, nutrition_adherence_percent: 95,
         workouts_completed: 4, workouts_scheduled: 4,
         biofeedback: { hunger_level: 2, energy_level: 4, sleep_quality: 4, sleep_hours: 7, stress_level: 2 },
-        submission_time: "2027-01-01T08:00:00+02:00",
+        submission_time: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
       }), r.res);
       assert.equal(r.out.status, 400, JSON.stringify(r.out.body));
       assert.equal(r.out.body.code, "FUTURE_SUBMISSION_TIME");
