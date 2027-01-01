@@ -39,6 +39,9 @@ import { getActiveClinicalLockout } from "../services/clinicalSafetyService.js";
 import { recordAuditEvent } from "../services/auditLog.service.js";
 import { evaluateCulinaryPreflight, evaluateCulinaryMeal, CulinaryPreflightIssueCode } from "../../../src/nutrition-plan-preflight/evaluate-culinary-preflight.js";
 import { listHeldSlots, withoutHeldRows } from "../utils/heldSlots.js";
+import { listForbiddenExercises } from "../utils/planSafetyRules.js";
+import { trainingProfileFromAnswers } from "../services/clientTrainingProfile.js";
+import { kneePainOfPlan } from "../../../frontend/src/utils/exerciseSafety.js";
 import { resolveIntakeStatus } from "../utils/intakeStatus.js";
 import { evaluateHiitSave, isBetaBlockerMedication, isHiitCardio } from "../utils/hiitSaveGuard.js";
 import { buildSessionMobilityProtocol } from "../../../src/mobility-warmup-engine-v2/index.js";
@@ -1028,8 +1031,8 @@ export const getUserPrograms = async (req, res) => {
     const owner = await User.findByPk(req.user.id, { attributes: ["plan_approval_status"] });
     if (["APPROVED", "PUBLISHED"].includes(owner?.plan_approval_status)) {
       for (const program of programs.filter((p) => p.status === "ACTIVE" || p.status === "ARCHIVED")) {
-        const { culinaryBlock, allergyViolations } = await evaluatePlanServability(req.user.id, program.program_data);
-        if (culinaryBlock || allergyViolations.length > 0) continue;
+        const { culinaryBlock, allergyViolations, safetyUnknown } = await evaluatePlanServability(req.user.id, program.program_data);
+        if (culinaryBlock || allergyViolations.length > 0 || safetyUnknown) continue;
         served.push({ ...program.toJSON(), program_data: withoutHeldRows(program.program_data) });
       }
     }
@@ -1691,11 +1694,33 @@ export const calculateSwapHandler = async (req, res) => {
  * request body minus identity fields, i.e. { answers: { ...form } }, so the form fields sit one level down.
  */
 export async function loadLatestIntakeAnswers(userId) {
+  return decodeIntakeAnswers(await latestIntakeSubmission(userId));
+}
+
+/**
+ * The intake for a safety check: null only when the client has no submission at all. Throws when one
+ * exists but cannot be read, so "unreadable" is never taken for "no restrictions".
+ */
+async function loadIntakeAnswersForSafety(userId) {
+  const submission = await latestIntakeSubmission(userId);
+  if (!submission) return null;
+  const answers = decodeIntakeAnswers(submission);
+  const unusable = (v) => !v || typeof v !== "object" || Array.isArray(v);
+  if (unusable(answers) || ("answers" in answers && unusable(answers.answers)) || answers._isEncrypted) {
+    throw new Error("unusable intake answers");
+  }
+  return answers;
+}
+
+async function latestIntakeSubmission(userId) {
   const latest = (where) => IntakeSubmission.findOne({ where, order: [["id", "DESC"]], attributes: ["answers"] });
   // A half-filled update draft must not replace the answers the plan was built on (allergies
   // included); it is read only when the client has nothing submitted yet.
-  const submission = (await latest({ user_id: userId, status: { [Op.or]: [{ [Op.ne]: "IN_PROGRESS" }, { [Op.is]: null }] } }))
+  return (await latest({ user_id: userId, status: { [Op.or]: [{ [Op.ne]: "IN_PROGRESS" }, { [Op.is]: null }] } }))
     || (await latest({ user_id: userId }));
+}
+
+function decodeIntakeAnswers(submission) {
   let stored = submission?.answers;
   if (typeof stored === "string") stored = JSON.parse(stored);
   if (stored && stored._isEncrypted && stored.data) stored = decryptMedicalData(stored.data);
@@ -2084,6 +2109,10 @@ export const prepareNextCycle = async (req, res) => {
     const delivery_reasons_ar = [
       ...(refusal?.body.issues || []).map((issue) => issue.message_ar),
       ...(refusal?.body.held_slots || []).map((slot) => `خانة تمرين فاضية «${slot.name}» (يوم ${slot.day}): ${slot.reason_ar || "تحتاج اختيارك."}`),
+      // A refusal that lists nothing (the intake could not be read) still holds the cycle.
+      ...(refusal?.body.code === "SAFETY_CHECK_UNAVAILABLE"
+        ? ["مقدرناش نقرا استمارة العميل، فالحساسية والإصابات متفحصتش. راجع الاستمارة قبل النشر."]
+        : []),
     ];
 
     const decision = evaluateAutoPublish({
@@ -2257,6 +2286,7 @@ export const getMyActiveProgram = async (req, res) => {
  * Why the client's own read would withhold this plan, or nothing: the one check shared by that read
  * and by every save that goes live. Two layers for the plate (the stored build-time flag, then an
  * intrinsic re-check of the stored meals) and the client's own allergy exclusions.
+ * `safetyUnknown` means the intake could not be read, so nothing personal was checked.
  */
 export async function evaluatePlanServability(userId, programData) {
   const meals = servedCulinaryMeals(programData || {});
@@ -2269,18 +2299,52 @@ export async function evaluatePlanServability(userId, programData) {
     if (intrinsic.status === "REVIEW_REQUIRED") culinaryBlock = intrinsic;
   }
 
-  let allergyViolations = [];
-  if (meals.length > 0) {
-    const answers = (await loadLatestIntakeAnswers(userId).catch(() => null)) || {};
-    let context = {};
-    try {
-      context = buildAllergenContext(adaptIntakePayloadToCanonicalEngine(structuredClone(answers)), answers);
-    } catch {
-      context = {};
+  let answers = null;
+  let context = {};
+  let safetyUnknown = false;
+  let step = "intake read";
+  try {
+    answers = await loadIntakeAnswersForSafety(userId);
+    step = "allergen context";
+    context = buildAllergenContext(adaptIntakePayloadToCanonicalEngine(structuredClone(answers || {})), answers || {});
+  } catch (err) {
+    // With nothing submitted there are no restrictions to lose. The message is not logged: a parse
+    // error can quote the health data.
+    if (step === "intake read" || answers) {
+      safetyUnknown = true;
+      console.error(`Plan safety check unavailable for user ${userId}: ${step} failed (${err?.name || "Error"})`);
     }
-    allergyViolations = plateAllergyViolations(meals, context);
   }
-  return { culinaryBlock, allergyViolations };
+  const allergyViolations = safetyUnknown ? [] : plateAllergyViolations(meals, context);
+  return { culinaryBlock, allergyViolations, safetyUnknown, answers };
+}
+
+/** The plate's day target, when the plan records one that is not a positive number. */
+function calorieTargetIssues(programData) {
+  if (servedCulinaryMeals(programData || {}).length === 0) return [];
+  const nutrition = programData?.nutrition_program;
+  const targets = nutrition?.targets || programData?.nutrition?.targets;
+  const recorded = [nutrition?.macro_targets?.calories_kcal, targets?.target_calories_kcal, targets?.calories_kcal, targets?.calories]
+    .some((v) => v !== undefined);
+  if (!recorded || readProgramMacroTargets(programData).calories > 0) return [];
+  return [{ meal: null, code: "CALORIE_TARGET_INVALID", message_ar: "هدف السعرات في الخطة مش رقم صحيح أكبر من صفر. اكتب الهدف تاني." }];
+}
+
+/** The knee rule on the plan about to be saved, for a client with a recorded knee injury. */
+function forbiddenExerciseIssues(programData, answers) {
+  // The plan and the intake can disagree after an intake update: the higher known pain decides.
+  const pains = [kneePainOfPlan(programData), answers?.injuries_map?.pain_level ?? answers?.injuries_map?.painLevel]
+    .filter((v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v))).map(Number);
+  const kneePain = pains.length > 0 ? Math.max(...pains) : null;
+  return listForbiddenExercises(programData, { injuries: trainingProfileFromAnswers(answers).injuries, kneePain })
+    .map((row) => ({
+      meal: null,
+      day: row.day,
+      code: "FORBIDDEN_EXERCISE",
+      message_ar: `اليوم ${row.day}: «${row.name}» ممنوع لأن العميل عنده إصابة ركبة (${/LEG_EXT/.test(row.code)
+        ? "الرفرفة الأمامية مسموحة بس لو ألم الركبة معروف و6 من 10 أو أقل"
+        : "ضغط الأرجل والنورديك ممنوعين"}). استبدله بتمرين تاني.`,
+    }));
 }
 
 const allergyLabels = (violation) => violation.matched_flags.map((f) => ALLERGY_FLAG_LABELS_AR[f] || f).join("، ");
@@ -2290,23 +2354,36 @@ const allergyLabels = (violation) => violation.matched_flags.map((f) => ALLERGY_
  * refusal. Held exercise slots only stop a publish, until the coach acknowledges them.
  */
 export async function refusePlanDelivery(userId, programData, { publish = false, acknowledgeHeldSlots = false } = {}) {
-  const { culinaryBlock, allergyViolations } = await evaluatePlanServability(userId, programData);
-  if (culinaryBlock || allergyViolations.length > 0) {
-    const issues = [
-      ...(culinaryBlock?.issues || [])
-        .filter((i) => i.severity !== "note")
-        .map((i) => ({ meal: i.meal_number ?? null, code: i.code, message_ar: i.message_ar })),
-      ...allergyViolations.map((v) => ({
-        meal: v.meal_index + 1,
-        code: "ALLERGY_VIOLATION",
-        message_ar: `الوجبة ${v.meal_index + 1}: «${v.item_name || v.item_code}» فيه ${allergyLabels(v)} وهو من حساسيات العميل المسجلة. استبدله أو احذفه.`,
-      })),
-    ];
+  const { culinaryBlock, allergyViolations, safetyUnknown, answers } = await evaluatePlanServability(userId, programData);
+  if (safetyUnknown) {
+    return {
+      status: 503,
+      body: {
+        code: "SAFETY_CHECK_UNAVAILABLE",
+        error: "مقدرناش نقرا استمارة العميل، فالحساسية والإصابات متفحصتش ومفيش حاجة اتحفظت. افتح الاستمارة وحاول تاني.",
+      },
+    };
+  }
+  const plateIssues = [
+    ...(culinaryBlock?.issues || [])
+      .filter((i) => i.severity !== "note")
+      .map((i) => ({ meal: i.meal_number ?? null, code: i.code, message_ar: i.message_ar })),
+    ...allergyViolations.map((v) => ({
+      meal: v.meal_index + 1,
+      code: "ALLERGY_VIOLATION",
+      message_ar: `الوجبة ${v.meal_index + 1}: «${v.item_name || v.item_code}» فيه ${allergyLabels(v)} وهو من حساسيات العميل المسجلة. استبدله أو احذفه.`,
+    })),
+    ...calorieTargetIssues(programData),
+  ];
+  const issues = [...plateIssues, ...forbiddenExerciseIssues(programData, answers)];
+  if (culinaryBlock || issues.length > 0) {
     return {
       status: 422,
       body: {
         code: "PLAN_NOT_SERVABLE",
-        error: "الخطة دي مش هتظهر للعميل بوضعها الحالي، ولذلك لم يتم حفظها. صحّح النقاط المذكورة ثم أعد المحاولة.",
+        error: culinaryBlock || plateIssues.length > 0
+          ? "الخطة دي مش هتظهر للعميل بوضعها الحالي، ولذلك لم يتم حفظها. صحّح النقاط المذكورة ثم أعد المحاولة."
+          : "الخطة فيها تمرين ممنوع على العميل، ولذلك لم يتم حفظها. استبدل التمارين المذكورة ثم أعد المحاولة.",
         issues,
       },
     };
@@ -2331,7 +2408,7 @@ export async function refusePlanDelivery(userId, programData, { publish = false,
  * A build-time REVIEW_REQUIRED flag describes the plate as generated. After a coach edit the plate
  * is checked again; a forbidden-food finding stays while that food is still on it.
  */
-function refreshStoredCulinaryPreflight(programData) {
+export function refreshStoredCulinaryPreflight(programData) {
   const stored = programData?.nutrition_program?.culinary_preflight;
   if (stored?.status !== "REVIEW_REQUIRED") return;
   const meals = servedCulinaryMeals(programData);
@@ -2507,6 +2584,30 @@ export const getActiveProgramByUserId = async (req, res) => {
           message: "الخطة تحت مراجعة الكوتش: وجباتها لم تجتز فحص الطبق المقدم، ومش هتظهر للعميل لحد ما تتظبط.",
         });
       }
+    }
+
+    // An unreadable intake means allergies could not be checked: the plan waits.
+    if (servability?.safetyUnknown) {
+      return res.status(200).json({
+        ...intakeField,
+        has_program: false,
+        is_pending_review: true,
+        safety_check_unavailable: true,
+        plan_approval_status: user.plan_approval_status || "PENDING_COACH_REVIEW",
+        program_id: program.id,
+        user: {
+          id: user.id,
+          client_code: user.client_code,
+          full_name: user.full_name || `متدرب #${user.client_code}`,
+          phone_number: user.phone_number,
+          email: user.email,
+          subscription_package: user.subscription_package,
+          plan_approval_status: user.plan_approval_status,
+          role: user.role,
+        },
+        master_program: null,
+        message: "الخطة تحت مراجعة الكوتش: مقدرناش نتأكد من بياناتك الصحية، ومش هتظهر لحد ما يراجعها.",
+      });
     }
 
     // P0-A8: an allergen on the served plate never reaches the client, even

@@ -11,7 +11,7 @@ import { mergeAdaptedPlanIntoProgram, buildTrainingWeekDiff } from "../utils/pla
 import { medianOfNumbers } from "../../checkin-engine/median.js";
 import { buildReevaluationInput } from "../../checkin-engine/build-reevaluation-input.js";
 import { buildLateWindowOverride, isValidLateWindowOverride } from "../services/checkinLateWindow.js";
-import { resolveClientPrimaryGoal, resolveClientIsFemale, resolveIntakeMedicalReview, loadLatestIntakeAnswers } from "./program.controller.js";
+import { resolveClientPrimaryGoal, resolveClientIsFemale, resolveIntakeMedicalReview, loadLatestIntakeAnswers, refusePlanDelivery, refreshStoredCulinaryPreflight } from "./program.controller.js";
 import { resolveTrainingCycleStatus, CYCLE_STATUS } from "../services/trainingCycleService.js";
 import { mealCountNoteForCheckin } from "../../checkin-engine/meal-count-note.js";
 import { evaluateClientCheckinSchedule } from "../services/checkinScheduleService.js";
@@ -959,8 +959,11 @@ export async function submitCheckin(req, res) {
               alreadyApplied: false,
               withheldStage: phase2Withheld,
             });
-            if (gate.eligible) {
-              const mergedProgramData = mergeAdaptedPlanIntoProgram(progData, adapted, null);
+            const mergedProgramData = gate.eligible ? mergeAdaptedPlanIntoProgram(progData, adapted, null) : null;
+            // The merged plan passes the same checks as any other save onto the live plan.
+            if (mergedProgramData) refreshStoredCulinaryPreflight(mergedProgramData);
+            const refusal = mergedProgramData ? await refusePlanDelivery(targetUserId, mergedProgramData) : null;
+            if (gate.eligible && !refusal) {
               const appliedTriage = {
                 ...recheckedTriage,
                 auto_apply: {
@@ -1002,7 +1005,7 @@ export async function submitCheckin(req, res) {
               // never stay GREEN in the coach digest.
               const blockedTriage = buildBlockedTriage({
                 triage: recheckedTriage,
-                blockedReasons: gate.blocked_reasons,
+                blockedReasons: refusal ? ["PLAN_NOT_SERVABLE"] : gate.blocked_reasons,
               });
               await checkin.update({ analysis_output: { ...analysisOutput, triage: blockedTriage } });
               analysisOutput.triage = blockedTriage;
@@ -1797,6 +1800,24 @@ export async function approveCheckin(req, res) {
           return res.status(409).json({ success: false, error: safeCheckinErrorMessage(err), code: err.code });
         }
         throw err;
+      }
+
+      // The merged plan passes the same checks as any other save onto the live plan.
+      refreshStoredCulinaryPreflight(mergedProgramData);
+      const refusal = await refusePlanDelivery(checkin.user_id, mergedProgramData);
+      if (refusal) {
+        const details = (refusal.body.issues || []).slice(0, 3).map((i) => i.message_ar).join(" ");
+        return res.status(refusal.status).json({
+          success: false,
+          ...refusal.body,
+          error: [
+            refusal.body.code === "SAFETY_CHECK_UNAVAILABLE"
+              ? refusal.body.error
+              : "الخطة بعد التعديل مش هتعدي فحص الأمان، فالمتابعة لسه مستنية ومفيش حاجة اتغيرت.",
+            "قدامك حلين: صلّح الخطة في المحرر وبعدين اعتمد، أو اعتمد المتابعة كملاحظات بس من غير تعديل الخطة.",
+            details,
+          ].filter(Boolean).join(" "),
+        });
       }
 
       // P0-A12 stages 1+3: nothing is written yet. The merge result is

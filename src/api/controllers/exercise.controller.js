@@ -2,7 +2,7 @@ import { MASTER_EXERCISE_DICTIONARY } from "../../exercise-catalog-v2/master-exe
 import { getExercisesCatalogFile } from "./admin-settings.controller.js";
 import { getExercisesEtag, handleConditionalGet } from "../services/catalogCache.service.js";
 import { trainingProfileFromAnswers, effectiveSetup, resolveRequestClient, mayEditProgram } from "../services/clientTrainingProfile.js";
-import { loadLatestIntakeAnswers } from "./program.controller.js";
+import { loadLatestIntakeAnswers, refusePlanDelivery } from "./program.controller.js";
 import { getActiveClinicalLockout } from "../services/clinicalSafetyService.js";
 import { validatePhotoPayload } from "../middlewares/uploadValidator.js";
 
@@ -398,6 +398,8 @@ export const swapProgramExerciseHandler = async (req, res) => {
       }
     });
 
+    if (await refuseLiveSwap(res, requester, program, programData)) return;
+
     program.program_data = programData;
     program.changed("program_data", true);
     await program.save();
@@ -411,6 +413,17 @@ export const swapProgramExerciseHandler = async (req, res) => {
     return res.status(500).json({ error: "فشل تبديل التمرين في الخطة", details: err.message });
   }
 };
+
+/** A swap onto the live plan passes the same checks as any other save; true when it was refused. */
+async function refuseLiveSwap(res, requester, program, programData) {
+  if (program.status !== "ACTIVE") return false;
+  const refusal = await refusePlanDelivery(program.user_id, programData);
+  if (!refusal) return false;
+  res.status(refusal.status).json(requester.role === "CLIENT"
+    ? { code: refusal.body.code, error: "مينفعش نبدل التمرين دلوقتي، كلم الكوتش." }
+    : refusal.body);
+  return true;
+}
 
 /**
  * Controller to fetch the full catalog of gym rush equivalents
@@ -472,6 +485,8 @@ export const gymRushSwapHandler = async (req, res) => {
     if (!result.success) {
       return res.status(400).json({ error: result.message_ar });
     }
+
+    if (await refuseLiveSwap(res, requester, program, result.program)) return;
 
     program.program_data = result.program;
     program.changed("program_data", true);

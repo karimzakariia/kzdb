@@ -290,10 +290,16 @@ test('Tier 1 Suite: Check-in Plan Preservation & Idempotent Plan Merge Engine', 
       }
     };
 
+    // Approval runs the same plan gate as the client's own read, so the plate needs real items.
+    const servableProgram = JSON.parse(JSON.stringify(sampleMasterProgram));
+    servableProgram.nutrition_program.culinary_meals[0].items = [
+      { food_code: 'CHICKEN_BREAST', category: 'PROTEIN', portion_g: 150, protein_g: 46, carb_g: 0, fat_g: 5, calories_kcal: 248 }
+    ];
+
     const mockProgram = {
       id: 901,
       user_id: 42,
-      program_data: JSON.parse(JSON.stringify(sampleMasterProgram)),
+      program_data: servableProgram,
       update: async function({ program_data }) {
         savedProgramData = program_data;
         this.program_data = program_data;

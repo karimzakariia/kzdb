@@ -32,6 +32,8 @@
  *   plate on its own.
  * A meal with no PROTEIN-category item always fails (missing_protein): the
  * flag exists so a protein-less plate can never pass silently.
+ * An item with an unreadable portion or macro value always fails: counted as
+ * 0 it would reach the client as an invented amount.
  */
 
 export const CULINARY_PREFLIGHT_VERSION = "culinary-preflight-v1";
@@ -47,6 +49,7 @@ export const CulinaryPreflightIssueCode = Object.freeze({
   MEAL_CLINICALLY_UNSAFE_ITEM: "CULINARY_MEAL_CLINICALLY_UNSAFE_ITEM",
   MEAL_FORBIDDEN_FOOD: "CULINARY_MEAL_FORBIDDEN_FOOD",
   MEAL_UNSAFE_SWAP: "CULINARY_MEAL_UNSAFE_SWAP",
+  MEAL_CORRUPT_VALUE: "CULINARY_MEAL_CORRUPT_VALUE",
   MEAL_FAT_OUTSIDE_TOLERANCE: "CULINARY_MEAL_FAT_OUTSIDE_TOLERANCE",
 });
 
@@ -55,10 +58,27 @@ const num = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
+// A number or a numeric string; anything else (null included: JSON stores NaN as null) is NaN.
+const strictNumber = (v) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN);
+
+const VALUE_ALIASES = [["protein_g", "p"], ["carb_g", "c"], ["fat_g", "f"], ["calories_kcal", "kcal", "cal"]];
+
+// A portion must be a real non-zero amount (negatives have their own check); a macro or energy
+// field may be absent, but not unreadable.
+function hasCorruptValue(item) {
+  const portion = strictNumber(item.portion_g ?? item.amount ?? item.g);
+  if (!Number.isFinite(portion) || portion === 0) return true;
+  return VALUE_ALIASES.some((keys) => keys.some((k) => item[k] !== undefined)
+    && !Number.isFinite(strictNumber(keys.map((k) => item[k]).find((v) => v !== undefined && v !== null))));
+}
+
 // Engine shape (food_code/portion_g/protein_g/calories_kcal) and adapter shape
 // (code/g/p/kcal) both occur in stored programs; accept either.
-function normItem(item = {}) {
+function normItem(raw) {
+  const item = raw || {};
   return {
+    name: String(item.name_ar || item.name || item.food_code || item.code || ""),
+    corrupt: hasCorruptValue(item),
     code: String(item.food_code || item.code || ""),
     category: String(item.category || "").toUpperCase(),
     portion_g: num(item.portion_g ?? item.amount ?? item.g),
@@ -103,6 +123,15 @@ export function evaluateCulinaryMeal(meal = {}, { isSafe = null } = {}) {
       CulinaryPreflightIssueCode.MEAL_MISSING_PROTEIN,
       `الوجبة ${mealNumber ?? ""}: مفيش صنف بروتين في الطبق خالص.`,
       { actual_protein_g: Math.round(totalP * 10) / 10, target_protein_g: targetP },
+    );
+  }
+
+  const corrupt = items.filter((i) => i.corrupt);
+  if (corrupt.length > 0) {
+    issue(
+      CulinaryPreflightIssueCode.MEAL_CORRUPT_VALUE,
+      `الوجبة ${mealNumber ?? ""}: كمية أو قيم «${corrupt.map((i) => i.name || "صنف من غير اسم").join("»، «")}» ناقصة أو مش أرقام. عدّل الصنف أو احذفه.`,
+      { codes: corrupt.map((i) => i.code) },
     );
   }
 
