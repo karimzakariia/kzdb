@@ -65,6 +65,8 @@ backups/
 backup_redesign_state/
 temp_screenshots/
 test-results/
+playwright-report/
+blob-report/
 karim_zakaria_app_screens/
 temp_nutrition_screen.html
 data/fcm-device-tokens.json

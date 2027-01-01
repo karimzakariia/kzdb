@@ -126,3 +126,96 @@ jobs:
 
       - name: node:test suite
         run: npm run test:node
+
+  # Runs beside the backend job, so the pipeline takes no longer for it.
+  e2e:
+    name: End-to-end journeys (Playwright)
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_password_not_secret
+          MARIADB_DATABASE: z_ci_e2e
+          MARIADB_USER: z_ci_user
+          MARIADB_PASSWORD: ci_db_password_not_secret
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    # CI-only throwaway values; they protect nothing and must never be reused elsewhere.
+    env:
+      TZ: Africa/Cairo
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_NAME: z_ci_e2e
+      DB_USER: z_ci_user
+      DB_PASSWORD: ci_db_password_not_secret
+      JWT_SECRET: ci_only_jwt_secret_0123456789abcdef0123456789abcdef
+      INTAKE_JWT_SECRET: ci_only_intake_secret_0123456789abcdef0123456789
+      CSRF_SECRET: ci_only_csrf_secret_0123456789abcdef0123456789abcd
+      MEDICAL_ENCRYPTION_KEY: ci_only_medical_key_0123456789abcdef0123456789ab
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Download frontend build (the server serves it to the browser)
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: frontend/dist
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium and its system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: Create database schema from Sequelize models (fails loudly on error)
+        run: |
+          node --input-type=module -e "
+            import sequelize from './src/api/config/database.js';
+            await import('./src/api/models/index.js');
+            await sequelize.authenticate();
+            await sequelize.sync();
+            const [tables] = await sequelize.query('SHOW TABLES');
+            console.log('tables created:', tables.length);
+            await sequelize.close();
+          "
+
+      - name: Playwright journeys
+        run: npm run test:e2e
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7
