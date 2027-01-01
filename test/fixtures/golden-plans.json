@@ -1,0 +1,759 @@
+{
+  "male_fat_loss_gym": {
+    "plan_status": "READY_FOR_DRAFT",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "FAT_LOSS_DOES_NOT_REQUIRE_CARDIO_SESSIONS",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "STEPS_TARGET_FAT_LOSS_WITH_OBESITY"
+    ],
+    "review_flags": [],
+    "withheld": false,
+    "targets": {"kcal":2325,"protein_g":180,"carbs_g":271,"fat_g":58},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":669,"items":["EGGS_OMELETTE 111g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 150g","SAJ_BREAD_WHOLEWHEAT 110g","EGG_WHITE_COOKED 67g","OLIVE_OIL 5g"]},
+      {"meal":2,"kcal":668,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 231g","CHICKEN_BREAST 136g","OLIVE_OIL 13g"]},
+      {"meal":3,"kcal":649,"items":["MEDITERRANEAN_SALAD 150g","SAJ_BREAD_WHOLEWHEAT 123g","TILAPIA_FISH 142g","OLIVE_OIL 11g"]},
+      {"meal":4,"kcal":338,"items":["SWEET_POTATO 208g","GREEK_YOGURT 196g","RAW_ALMONDS 6g"]}
+    ],
+    "swaps": {"count":60,"hash":"84bcef928bd7"},
+    "training": {
+      "split": "UPPER_LOWER",
+      "rest_days": ["WEDNESDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"UPPER_A MONDAY","exercises":["BARBELL_BENCH_PRESS 3x8-10","BARBELL_BENT_OVER_ROW 3x8-10","BARBELL_OVERHEAD_PRESS 3x8-10","LAT_PULLDOWN 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","INCLINE_DUMBBELL_CURL 3x10-15","PUSH_UPS_STANDARD 3x12-20"]},
+        {"session":"LOWER_A TUESDAY","exercises":["BARBELL_BACK_SQUAT 3x8-10","DUMBBELL_ROMANIAN_DEADLIFT 3x8-10","BARBELL_HIP_THRUST 3x8-10","DEFICIT_REVERSE_LUNGE 3x8-12","LYING_LEG_CURL_MACHINE 3x10-15","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]},
+        {"session":"UPPER_B THURSDAY","exercises":["BARBELL_OVERHEAD_PRESS 3x8-10","LAT_PULLDOWN 3x8-12","BARBELL_BENCH_PRESS 3x8-10","BARBELL_BENT_OVER_ROW 3x8-10","INCLINE_DUMBBELL_BENCH_PRESS 3x12-20","DUMBBELL_LATERAL_RAISE 3x10-15","PUSH_UPS_STANDARD 3x12-20","INCLINE_DUMBBELL_CURL 3x10-15"]},
+        {"session":"LOWER_B FRIDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 3x8-10","BARBELL_HIP_THRUST 3x8-10","BARBELL_BACK_SQUAT 3x8-10","LYING_LEG_CURL_MACHINE 3x10-15","DEFICIT_REVERSE_LUNGE 3x8-12","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]}
+      ],
+      "later_weeks_hash": "2f14f1020bf1"
+    },
+    "cardio": {"strategy":"STEPS_ONLY","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "female_recomposition_ramadan": {
+    "plan_status": "READY_FOR_DRAFT",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "CONSERVATIVE_INTRO_WEEK",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_BEGINNER",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED"
+    ],
+    "review_flags": [],
+    "withheld": false,
+    "targets": {"kcal":1839,"protein_g":135,"carbs_g":224,"fat_g":45},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":565,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 142g","BALADI_BREAD 112g"]},
+      {"meal":2,"kcal":706,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 236g","ROASTED_POTATOES 76g","CHICKEN_BREAST 129g","OLIVE_OIL 10g"]},
+      {"meal":3,"kcal":576,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 114g","CHICKEN_BREAST 94g","OLIVE_OIL 11g"]}
+    ],
+    "swaps": {"count":43,"hash":"d645fc224eb8"},
+    "training": {
+      "split": "FULL_BODY",
+      "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+      "deload_weeks": [],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"FULL_BODY_A MONDAY","exercises":["GOBLET_SQUAT 2x8-10","DUMBBELL_FLOOR_PRESS 2x8-10","CHEST_SUPPORTED_ROW 2x8-10","SEATED_LEG_CURL 2x10-12","STANDING_CALF_RAISE 2x10-15","CABLE_LATERAL_RAISE 2x12-15"]},
+        {"session":"FULL_BODY_B WEDNESDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 2x8-10","BARBELL_HIP_THRUST 2x8-12","INCLINE_DUMBBELL_BENCH_PRESS 2x8-10","LAT_PULLDOWN 2x8-10","LEG_PRESS_MACHINE 2x8-10","INCLINE_DUMBBELL_CURL 2x10-12","OVERHEAD_CABLE_TRICEPS_EXTENSION 2x10-12"]},
+        {"session":"FULL_BODY_C FRIDAY","exercises":["BULGARIAN_SPLIT_SQUAT 2x8-10","SEATED_DUMBBELL_SHOULDER_PRESS 2x8-10","MACHINE_CHEST_PRESS 2x10-12","SEATED_CABLE_ROW 2x10-12","LYING_LEG_CURL_MACHINE 2x10-12","DUMBBELL_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+      ],
+      "later_weeks_hash": "fd11cc1b0066"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "male_lean_bulk_advanced_6days": {
+    "plan_status": "READY_FOR_DRAFT",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "CONSERVATIVE_PHYSICAL_WORK",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED"
+    ],
+    "review_flags": [],
+    "withheld": false,
+    "targets": {"kcal":3310,"protein_g":144,"carbs_g":501,"fat_g":81},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":921,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","SAJ_BREAD_WHOLEWHEAT 169g","TAMEES_BREAD_WHOLEWHEAT 63g","EGG_WHITE_COOKED 33g","OLIVE_OIL 10g"]},
+      {"meal":2,"kcal":934,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 250g","ROASTED_POTATOES 275g","CHICKEN_BREAST 84g","OLIVE_OIL 20g"]},
+      {"meal":3,"kcal":945,"items":["MEDITERRANEAN_SALAD 150g","SAJ_BREAD_WHOLEWHEAT 163g","TAMEES_BREAD_WHOLEWHEAT 72g","CHICKEN_BREAST 52g","OLIVE_OIL 20g"]},
+      {"meal":4,"kcal":508,"items":["SWEET_POTATO 244g","RICE_CAKES 40g","GREEK_YOGURT 98g","RAW_ALMONDS 12g"]}
+    ],
+    "swaps": {"count":53,"hash":"346807708e32"},
+    "training": {
+      "split": "PUSH_PULL_LEGS",
+      "rest_days": ["SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"PUSH_A MONDAY","exercises":["BARBELL_BENCH_PRESS 2x6-8","BARBELL_OVERHEAD_PRESS 2x6-8","INCLINE_DUMBBELL_BENCH_PRESS 2x12-20","DUMBBELL_LATERAL_RAISE 2x10-15","PUSH_UPS_STANDARD 2x12-20"]},
+        {"session":"PULL_A TUESDAY","exercises":["LAT_PULLDOWN 2x8-12","BARBELL_BENT_OVER_ROW 2x6-8","INCLINE_DUMBBELL_REAR_DELT_FLY 2x12-20","INCLINE_DUMBBELL_CURL 2x10-15"]},
+        {"session":"LEGS_A WEDNESDAY","exercises":["BARBELL_BACK_SQUAT 2x6-8","DUMBBELL_ROMANIAN_DEADLIFT 2x6-8","BARBELL_HIP_THRUST 2x6-8","DEFICIT_REVERSE_LUNGE 2x8-12","LYING_LEG_CURL_MACHINE 2x10-15","DUMBBELL_SINGLE_LEG_CALF_RAISE 2x12-20","DEAD_BUG 2x12-20"]},
+        {"session":"PUSH_B THURSDAY","exercises":["BARBELL_BENCH_PRESS 2x6-8","INCLINE_DUMBBELL_BENCH_PRESS 2x12-20","DUMBBELL_LATERAL_RAISE 2x10-15","PUSH_UPS_STANDARD 2x12-20"]},
+        {"session":"PULL_B FRIDAY","exercises":["BARBELL_BENT_OVER_ROW 2x6-8","LAT_PULLDOWN 2x8-12","INCLINE_DUMBBELL_REAR_DELT_FLY 2x12-20","INCLINE_DUMBBELL_CURL 2x10-15"]},
+        {"session":"LEGS_B SATURDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 2x6-8","BARBELL_HIP_THRUST 2x6-8","BARBELL_BACK_SQUAT 2x6-8","LYING_LEG_CURL_MACHINE 2x10-15","DEFICIT_REVERSE_LUNGE 2x8-12","DUMBBELL_SINGLE_LEG_CALF_RAISE 2x12-20","DEAD_BUG 2x12-20"]}
+      ],
+      "later_weeks_hash": "368be707fd70"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "female_young_underweight_asks_fat_loss": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "CONSERVATIVE_INTRO_WEEK",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_REDIRECTED_REQUIRES_COACH_REVIEW",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_BEGINNER",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED"
+    ],
+    "review_flags": ["GOAL_REDIRECTED_REQUIRES_COACH_REVIEW"],
+    "withheld": false,
+    "targets": {"kcal":2010,"protein_g":92,"carbs_g":300,"fat_g":49},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":562,"items":["EGGS_OMELETTE 55g","MEDITERRANEAN_SALAD 150g","BALADI_BREAD 144g","EGG_WHITE_COOKED 33g","OLIVE_OIL 8g"]},
+      {"meal":2,"kcal":582,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 245g","ROASTED_POTATOES 47g","CHICKEN_BREAST 52g","OLIVE_OIL 12g"]},
+      {"meal":3,"kcal":576,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 151g","OLIVE_OIL 12g","CAMEL_MEAT_LEAN 36g"]},
+      {"meal":4,"kcal":297,"items":["SWEET_POTATO 227g","GREEK_YOGURT 69g","RAW_ALMONDS 8g"]}
+    ],
+    "swaps": {"count":51,"hash":"2911af7d98b3"},
+    "training": {
+      "split": "FULL_BODY",
+      "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+      "deload_weeks": [],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"FULL_BODY_A MONDAY","exercises":["GOBLET_SQUAT 2x8-10","DUMBBELL_FLOOR_PRESS 2x8-10","ONE_ARM_DUMBBELL_ROW 2x8-10","DUMBBELL_ROMANIAN_DEADLIFT 2x10-12","STANDING_CALF_RAISE 2x10-15","DUMBBELL_LATERAL_RAISE 2x12-15"]},
+        {"session":"FULL_BODY_B WEDNESDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 2x8-10","DUMBBELL_GLUTE_BRIDGE 2x8-12","INCLINE_DUMBBELL_BENCH_PRESS 2x8-10","ONE_ARM_DUMBBELL_ROW 2x8-10","GOBLET_SQUAT 2x8-10","INCLINE_DUMBBELL_CURL 2x10-12","DUMBBELL_OVERHEAD_TRICEPS_EXTENSION 2x10-12"]},
+        {"session":"FULL_BODY_C FRIDAY","exercises":["BULGARIAN_SPLIT_SQUAT 2x8-10","STANDING_DUMBBELL_SHOULDER_PRESS 2x8-10","PUSH_UP 2x10-12","ONE_ARM_DUMBBELL_ROW 2x10-12","DUMBBELL_ROMANIAN_DEADLIFT 2x10-12","DUMBBELL_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+      ],
+      "later_weeks_hash": "5ae9a8a307a5"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "male_severe_obesity_never_trained": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "CONSERVATIVE_INTRO_WEEK",
+      "ELDERLY_HIGH_BMI",
+      "FAT_LOSS_DOES_NOT_REQUIRE_CARDIO_SESSIONS",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NEW_CLIENT",
+      "INTRO_WEEK_RETURNING_AFTER_BREAK",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "STEPS_ONLY_UNKNOWN_DAILY_STEPS"
+    ],
+    "review_flags": ["ELDERLY_HIGH_BMI"],
+    "withheld": false,
+    "targets": {"kcal":2084,"protein_g":215,"carbs_g":126,"fat_g":80},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":602,"items":["EGGS_OMELETTE 165g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 150g","BALADI_BREAD 40g","CHICKEN_BREAST 55g","OLIVE_OIL 6g"]},
+      {"meal":2,"kcal":594,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 83g","CHICKEN_BREAST 181g","OLIVE_OIL 18g"]},
+      {"meal":3,"kcal":587,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 50g","CAMEL_MEAT_LEAN 193g","OLIVE_OIL 18g"]},
+      {"meal":4,"kcal":304,"items":["SWEET_POTATO 106g","GREEK_YOGURT 250g","RAW_ALMONDS 10g"]}
+    ],
+    "swaps": {"count":57,"hash":"3ba10f743022"},
+    "training": {
+      "split": "FULL_BODY",
+      "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+      "deload_weeks": [],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"FULL_BODY_A MONDAY","exercises":["GOBLET_SQUAT 2x8-10","DUMBBELL_FLOOR_PRESS 2x8-10","CHEST_SUPPORTED_ROW 2x8-10","SEATED_LEG_CURL 2x10-12","STANDING_CALF_RAISE 2x10-15","CABLE_LATERAL_RAISE 2x12-15"]},
+        {"session":"FULL_BODY_B WEDNESDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 2x8-10","BODYWEIGHT_GLUTE_BRIDGE 2x12-20","INCLINE_DUMBBELL_BENCH_PRESS 2x8-10","LAT_PULLDOWN 2x8-10","LEG_PRESS_MACHINE 2x8-10","INCLINE_DUMBBELL_CURL 2x10-12","OVERHEAD_CABLE_TRICEPS_EXTENSION 2x10-12"]},
+        {"session":"FULL_BODY_C FRIDAY","exercises":["BODYWEIGHT_SPLIT_SQUAT 2x12-20","SEATED_DUMBBELL_SHOULDER_PRESS 2x8-10","MACHINE_CHEST_PRESS 2x10-12","SEATED_CABLE_ROW 2x10-12","LYING_LEG_CURL_MACHINE 2x10-12","DUMBBELL_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+      ],
+      "later_weeks_hash": "cd9123d26570"
+    },
+    "cardio": {"strategy":"STEPS_ONLY","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "female_55_bariatric_thyroid": {
+    "plan_status": "MEDICAL_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_LOW",
+      "CARDIO_WITHHELD_PENDING_SAFETY_REVIEW",
+      "CONSERVATIVE_INTRO_WEEK",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_RECORDED_NOT_AUTO_APPLIED",
+      "INTRO_WEEK_BEGINNER",
+      "INTRO_WEEK_RETURNING_AFTER_BREAK",
+      "MOBILITY_WITHHELD_PENDING_SAFETY_REVIEW",
+      "NUTRITION_WITHHELD_PENDING_REVIEW",
+      "ORGAN_CONDITION_REQUIRES_MEDICAL_REVIEW",
+      "TRAINING_WITHHELD_PENDING_SAFETY_REVIEW"
+    ],
+    "review_flags": ["ORGAN_CONDITION_REQUIRES_MEDICAL_REVIEW"],
+    "withheld": true,
+    "targets": null,
+    "culinary_preflight": null,
+    "meals": [],
+    "swaps": {"count":0,"hash":"e3b0c44298fc"},
+    "training": {
+      "split": null,
+      "rest_days": null,
+      "weeks": [],
+      "deload_weeks": [],
+      "preflight": null,
+      "week1": [],
+      "later_weeks_hash": "e3b0c44298fc"
+    },
+    "cardio": {"strategy":"REVIEW_REQUIRED","sessions":[],"daily_steps":null,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": ["bariatric_surgery","thyroid"],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    },
+    "after_coach_confirmation": {
+      "plan_status": "COACH_REVIEW_REQUIRED",
+      "reasons": [
+        "CALORIE_CONFIDENCE_LOW",
+        "CARDIO_WITHHELD_PENDING_SAFETY_REVIEW",
+        "CONSERVATIVE_INTRO_WEEK",
+        "FIXED_AVAILABLE_TRAINING_DAYS",
+        "GOAL_RECORDED_NOT_AUTO_APPLIED",
+        "INTRO_WEEK_BEGINNER",
+        "INTRO_WEEK_RETURNING_AFTER_BREAK",
+        "MOBILITY_WITHHELD_PENDING_SAFETY_REVIEW",
+        "NUTRITION_WITHHELD_PENDING_REVIEW",
+        "ORGAN_CONDITION_REQUIRES_MEDICAL_REVIEW",
+        "TRAINING_WITHHELD_PENDING_SAFETY_REVIEW"
+      ],
+      "review_flags": ["ORGAN_CONDITION_REQUIRES_MEDICAL_REVIEW"],
+      "withheld": false,
+      "targets": {"kcal":1294,"protein_g":133,"carbs_g":78,"fat_g":50},
+      "culinary_preflight": "READY",
+      "meals": [
+        {"meal":1,"kcal":297,"items":["EGGS_OMELETTE 48g","ROASTED_POTATOES 46g","CHICKEN_BREAST 51g","WHEY_PROTEIN 15g","OLIVE_OIL 5g"]},
+        {"meal":2,"kcal":169,"items":["COTTAGE_CHEESE 76g","WHEY_PROTEIN 18g","OLIVE_OIL 5g"]},
+        {"meal":3,"kcal":289,"items":["CHICKEN_BREAST 80g","BASMATI_RICE 46g","SAUTEED_VEGGIES 20g","WHEY_PROTEIN 12g","OLIVE_OIL 5g"]},
+        {"meal":4,"kcal":252,"items":["CANNED_TUNA 90g","SWEET_POTATO 50g","WHEY_PROTEIN 15g","OLIVE_OIL 5g"]},
+        {"meal":5,"kcal":296,"items":["CHICKEN_BREAST 85g","BASMATI_RICE 45g","SAUTEED_VEGGIES 20g","WHEY_PROTEIN 12g","OLIVE_OIL 5g"]}
+      ],
+      "swaps": {"count":0,"hash":"e3b0c44298fc"},
+      "training": {
+        "split": "FULL_BODY",
+        "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+        "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+        "deload_weeks": [],
+        "preflight": "PASSED",
+        "week1": [
+          {"session":"FULL_BODY_A MONDAY","exercises":["GOBLET_SQUAT 2x8-10","DUMBBELL_FLOOR_PRESS 2x8-10","CHEST_SUPPORTED_ROW 2x8-10","SEATED_LEG_CURL 2x10-12","STANDING_CALF_RAISE 2x10-15","CABLE_LATERAL_RAISE 2x12-15"]},
+          {"session":"FULL_BODY_B WEDNESDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 2x8-10","BARBELL_HIP_THRUST 2x8-12","INCLINE_DUMBBELL_BENCH_PRESS 2x8-10","LAT_PULLDOWN 2x8-10","LEG_PRESS_MACHINE 2x8-10","INCLINE_DUMBBELL_CURL 2x10-12","OVERHEAD_CABLE_TRICEPS_EXTENSION 2x10-12"]},
+          {"session":"FULL_BODY_C FRIDAY","exercises":["BULGARIAN_SPLIT_SQUAT 2x8-10","SEATED_DUMBBELL_SHOULDER_PRESS 2x8-10","MACHINE_CHEST_PRESS 2x10-12","SEATED_CABLE_ROW 2x10-12","LYING_LEG_CURL_MACHINE 2x10-12","DUMBBELL_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+        ],
+        "later_weeks_hash": "fd11cc1b0066"
+      },
+      "cardio": {"strategy":"REVIEW_REQUIRED","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+      "safety": {
+        "allergens_excluded": [],
+        "conditions": ["bariatric_surgery","thyroid"],
+        "injuries": [],
+        "guardrails": [],
+        "hypoglycemia_guard": false,
+        "supplements_withheld": []
+      }
+    }
+  },
+  "male_knee_pain_5": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED"
+    ],
+    "review_flags": ["ACTIVE_INJURY_REQUIRES_COACH_REVIEW"],
+    "withheld": false,
+    "targets": {"kcal":3112,"protein_g":168,"carbs_g":439,"fat_g":76},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":895,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 108g","SAJ_BREAD_WHOLEWHEAT 167g","TAMEES_BREAD_WHOLEWHEAT 34g","OLIVE_OIL 10g"]},
+      {"meal":2,"kcal":880,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 246g","ROASTED_POTATOES 197g","CHICKEN_BREAST 110g","OLIVE_OIL 18g"]},
+      {"meal":3,"kcal":879,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 175g","TAMEES_BREAD_WHOLEWHEAT 40g","CHICKEN_BREAST 81g","OLIVE_OIL 17g"]},
+      {"meal":4,"kcal":457,"items":["SWEET_POTATO 343g","GREEK_YOGURT 147g","RAW_ALMONDS 10g"]}
+    ],
+    "swaps": {"count":57,"hash":"724207ab8325"},
+    "training": {
+      "split": "UPPER_LOWER",
+      "rest_days": ["WEDNESDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"UPPER_A MONDAY","exercises":["BARBELL_BENCH_PRESS 4x8-10","ONE_ARM_DUMBBELL_ROW 3x8-12","STANDING_DUMBBELL_SHOULDER_PRESS 3x8-12","LAT_PULLDOWN 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","INCLINE_DUMBBELL_CURL 3x10-15","PUSH_UPS_STANDARD 3x12-20"]},
+        {"session":"LOWER_A TUESDAY","exercises":["LEG_EXTENSION_MACHINE 3x10-15","DUMBBELL_ROMANIAN_DEADLIFT 4x8-10","BARBELL_HIP_THRUST 4x8-10","SEATED_HIP_ADDUCTION_MACHINE 3x12-20","LYING_LEG_CURL_MACHINE 3x10-15","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]},
+        {"session":"UPPER_B THURSDAY","exercises":["STANDING_DUMBBELL_SHOULDER_PRESS 3x8-12","LAT_PULLDOWN 3x8-12","BARBELL_BENCH_PRESS 4x8-10","ONE_ARM_DUMBBELL_ROW 3x8-12","DUMBBELL_FLOOR_PRESS 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","PUSH_UPS_STANDARD 3x12-20","INCLINE_DUMBBELL_CURL 3x10-15"]},
+        {"session":"LOWER_B FRIDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 4x8-10","BARBELL_HIP_THRUST 4x8-10","LEG_EXTENSION_MACHINE 3x10-15","LYING_LEG_CURL_MACHINE 3x10-15","SEATED_HIP_ADDUCTION_MACHINE 3x12-20","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]}
+      ],
+      "later_weeks_hash": "43b47c412a38"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": ["knee"],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "female_knee_pain_unknown": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "FAT_LOSS_DOES_NOT_REQUIRE_CARDIO_SESSIONS",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "STEPS_TARGET_FAT_LOSS_MINIMUM_MOVEMENT"
+    ],
+    "review_flags": ["ACTIVE_INJURY_REQUIRES_COACH_REVIEW"],
+    "withheld": false,
+    "targets": {"kcal":1682,"protein_g":134,"carbs_g":192,"fat_g":42},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":477,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 125g","BALADI_BREAD 83g"]},
+      {"meal":2,"kcal":493,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 171g","CHICKEN_BREAST 100g","OLIVE_OIL 9g"]},
+      {"meal":3,"kcal":494,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 92g","CHICKEN_BREAST 90g","OLIVE_OIL 9g"]},
+      {"meal":4,"kcal":245,"items":["SWEET_POTATO 140g","GREEK_YOGURT 157g","RAW_ALMONDS 4g"]}
+    ],
+    "swaps": {"count":56,"hash":"799bec9b39a2"},
+    "training": {
+      "split": "UPPER_LOWER",
+      "rest_days": ["WEDNESDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"UPPER_A MONDAY","exercises":["BARBELL_BENCH_PRESS 3x8-10","ONE_ARM_DUMBBELL_ROW 3x8-12","STANDING_DUMBBELL_SHOULDER_PRESS 3x8-12","LAT_PULLDOWN 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","INCLINE_DUMBBELL_CURL 3x10-15","PUSH_UPS_STANDARD 3x12-20"]},
+        {"session":"LOWER_A TUESDAY","exercises":["BARBELL_HIP_THRUST 3x8-10","DUMBBELL_ROMANIAN_DEADLIFT 3x8-10","SINGLE_LEG_GLUTE_BRIDGE 3x12-20","SEATED_HIP_ADDUCTION_MACHINE 3x12-20","LYING_LEG_CURL_MACHINE 3x10-15","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]},
+        {"session":"UPPER_B THURSDAY","exercises":["STANDING_DUMBBELL_SHOULDER_PRESS 3x8-12","LAT_PULLDOWN 3x8-12","BARBELL_BENCH_PRESS 3x8-10","ONE_ARM_DUMBBELL_ROW 3x8-12","DUMBBELL_FLOOR_PRESS 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","PUSH_UPS_STANDARD 3x12-20","INCLINE_DUMBBELL_CURL 3x10-15"]},
+        {"session":"LOWER_B FRIDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 3x8-10","BARBELL_HIP_THRUST 3x8-10","GLUTE_BRIDGE 3x12-20","LYING_LEG_CURL_MACHINE 3x10-15","SEATED_HIP_ADDUCTION_MACHINE 3x12-20","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]}
+      ],
+      "later_weeks_hash": "7ce3cd3b5aac"
+    },
+    "cardio": {"strategy":"STEPS_ONLY","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": ["knee"],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "male_back_shoulder_favism_christian_fasting": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "UNCONFIRMED_ALLERGY_TEMPORARILY_EXCLUDED"
+    ],
+    "review_flags": ["ACTIVE_INJURY_REQUIRES_COACH_REVIEW","UNCONFIRMED_FOOD_ALLERGY"],
+    "withheld": false,
+    "targets": {"kcal":2508,"protein_g":171,"carbs_g":319,"fat_g":61},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":718,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 150g","BALADI_BREAD 141g","EGG_WHITE_COOKED 33g","OLIVE_OIL 6g"]},
+      {"meal":2,"kcal":737,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 250g","ROASTED_POTATOES 61g","CHICKEN_BREAST 123g","OLIVE_OIL 14g"]},
+      {"meal":3,"kcal":717,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 158g","TILAPIA_FISH 122g","OLIVE_OIL 14g"]},
+      {"meal":4,"kcal":365,"items":["SWEET_POTATO 251g","GREEK_YOGURT 177g","RAW_ALMONDS 6g"]}
+    ],
+    "swaps": {"count":57,"hash":"f4112812950d"},
+    "training": {
+      "split": "UPPER_LOWER",
+      "rest_days": ["WEDNESDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"UPPER_A MONDAY","exercises":["MACHINE_CHEST_PRESS 3x8-12","ONE_ARM_DUMBBELL_ROW 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","LAT_PULLDOWN 3x8-12","ROTATOR_CUFF_EXTERNAL_ROTATION 3x12-20","INCLINE_DUMBBELL_CURL 3x10-15","PUSH_UPS_STANDARD 3x12-20"]},
+        {"session":"LOWER_A TUESDAY","exercises":["LEG_PRESS_MACHINE 4x8-10","GLUTE_BRIDGE 3x12-20","SINGLE_LEG_GLUTE_BRIDGE 3x12-20","DEFICIT_REVERSE_LUNGE 3x8-12","LYING_LEG_CURL_MACHINE 3x10-15","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]},
+        {"session":"UPPER_B THURSDAY","exercises":["DUMBBELL_LATERAL_RAISE 3x10-15","LAT_PULLDOWN 3x8-12","MACHINE_CHEST_PRESS 3x8-12","ONE_ARM_DUMBBELL_ROW 3x8-12","DUMBBELL_FLOOR_PRESS 3x8-12","ROTATOR_CUFF_EXTERNAL_ROTATION 3x12-20","PUSH_UPS_STANDARD 3x12-20","INCLINE_DUMBBELL_CURL 3x10-15"]},
+        {"session":"LOWER_B FRIDAY","exercises":["GLUTE_BRIDGE 3x12-20","SINGLE_LEG_GLUTE_BRIDGE 3x12-20","LEG_PRESS_MACHINE 4x8-10","LYING_LEG_CURL_MACHINE 3x10-15","DEFICIT_REVERSE_LUNGE 3x8-12","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]}
+      ],
+      "later_weeks_hash": "ba7520c2c18d"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": ["FAVA","LEGUME"],
+      "conditions": [],
+      "injuries": ["shoulder","spine_back"],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "male_elbow_wrist_bands_home": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_RECORDED_NOT_AUTO_APPLIED",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MAINTENANCE_CALIBRATION_BASELINE",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED"
+    ],
+    "review_flags": ["ACTIVE_INJURY_REQUIRES_COACH_REVIEW"],
+    "withheld": false,
+    "targets": {"kcal":2589,"protein_g":137,"carbs_g":369,"fat_g":63},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":738,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 67g","BALADI_BREAD 137g","TAMEES_BREAD_WHOLEWHEAT 40g","OLIVE_OIL 6g"]},
+      {"meal":2,"kcal":733,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 236g","ROASTED_POTATOES 128g","CHICKEN_BREAST 87g","OLIVE_OIL 15g"]},
+      {"meal":3,"kcal":733,"items":["MEDITERRANEAN_SALAD 150g","BALADI_BREAD 140g","TAMEES_BREAD_WHOLEWHEAT 40g","CHICKEN_BREAST 65g","OLIVE_OIL 14g"]},
+      {"meal":4,"kcal":392,"items":["SWEET_POTATO 290g","GREEK_YOGURT 118g","RAW_ALMONDS 10g"]}
+    ],
+    "swaps": {"count":55,"hash":"c012b04e8840"},
+    "training": {
+      "split": "FULL_BODY",
+      "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "REVIEW_REQUIRED",
+      "week1": [
+        {"session":"FULL_BODY_A MONDAY","exercises":["BODYWEIGHT_AIR_SQUAT 3x8-10","HELD_SLOT_HORIZONTAL_PUSH held:ELBOW_INJURY_HELD","HELD_SLOT_HORIZONTAL_PULL held:ELBOW_INJURY_HELD","BODYWEIGHT_GLUTE_BRIDGE 3x10-12","STANDING_CALF_RAISE 3x10-15","BAND_LATERAL_RAISE 3x12-15"]},
+        {"session":"FULL_BODY_B WEDNESDAY","exercises":["BODYWEIGHT_GLUTE_BRIDGE 3x6-8","SINGLE_LEG_GLUTE_BRIDGE 3x8-12","HELD_SLOT_HORIZONTAL_PUSH held:ELBOW_INJURY_HELD","HELD_SLOT_VERTICAL_PULL held:ELBOW_INJURY_HELD","BODYWEIGHT_AIR_SQUAT 3x8-10","DEAD_BUG 3x12-20","BODYWEIGHT_STANDING_CALF_RAISE 3x12-20"]},
+        {"session":"FULL_BODY_C FRIDAY","exercises":["BODYWEIGHT_SPLIT_SQUAT 3x8-10","HELD_SLOT_VERTICAL_PUSH held:ELBOW_INJURY_HELD","HELD_SLOT_HORIZONTAL_PUSH held:ELBOW_INJURY_HELD","HELD_SLOT_HORIZONTAL_PULL held:ELBOW_INJURY_HELD","BODYWEIGHT_GLUTE_BRIDGE 3x10-12","BAND_LATERAL_RAISE 3x12-15","DEAD_BUG 3x12-15"]}
+      ],
+      "later_weeks_hash": "7aafc20fc117"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": [],
+      "injuries": ["elbow","wrist"],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "male_type2_diabetes_insulin": {
+    "plan_status": "MEDICAL_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_LOW",
+      "CARDIO_WITHHELD_PENDING_SAFETY_REVIEW",
+      "CONSERVATIVE_INTRO_WEEK",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_RECORDED_NOT_AUTO_APPLIED",
+      "INSULIN_SAFETY_REVIEW_REQUIRED",
+      "INTRO_WEEK_BEGINNER",
+      "MOBILITY_WITHHELD_PENDING_SAFETY_REVIEW",
+      "NUTRITION_WITHHELD_PENDING_REVIEW",
+      "TRAINING_WITHHELD_PENDING_SAFETY_REVIEW"
+    ],
+    "review_flags": ["INSULIN_SAFETY_REVIEW_REQUIRED"],
+    "withheld": true,
+    "targets": null,
+    "culinary_preflight": null,
+    "meals": [],
+    "swaps": {"count":0,"hash":"e3b0c44298fc"},
+    "training": {
+      "split": null,
+      "rest_days": null,
+      "weeks": [],
+      "deload_weeks": [],
+      "preflight": null,
+      "week1": [],
+      "later_weeks_hash": "e3b0c44298fc"
+    },
+    "cardio": {"strategy":"REVIEW_REQUIRED","sessions":[],"daily_steps":null,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": [],
+      "conditions": ["diabetes"],
+      "injuries": [],
+      "guardrails": ["hypoglycemia_guard_active","medical_coordination_required"],
+      "hypoglycemia_guard": true,
+      "supplements_withheld": []
+    },
+    "after_coach_confirmation": {
+      "plan_status": "COACH_REVIEW_REQUIRED",
+      "reasons": [
+        "CALORIE_CONFIDENCE_LOW",
+        "CARDIO_WITHHELD_PENDING_SAFETY_REVIEW",
+        "CONSERVATIVE_INTRO_WEEK",
+        "FIXED_AVAILABLE_TRAINING_DAYS",
+        "GOAL_RECORDED_NOT_AUTO_APPLIED",
+        "INSULIN_SAFETY_REVIEW_REQUIRED",
+        "INTRO_WEEK_BEGINNER",
+        "MOBILITY_WITHHELD_PENDING_SAFETY_REVIEW",
+        "NUTRITION_WITHHELD_PENDING_REVIEW",
+        "TRAINING_WITHHELD_PENDING_SAFETY_REVIEW"
+      ],
+      "review_flags": ["INSULIN_SAFETY_REVIEW_REQUIRED"],
+      "withheld": false,
+      "targets": {"kcal":2167,"protein_g":172,"carbs_g":242,"fat_g":57},
+      "culinary_preflight": "READY",
+      "meals": [
+        {"meal":1,"kcal":646,"items":["EGGS_OMELETTE 102g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 100g","BROWN_TOAST 132g","EGG_WHITE_COOKED 66g","OLIVE_OIL 5g"]},
+        {"meal":2,"kcal":599,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 184g","CHICKEN_BREAST 132g","OLIVE_OIL 13g"]},
+        {"meal":3,"kcal":610,"items":["MEDITERRANEAN_SALAD 150g","BROWN_TOAST 143g","CHICKEN_BREAST 90g","OLIVE_OIL 8g"]},
+        {"meal":4,"kcal":317,"items":["SWEET_POTATO 184g","GREEK_YOGURT 196g","RAW_ALMONDS 6g"]}
+      ],
+      "swaps": {"count":55,"hash":"a8c533f94f36"},
+      "training": {
+        "split": "FULL_BODY",
+        "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+        "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+        "deload_weeks": [],
+        "preflight": "PASSED",
+        "week1": [
+          {"session":"FULL_BODY_A MONDAY","exercises":["GOBLET_SQUAT 2x8-10","DUMBBELL_FLOOR_PRESS 2x8-10","CHEST_SUPPORTED_ROW 2x8-10","SEATED_LEG_CURL 2x10-12","STANDING_CALF_RAISE 2x10-15","CABLE_LATERAL_RAISE 2x12-15"]},
+          {"session":"FULL_BODY_B WEDNESDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 2x8-10","BARBELL_HIP_THRUST 2x8-12","INCLINE_DUMBBELL_BENCH_PRESS 2x8-10","LAT_PULLDOWN 2x8-10","LEG_PRESS_MACHINE 2x8-10","INCLINE_DUMBBELL_CURL 2x10-12","OVERHEAD_CABLE_TRICEPS_EXTENSION 2x10-12"]},
+          {"session":"FULL_BODY_C FRIDAY","exercises":["BULGARIAN_SPLIT_SQUAT 2x8-10","SEATED_DUMBBELL_SHOULDER_PRESS 2x8-10","MACHINE_CHEST_PRESS 2x10-12","SEATED_CABLE_ROW 2x10-12","LYING_LEG_CURL_MACHINE 2x10-12","DUMBBELL_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+        ],
+        "later_weeks_hash": "767b0b11c31c"
+      },
+      "cardio": {"strategy":"REVIEW_REQUIRED","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+      "safety": {
+        "allergens_excluded": [],
+        "conditions": ["diabetes"],
+        "injuries": [],
+        "guardrails": ["hypoglycemia_guard_active","medical_coordination_required"],
+        "hypoglycemia_guard": true,
+        "supplements_withheld": []
+      }
+    }
+  },
+  "male_hypertension_gout_fasting_14_10": {
+    "plan_status": "READY_FOR_DRAFT",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "FAT_LOSS_DOES_NOT_REQUIRE_CARDIO_SESSIONS",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_NOT_REQUIRED",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "STEPS_TARGET_FAT_LOSS_WITH_OBESITY"
+    ],
+    "review_flags": [],
+    "withheld": false,
+    "targets": {"kcal":2354,"protein_g":183,"carbs_g":268,"fat_g":61},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":717,"items":["EGGS_OMELETTE 165g","MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 150g","SAJ_BREAD_WHOLEWHEAT 127g","EGG_WHITE_COOKED 33g"]},
+      {"meal":2,"kcal":901,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 250g","ROASTED_POTATOES 132g","CHICKEN_BREAST 187g","OLIVE_OIL 13g"]},
+      {"meal":3,"kcal":737,"items":["MEDITERRANEAN_SALAD 150g","SAJ_BREAD_WHOLEWHEAT 128g","CHICKEN_BREAST 137g","OLIVE_OIL 15g"]}
+    ],
+    "swaps": {"count":26,"hash":"64101afbfe83"},
+    "training": {
+      "split": "UPPER_LOWER",
+      "rest_days": ["WEDNESDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PEAK_OVERLOAD","5 DELOAD"],
+      "deload_weeks": [5],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"UPPER_A MONDAY","exercises":["BARBELL_BENCH_PRESS 4x8-10","BARBELL_BENT_OVER_ROW 4x8-10","BARBELL_OVERHEAD_PRESS 4x8-10","LAT_PULLDOWN 3x8-12","DUMBBELL_LATERAL_RAISE 3x10-15","INCLINE_DUMBBELL_CURL 3x10-15","PUSH_UPS_STANDARD 3x12-20"]},
+        {"session":"LOWER_A TUESDAY","exercises":["BARBELL_BACK_SQUAT 4x8-10","DUMBBELL_ROMANIAN_DEADLIFT 4x8-10","BARBELL_HIP_THRUST 4x8-10","DEFICIT_REVERSE_LUNGE 3x8-12","LYING_LEG_CURL_MACHINE 3x10-15","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]},
+        {"session":"UPPER_B THURSDAY","exercises":["BARBELL_OVERHEAD_PRESS 4x8-10","LAT_PULLDOWN 3x8-12","BARBELL_BENCH_PRESS 4x8-10","BARBELL_BENT_OVER_ROW 4x8-10","INCLINE_DUMBBELL_BENCH_PRESS 3x12-20","DUMBBELL_LATERAL_RAISE 3x10-15","PUSH_UPS_STANDARD 3x12-20","INCLINE_DUMBBELL_CURL 3x10-15"]},
+        {"session":"LOWER_B FRIDAY","exercises":["DUMBBELL_ROMANIAN_DEADLIFT 4x8-10","BARBELL_HIP_THRUST 4x8-10","BARBELL_BACK_SQUAT 4x8-10","LYING_LEG_CURL_MACHINE 3x10-15","DEFICIT_REVERSE_LUNGE 3x8-12","DUMBBELL_SINGLE_LEG_CALF_RAISE 3x12-20","DEAD_BUG 3x12-20"]}
+      ],
+      "later_weeks_hash": "79b8f2cc08bc"
+    },
+    "cardio": {"strategy":"STEPS_ONLY","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": ["LEGUME"],
+      "conditions": ["gout","hypertension"],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "female_pcos_celiac_dairy_nuts": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "CONSERVATIVE_INTRO_WEEK",
+      "FAT_LOSS_DOES_NOT_REQUIRE_CARDIO_SESSIONS",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_APPLIED_TO_CALORIE_DIRECTION",
+      "GOAL_SETS_ENERGY_DIRECTION",
+      "INTRO_WEEK_BEGINNER",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PCOS_OR_INSULIN_RESISTANCE_REQUIRES_COACH_REVIEW",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "STEPS_TARGET_FAT_LOSS_WITH_OBESITY",
+      "UNCONFIRMED_ALLERGY_TEMPORARILY_EXCLUDED"
+    ],
+    "review_flags": ["PCOS_OR_INSULIN_RESISTANCE_REQUIRES_COACH_REVIEW","UNCONFIRMED_FOOD_ALLERGY"],
+    "withheld": false,
+    "targets": {"kcal":1556,"protein_g":133,"carbs_g":121,"fat_g":60},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":454,"items":["EGGS_OMELETTE 110g","MEDITERRANEAN_SALAD 150g","ROASTED_POTATOES 130g","CHICKEN_BREAST 65g","OLIVE_OIL 7g"]},
+      {"meal":2,"kcal":469,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 96g","CHICKEN_BREAST 106g","OLIVE_OIL 16g"]},
+      {"meal":3,"kcal":432,"items":["MEDITERRANEAN_SALAD 150g","ROASTED_POTATOES 130g","TILAPIA_FISH 122g","OLIVE_OIL 15g"]},
+      {"meal":4,"kcal":220,"items":["SWEET_POTATO 126g","CANNED_TUNA 83g","HEMP_CHIA_SEEDS 7g"]}
+    ],
+    "swaps": {"count":35,"hash":"91e515ac0ce9"},
+    "training": {
+      "split": "FULL_BODY",
+      "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+      "deload_weeks": [],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"FULL_BODY_A MONDAY","exercises":["LEG_PRESS_MACHINE 2x8-10","MACHINE_CHEST_PRESS 2x8-10","CHEST_SUPPORTED_ROW 2x8-10","SEATED_LEG_CURL 2x10-12","STANDING_CALF_RAISE 2x10-15","MACHINE_LATERAL_RAISE 2x12-15"]},
+        {"session":"FULL_BODY_B WEDNESDAY","exercises":["SEATED_HIP_ABDUCTION_LEAN_FORWARD 2x8-10","BODYWEIGHT_GLUTE_BRIDGE 2x8-12","MACHINE_CHEST_PRESS 2x8-10","LAT_PULLDOWN 2x8-10","LEG_PRESS_MACHINE 2x8-10","PREACHER_CURL_MACHINE 2x10-12","BENCH_DIPS_BODYWEIGHT 2x10-12"]},
+        {"session":"FULL_BODY_C FRIDAY","exercises":["BODYWEIGHT_SPLIT_SQUAT 2x8-10","MACHINE_SHOULDER_PRESS 2x8-10","MACHINE_CHEST_PRESS 2x10-12","CHEST_SUPPORTED_T_BAR_ROW 2x10-12","LYING_LEG_CURL_MACHINE 2x10-12","MACHINE_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+      ],
+      "later_weeks_hash": "2b27f4bb4958"
+    },
+    "cardio": {"strategy":"STEPS_ONLY","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": ["DAIRY","GLUTEN","NUTS"],
+      "conditions": ["pcos"],
+      "injuries": [],
+      "guardrails": ["has_pcos","pcos_carb_cap_applied","pcos_or_ir_review_required"],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  },
+  "female_bodyweight_fish_eggs_soy": {
+    "plan_status": "COACH_REVIEW_REQUIRED",
+    "reasons": [
+      "CALORIE_CONFIDENCE_MEDIUM",
+      "CONSERVATIVE_INTRO_WEEK",
+      "FIXED_AVAILABLE_TRAINING_DAYS",
+      "GOAL_RECORDED_NOT_AUTO_APPLIED",
+      "INTRO_WEEK_BEGINNER",
+      "MAINTENANCE_CALIBRATION_BASELINE",
+      "MOBILITY_INTEGRATED_AND_SEPARATE",
+      "NO_CARDIO_UNKNOWN_STEPS_ADEQUATE_ACTIVITY",
+      "PREFERRED_TRAINING_DAYS_APPLIED",
+      "UNCONFIRMED_ALLERGY_TEMPORARILY_EXCLUDED"
+    ],
+    "review_flags": ["UNCONFIRMED_FOOD_ALLERGY"],
+    "withheld": false,
+    "targets": {"kcal":1917,"protein_g":108,"carbs_g":266,"fat_g":47},
+    "culinary_preflight": "READY",
+    "meals": [
+      {"meal":1,"kcal":533,"items":["MEDITERRANEAN_SALAD 150g","COTTAGE_CHEESE 150g","SAJ_BREAD_WHOLEWHEAT 109g","OLIVE_OIL 10g"]},
+      {"meal":2,"kcal":551,"items":["SAUTEED_VEGGIES 150g","BASMATI_RICE 236g","CHICKEN_BREAST 73g","OLIVE_OIL 11g"]},
+      {"meal":3,"kcal":545,"items":["MEDITERRANEAN_SALAD 150g","SAJ_BREAD_WHOLEWHEAT 120g","CHICKEN_BREAST 53g","OLIVE_OIL 11g"]},
+      {"meal":4,"kcal":288,"items":["SWEET_POTATO 198g","GREEK_YOGURT 98g","RAW_ALMONDS 8g"]}
+    ],
+    "swaps": {"count":34,"hash":"6fefe6ee2892"},
+    "training": {
+      "split": "FULL_BODY",
+      "rest_days": ["TUESDAY","THURSDAY","SATURDAY","SUNDAY"],
+      "weeks": ["1 INTRO_ACCUMULATION","2 PROGRESSIVE_OVERLOAD","3 PROGRESSIVE_OVERLOAD","4 PROGRESSIVE_OVERLOAD","5 CONSOLIDATION"],
+      "deload_weeks": [],
+      "preflight": "PASSED",
+      "week1": [
+        {"session":"FULL_BODY_A MONDAY","exercises":["BODYWEIGHT_AIR_SQUAT 2x8-10","PUSH_UPS_STANDARD 2x8-10","INVERTED_ROW_BODYWEIGHT 2x8-10","BODYWEIGHT_GLUTE_BRIDGE 2x10-12","STANDING_CALF_RAISE 2x10-15","SIDE_LYING_LATERAL_RAISE 2x12-15"]},
+        {"session":"FULL_BODY_B WEDNESDAY","exercises":["BODYWEIGHT_GLUTE_BRIDGE 2x8-10","SINGLE_LEG_GLUTE_BRIDGE 2x8-12","PUSH_UPS_STANDARD 2x8-10","INVERTED_ROW_BODYWEIGHT 2x8-10","BODYWEIGHT_AIR_SQUAT 2x8-10","SUPINATED_INVERTED_ROW 2x10-12","BENCH_DIPS_BODYWEIGHT 2x10-12"]},
+        {"session":"FULL_BODY_C FRIDAY","exercises":["BODYWEIGHT_SPLIT_SQUAT 2x8-10","PIKE_PUSH_UP 2x8-10","PUSH_UP 2x10-12","INVERTED_ROW_BODYWEIGHT 2x10-12","BODYWEIGHT_GLUTE_BRIDGE 2x10-12","SIDE_LYING_LATERAL_RAISE 2x12-15","DEAD_BUG 2x12-15"]}
+      ],
+      "later_weeks_hash": "f5b55a52647b"
+    },
+    "cardio": {"strategy":"NO_ADDITIONAL_CARDIO","sessions":[],"daily_steps":5000,"preflight":"PASSED"},
+    "safety": {
+      "allergens_excluded": ["EGG","FISH","LEGUME","SOY"],
+      "conditions": [],
+      "injuries": [],
+      "guardrails": [],
+      "hypoglycemia_guard": false,
+      "supplements_withheld": []
+    }
+  }
+}
